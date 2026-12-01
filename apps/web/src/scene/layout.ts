@@ -49,13 +49,22 @@ export function lineOfSightClear(
   const reach = len - 0.5;
   if (reach <= 0) return true;
   const steps = Math.ceil(reach / 0.1);
+  // Only boxes whose footprint comes near the segment in XZ can matter; filter once, then sample.
+  const sx = to[0] - from[0];
+  const sz = to[2] - from[2];
+  const sl = sx * sx + sz * sz;
+  const near = boxes.filter((b) => {
+    const k = sl === 0 ? 0 : Math.max(0, Math.min(1, ((b.x - from[0]) * sx + (b.z - from[2]) * sz) / sl));
+    return Math.hypot(b.x - (from[0] + sx * k), b.z - (from[2] + sz * k)) <= Math.hypot(b.w, b.d) / 2;
+  });
   for (let i = 0; i <= steps; i++) {
     const t = (Math.min(i / steps, 1) * reach) / len;
     const x = from[0] + (to[0] - from[0]) * t;
     const y = from[1] + (to[1] - from[1]) * t;
     const z = from[2] + (to[2] - from[2]) * t;
-    for (const b of boxes) {
-      if (Math.abs(y - b.y) <= b.h / 2 && distToBox(x, z, b) === 0) return false;
+    for (const b of near) {
+      if (Math.abs(y - b.y) > b.h / 2) continue;
+      if (distToBox(x, z, b) === 0) return false;
     }
   }
   return true;
@@ -339,33 +348,51 @@ export function forestLayout(): ForestLayout {
     const d = FOREST_WALL.radius - 1.5;
     silhouettes.push({ x: Math.sin(a) * d, y: h / 2, z: Math.cos(a) * d, w, h, d: w, yaw: a });
   }
-  // Owl perch: the first oak 21–28 m out (not in front of the board) tall enough, with a free spot beside it.
-  const BRANCH = { len: 0.5, thick: 0.12, y: 3.8 };
-  // Prefer an oak whose perch is visible from the fire; if the forest hides them all at owl height, fall back to the first.
-  perch: for (const requireSight of [true, false]) {
-    for (const o of oaks) {
-      const spotD = o.d - (o.tw * 0.6 + 0.4);
-      if (o.d < 21 || o.d > 28 || spotD < 20 || angleFromBoard(o.x, o.z) < Math.PI / 6 || o.trunkH < 4.2) continue;
-      const ux = -o.x / o.d;
-      const uz = -o.z / o.d;
-      const reach = o.tw * 0.6 + 0.4; // spot at the branch's outer end
-      const spot = { x: o.x + ux * reach, z: o.z + uz * reach };
-      if (trunks.some((t, i) => i !== o.index && distToBox(spot.x, spot.z, t) < 0.35)) continue;
-        const eye = BRANCH.y + BRANCH.thick / 2 + 0.35;
-      if (requireSight && !seenFromFire(spot.x, spot.z, eye, [...trunks, ...crowns, ...bushes])) continue;
-      const mid = o.tw * 0.6 + BRANCH.len / 2 - 0.05;
-      branches.push({
-        x: o.x + ux * mid,
-        y: BRANCH.y,
-        z: o.z + uz * mid,
-        w: BRANCH.len,
-        h: BRANCH.thick,
-        d: BRANCH.thick,
-        yaw: Math.atan2(-uz, ux),
-      });
-      owlPerch = { ...spot, top: BRANCH.y + BRANCH.thick / 2 };
-      break perch;
+  // Owl perch: a deep oak 21–28 m out (not in front of the board) with a free spot beside its trunk. The branch may
+  // point a little off the clearing direction; perch heights run from 4.0 m down to 1.9 m (always under the crown).
+  // Take the first oak+side+height the fire can see. Fallback only if nothing passes: the first qualifying oak at 3.8 m.
+  const BRANCH = { len: 0.5, thick: 0.12 };
+  const blockers = [...trunks, ...crowns, ...bushes];
+  const heights = Array.from({ length: 22 }, (_, k) => Math.round((4.0 - k * 0.1) * 10) / 10);
+  const sides = [0, ...Array.from({ length: 10 }, (_, k) => (k % 2 ? -1 : 1) * 0.15 * (Math.floor(k / 2) + 1))];
+  type Perch = { o: (typeof oaks)[number]; u: [number, number]; spot: { x: number; z: number }; top: number };
+  let chosen: Perch | null = null;
+  let fallback: Perch | null = null;
+  for (const o of oaks) {
+    if (o.d < 21 || o.d > 28 || angleFromBoard(o.x, o.z) < Math.PI / 6) continue;
+    const reach = o.tw * 0.6 + 0.4; // spot at the branch's outer end
+    for (const side of sides) {
+      const c = Math.cos(side);
+      const s = Math.sin(side);
+      const bx = -o.x / o.d;
+      const bz = -o.z / o.d;
+      const u: [number, number] = [bx * c - bz * s, bx * s + bz * c];
+      const spot = { x: o.x + u[0] * reach, z: o.z + u[1] * reach };
+      if (Math.hypot(spot.x, spot.z) < 20) continue;
+      if (trunks.some((t, idx) => idx !== o.index && distToBox(spot.x, spot.z, t) < 0.35)) continue;
+      if (!fallback && side === 0 && o.trunkH >= 4.2) fallback = { o, u, spot, top: 3.8 + BRANCH.thick / 2 };
+      const top = heights.find((h) => h <= o.trunkH - 0.3 && seenFromFire(spot.x, spot.z, h + 0.35, blockers));
+      if (top !== undefined) {
+        chosen = { o, u, spot, top };
+        break;
+      }
     }
+    if (chosen) break;
+  }
+  chosen ??= fallback;
+  if (chosen) {
+    const { o, u, spot, top } = chosen;
+    const mid = o.tw * 0.6 + BRANCH.len / 2 - 0.05;
+    branches.push({
+      x: o.x + u[0] * mid,
+      y: top - BRANCH.thick / 2,
+      z: o.z + u[1] * mid,
+      w: BRANCH.len,
+      h: BRANCH.thick,
+      d: BRANCH.thick,
+      yaw: Math.atan2(-u[1], u[0]),
+    });
+    owlPerch = { ...spot, top };
   }
   cached = { trunks, crowns, bushes, rocks, dirt, silhouettes, branches };
   return cached;

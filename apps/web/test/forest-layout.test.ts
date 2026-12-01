@@ -92,7 +92,7 @@ describe('creatureLayout', () => {
     }
     expect(Math.hypot(c.owl.x, c.owl.z)).toBeGreaterThanOrEqual(20);
     expect(Math.hypot(c.owl.x, c.owl.z)).toBeLessThanOrEqual(28);
-    expect(c.owl.eyeY).toBeGreaterThanOrEqual(3.3);
+    expect(c.owl.eyeY).toBeGreaterThanOrEqual(1.9 + 0.35 - 1e-9);
     expect(c.owl.eyeY).toBeLessThanOrEqual(4.6);
   });
 
@@ -116,7 +116,7 @@ describe('creatureLayout', () => {
     const b = branches[0];
     const trunk = trunks.reduce((m, t) => (distToBox(c.owl.x, c.owl.z, t) < distToBox(c.owl.x, c.owl.z, m) ? t : m));
     expect(distToBox(b.x, b.z, trunk)).toBeLessThan(0.6);
-    expect(b.y).toBeGreaterThanOrEqual(3.6);
+    expect(b.y).toBeGreaterThanOrEqual(1.85);
     expect(b.y).toBeLessThanOrEqual(4.0);
     expect(c.owl.eyeY).toBeCloseTo(b.y + b.h / 2 + 0.35, 6);
     expect(trunk.h).toBeGreaterThan(b.y);
@@ -153,11 +153,11 @@ describe('lineOfSightClear', () => {
 });
 
 describe('creature visibility', () => {
-  it('every wolf and human spot is visible from the three viewer points', () => {
+  it('every wolf, human spot and the owl is visible from the three viewer points', () => {
     const c = creatureLayout();
     const { trunks, crowns, bushes } = forestLayout();
     const boxes = [...trunks, ...crowns, ...bushes];
-    for (const s of [...c.wolves, ...c.humanSpots]) {
+    for (const s of [...c.wolves, ...c.humanSpots, c.owl]) {
       for (const v of viewerPoints(Math.atan2(s.x, s.z))) {
         expect(lineOfSightClear(v, [s.x, s.eyeY, s.z], boxes)).toBe(true);
       }
