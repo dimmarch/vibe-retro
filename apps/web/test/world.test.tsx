@@ -9,6 +9,8 @@ vi.mock('@react-three/drei', () => ({ Stars: () => null }));
 import { INTERACTABLE_NAMES, World } from '../src/scene/World';
 import { decorLayout, LOG_CENTRE_Y } from '../src/scene/layout';
 import { makeLogEndTexture } from '../src/scene/textures';
+import { FIRE_LIGHT } from '../src/scene/Campfire';
+import { FOG_FAR, FOG_NEAR } from '../src/scene/SceneCanvas';
 
 function collectInteract(root: Object3D): Map<string, Object3D> {
   const found = new Map<string, Object3D>();
@@ -220,5 +222,38 @@ describe('World', () => {
     await r.advanceFrames(3, 0.016);
     expect(collectInteract(r.scene.instance).size).toBe(3 + 1 + SEATS.length);
     await r.unmount();
+  });
+});
+
+describe('night lighting', () => {
+  const lights = async () => {
+    const r = await ReactThreeTestRenderer.create(<World />);
+    const byType = (t: string) => {
+      const out: any[] = [];
+      r.scene.instance.traverse((o) => {
+        if (o.type === t) out.push(o);
+      });
+      return out;
+    };
+    return byType;
+  };
+
+  it('keeps the fill light low', async () => {
+    const byType = await lights();
+    expect(byType('AmbientLight')[0].intensity).toBeCloseTo(0.04);
+    expect(byType('HemisphereLight')[0].intensity).toBeCloseTo(0.08);
+    expect(byType('DirectionalLight')[0].intensity).toBeCloseTo(0.18);
+  });
+
+  it('gives the campfire a short, steep light', async () => {
+    const byType = await lights();
+    const fire = byType('PointLight').find((l) => l.color.getHexString() === 'ff9440');
+    expect(fire.distance).toBe(10);
+    expect(fire.decay).toBe(2);
+  });
+
+  it('pins fire and fog constants', () => {
+    expect(FIRE_LIGHT).toMatchObject({ base: 6, flicker: 1.6, distance: 10, decay: 2 });
+    expect([FOG_NEAR, FOG_FAR]).toEqual([4, 20]);
   });
 });

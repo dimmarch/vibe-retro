@@ -335,9 +335,9 @@ type WorldProps = {
 export function World({ idle = false, boardContent }: WorldProps) {
   return (
     <>
-      <ambientLight color="#5a6ad8" intensity={0.25} />
-      <hemisphereLight args={['#5568c0', '#22301a', 0.45]} />
-      <directionalLight position={MOON_POS} color="#a8b8ff" intensity={0.7} />
+      <ambientLight color="#5a6ad8" intensity={0.04} />
+      <hemisphereLight args={['#5568c0', '#22301a', 0.08]} />
+      <directionalLight position={MOON_POS} color="#a8b8ff" intensity={0.18} />
 
       <Sky />
       <mesh geometry={geo.ground} material={mat.ground} rotation-x={-Math.PI / 2} />

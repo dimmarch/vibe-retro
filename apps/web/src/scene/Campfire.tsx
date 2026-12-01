@@ -15,8 +15,9 @@ import {
 } from 'three';
 import { makePixelTexture } from './textures';
 
-// Light: warm, flickering 1.5 ± 0.4, reaches 14 m.
-const LIGHT = { color: '#ff9440', base: 1.5, flicker: 0.4, distance: 14, decay: 0.6, y: 1.1 };
+// Light: warm, flickering 6 ± 1.6, steep falloff (decay 2) and gone by 10 m: the fire lights the log circle,
+// the camp props around the clearing stay in the dark.
+export const FIRE_LIGHT = { color: '#ff9440', base: 6, flicker: 1.6, distance: 10, decay: 2, y: 1.1 };
 
 const FLAME_COUNT = 9; // rising tongues
 const CORE_COUNT = 3; // steady bright cubes at the base
@@ -160,7 +161,7 @@ export function Campfire() {
     const dt = Math.min(delta, 0.1);
 
     if (light.current) {
-      light.current.intensity = LIGHT.base + LIGHT.flicker * flicker(t);
+      light.current.intensity = FIRE_LIGHT.base + FIRE_LIGHT.flicker * flicker(t);
       light.current.position.x = Math.sin(t * 5.1) * 0.06;
       light.current.position.z = Math.cos(t * 4.3) * 0.06;
     }
@@ -229,11 +230,11 @@ export function Campfire() {
     <group name="campfire">
       <pointLight
         ref={light}
-        position-y={LIGHT.y}
-        color={LIGHT.color}
-        intensity={LIGHT.base}
-        distance={LIGHT.distance}
-        decay={LIGHT.decay}
+        position-y={FIRE_LIGHT.y}
+        color={FIRE_LIGHT.color}
+        intensity={FIRE_LIGHT.base}
+        distance={FIRE_LIGHT.distance}
+        decay={FIRE_LIGHT.decay}
       />
       <instancedMesh ref={stones} args={[unitBox, stoneMat, STONE_COUNT]} />
       <mesh geometry={logGeo} material={firewoodMat} position-y={0.085} rotation-y={Math.PI / 4} />
