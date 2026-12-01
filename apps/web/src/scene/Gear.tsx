@@ -10,7 +10,6 @@ import {
 } from 'three';
 import { HAIR_HEX, HEAD, LEG, TORSO } from './body';
 import { glowSpriteMaterial } from './Campfire';
-import type { TopKind } from '@campfire/shared';
 import type { Gear } from './gearMix';
 import { makePixelTexture, shadeHex, type PixelKind } from './textures';
 
@@ -18,8 +17,9 @@ import { makePixelTexture, shadeHex, type PixelKind } from './textures';
  * Accessory meshes in the Character's frames (metres, facing +Z):
  * - head parts: head group, origin at the neck, the head cube spans y 0..HEAD;
  * - body parts: body group, origin at the feet; torso centre y 1.0, front face z +0.13, back −0.13;
- * Fitted against the dev gallery (/dev/gear): nothing passes through the body, the hood, the seated thighs
- * (horizontal, top at y 0.82) or another slot's item.
+ * Fitted against the dev gallery (/dev/gear), standing and seated (thighs horizontal, top at y 0.82): items clear
+ * the body, the hood and each other, except deliberate layering (wraps and strap tops under a scarf or the blanket,
+ * hats over the hair) and thin straps crossing each other by about a centimetre. Walking arm swing isn't fitted.
  */
 const F = TORSO.d / 2;
 const BELT_Y = TORSO.y - TORSO.h / 2 + 0.035;
@@ -295,15 +295,18 @@ function BackGear({ gear }: { gear: Gear }) {
       const m = mat('#2b2b2b');
       return (
         <>
-          {/* Leans back from the hips so the neck passes behind the head and hood, not through them. */}
-          <group position={[0, TORSO.y + 0.03, -(F + 0.18)]} rotation={[-0.22, 0, 0.35]}>
+          {/* Upright against the back (no lean), rolled 0.55 rad and shifted left so the neck passes beside the head
+              and hair (outer edge ±0.295, ≥ 4.7 cm clear) instead of through them; the body's top stays under the hood
+              and a scarf (y < 1.205). Its front is 3.5 cm off the back so that, seated, its bottom edge clears the log. */}
+          <group position={[-0.12, TORSO.y - 0.06, -(F + 0.085)]} rotation-z={0.55}>
             <B s={[0.42, 0.34, 0.1]} p={[0, -0.22, 0]} m={m} />
             <B s={[0.33, 0.26, 0.1]} p={[0, 0.06, 0]} m={m} />
             <B s={[0.08, 0.55, 0.06]} p={[0, 0.45, 0]} m={m} />
             <B s={[0.11, 0.13, 0.06]} p={[0, 0.78, 0]} m={m} />
           </group>
-          {/* Short diagonal strap: below the chin, above a seated belly pouch, over the zipper / vest strip. */}
-          <B s={[0.05, 0.37, 0.02]} p={[0.05, TORSO.y + 0.13, F + 0.031]} r={[0, 0, -0.62]} m={mat('#7a5a34')} />
+          {/* Strap from the right shoulder (0.21, 1.275) to the left hip (−0.22, 0.92): under the chin, above a seated
+              belly pouch and the seated thighs, inside the seated forearms, over the zipper / vest strip. */}
+          <B s={[0.05, 0.558, 0.02]} p={[-0.005, 1.0975, F + 0.031]} r={[0, 0, -0.88]} m={mat('#7a5a34')} />
         </>
       );
     }
@@ -359,8 +362,7 @@ function Wrap({ w, h, y, front, back, m }: { w: number; h: number; y: number; fr
   return <B s={[w, h, front + back]} p={[0, y, (front - back) / 2]} m={m} />;
 }
 
-function NeckGear({ gear, top }: { gear: Gear; top: TopKind }) {
-  const hood = top === 'hoodie' && gear.shoulders !== 'blanket'; // Character tucks the hood under a blanket
+function NeckGear({ gear, hood }: { gear: Gear; hood: boolean }) {
   switch (gear.neck) {
     case 'scarf': {
       const m = mat('#c8442f');
@@ -468,14 +470,15 @@ function Blanket() {
 }
 
 /** Groups are named `gear:<slot>` so the dev gallery can tell accessories from the body. */
-export function BodyGear({ gear, seated, top }: { gear: Gear; seated: boolean; top: TopKind }) {
+/** `hood`: whether the body shows a hoodie hood (Character decides; it is tucked away under a blanket). */
+export function BodyGear({ gear, seated, hood }: { gear: Gear; seated: boolean; hood: boolean }) {
   return (
     <>
       <group name="gear:back">
         <BackGear gear={gear} />
       </group>
       <group name="gear:neck">
-        <NeckGear gear={gear} top={top} />
+        <NeckGear gear={gear} hood={hood} />
       </group>
       <group name="gear:waist">
         <WaistGear gear={gear} seated={seated} />

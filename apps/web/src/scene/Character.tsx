@@ -161,6 +161,8 @@ export function Character({
   const anim = useRef({ phase: 0, amp: 0 });
   const seededGear = useMemo(() => (gearSeed ? gearFor(gearSeed) : NO_GEAR), [gearSeed]);
   const gear = fixedGear ?? seededGear;
+  // Under a blanket the hood is tucked away (it would poke through the blanket's back); neck wraps follow this.
+  const hood = outfit.top === 'hoodie' && gear.shoulders !== 'blanket';
 
   const skin = lambert('skin', SKIN_HEX);
   const hair = lambert('hair', HAIR_HEX);
@@ -249,8 +251,7 @@ export function Character({
         <mesh name="torso" geometry={geo.torso} material={look.top} position-y={TORSO.y} />
         {outfit.top === 'hoodie' && (
           <>
-            {/* Under a blanket the hood is tucked away: it would poke through the blanket's back. */}
-            {gear.shoulders !== 'blanket' && (
+            {hood && (
               <mesh name="hood" geometry={geo.hood} material={look.top} position={[0, NECK_Y + 0.02, -(TORSO.d / 2 + 0.06)]} />
             )}
             <mesh name="pocket" geometry={geo.pocket} material={look.secondary} position={[0, 0.85, FRONT_Z]} />
@@ -273,7 +274,7 @@ export function Character({
           <HeadGear gear={gear} />
         </group>
 
-        <BodyGear gear={gear} seated={seated} top={outfit.top} />
+        <BodyGear gear={gear} seated={seated} hood={hood} />
 
         {plate && (
           <sprite position-y={NECK_Y + HEAD + 0.23 + HAT_HEIGHT[gear.hat]} scale={[0.22 * plate.aspect, 0.22, 1]}>
