@@ -8,8 +8,9 @@ import {
   SRGBColorSpace,
   type Material,
 } from 'three';
-import { HAIR_HEX, HEAD, TORSO } from './body';
+import { HAIR_HEX, HEAD, LEG, TORSO } from './body';
 import { glowSpriteMaterial } from './Campfire';
+import type { TopKind } from '@campfire/shared';
 import type { Gear } from './gearMix';
 import { makePixelTexture, shadeHex, type PixelKind } from './textures';
 
@@ -17,9 +18,18 @@ import { makePixelTexture, shadeHex, type PixelKind } from './textures';
  * Accessory meshes in the Character's frames (metres, facing +Z):
  * - head parts: head group, origin at the neck, the head cube spans y 0..HEAD;
  * - body parts: body group, origin at the feet; torso centre y 1.0, front face z +0.13, back −0.13;
+ * Fitted against the dev gallery (/dev/gear): nothing passes through the body, the hood, the seated thighs
+ * (horizontal, top at y 0.82) or another slot's item.
  */
 const F = TORSO.d / 2;
 const BELT_Y = TORSO.y - TORSO.h / 2 + 0.035;
+/** Front straps sit just proud of the jacket zipper / sweater band / vest strip (they stick out 0.01–0.02). */
+const STRAP_Z = F + 0.021;
+/** Shoulder straps end above the hoodie pocket, the seated thighs and the seated belly pouch. */
+const STRAP_BOTTOM = 0.97;
+const STRAP_TOP = TORSO.y + TORSO.h / 2 - 0.02;
+/** Backpacks hang this much lower than the torso, so their tops clear the hood and the scarf. */
+const PACK_DROP = 0.1;
 
 type V3 = [number, number, number];
 
@@ -111,6 +121,8 @@ function Hair({ fringe, cap }: { fringe: boolean; cap: boolean }) {
 export function HeadGear({ gear }: { gear: Gear }) {
   const c = gear.hatColor;
   const H = HEAD;
+  // Bands that go round the head (beanie, cap, headlamp, bandana) are H + 0.1 wide: they cover the side hair
+  // and the fringe (out to H/2 + 0.045) instead of the hair poking through them.
   const hat = (() => {
     switch (gear.hat) {
       case 'panama':
@@ -124,15 +136,15 @@ export function HeadGear({ gear }: { gear: Gear }) {
       case 'beanie':
         return (
           <>
-            <B s={[H + 0.04, 0.22, H + 0.04]} p={[0, H - 0.01, 0]} m={mat(c)} />
-            <B s={[H + 0.07, 0.08, H + 0.07]} p={[0, H - 0.1, 0]} m={mat(shadeHex(c, 0.3))} />
+            <B s={[H + 0.1, 0.22, H + 0.1]} p={[0, H - 0.01, 0]} m={mat(c)} />
+            <B s={[H + 0.12, 0.08, H + 0.12]} p={[0, H - 0.1, 0]} m={mat(shadeHex(c, 0.3))} />
             <B s={[0.14, 0.14, 0.14]} p={[0, H + 0.17, 0]} m={mat('#efe9dc')} />
           </>
         );
       case 'cap':
         return (
           <>
-            <B s={[H + 0.03, 0.13, H + 0.03]} p={[0, H, 0]} m={mat(c)} />
+            <B s={[H + 0.1, 0.13, H + 0.1]} p={[0, H, 0]} m={mat(c)} />
             <B s={[H * 0.8, 0.03, 0.22]} p={[0, H - 0.05, H / 2 + 0.1]} m={mat(shadeHex(c, 0.25))} />
             <B s={[0.06, 0.03, 0.06]} p={[0, H + 0.08, 0]} m={mat(shadeHex(c, 0.25))} />
           </>
@@ -149,10 +161,10 @@ export function HeadGear({ gear }: { gear: Gear }) {
       case 'headlamp':
         return (
           <>
-            <B s={[H + 0.03, 0.05, H + 0.03]} p={[0, H - 0.02, 0]} m={mat(DARK)} />
-            <B s={[0.12, 0.08, 0.05]} p={[0, H - 0.02, H / 2 + 0.05]} m={mat('#3a3a3a')} />
-            <B s={[0.07, 0.05, 0.01]} p={[0, H - 0.02, H / 2 + 0.08]} m={glow('#fff6c8')} />
-            <sprite material={lampGlow} position={[0, H - 0.02, H / 2 + 0.12]} scale={[0.45, 0.45, 1]} />
+            <B s={[H + 0.1, 0.05, H + 0.1]} p={[0, H - 0.02, 0]} m={mat(DARK)} />
+            <B s={[0.12, 0.08, 0.05]} p={[0, H - 0.02, H / 2 + 0.08]} m={mat('#3a3a3a')} />
+            <B s={[0.07, 0.05, 0.01]} p={[0, H - 0.02, H / 2 + 0.11]} m={glow('#fff6c8')} />
+            <sprite material={lampGlow} position={[0, H - 0.02, H / 2 + 0.15]} scale={[0.45, 0.45, 1]} />
           </>
         );
       case 'ushanka':
@@ -169,9 +181,9 @@ export function HeadGear({ gear }: { gear: Gear }) {
       case 'bandana':
         return (
           <>
-            <B s={[H + 0.03, 0.12, H + 0.03]} p={[0, H + 0.005, 0]} m={mat(c)} />
-            <B s={[0.1, 0.1, 0.08]} p={[0, H - 0.05, -(H / 2 + 0.05)]} m={mat(c)} />
-            <B s={[0.06, 0.16, 0.02]} p={[0.03, H - 0.16, -(H / 2 + 0.05)]} m={mat(c)} />
+            <B s={[H + 0.1, 0.12, H + 0.1]} p={[0, H + 0.005, 0]} m={mat(c)} />
+            <B s={[0.1, 0.1, 0.08]} p={[0, H - 0.05, -(H / 2 + 0.08)]} m={mat(c)} />
+            <B s={[0.06, 0.16, 0.02]} p={[0.03, H - 0.16, -(H / 2 + 0.07)]} m={mat(c)} />
           </>
         );
       default:
@@ -182,9 +194,15 @@ export function HeadGear({ gear }: { gear: Gear }) {
   const topless = gear.hat === 'none' || gear.hat === 'headlamp';
   return (
     <>
-      <Hair fringe={!covered} cap={topless} />
-      {hat}
-      {gear.face === 'glasses' && <Glasses />}
+      <group name="hair">
+        <Hair fringe={!covered} cap={topless} />
+      </group>
+      <group name="gear:hat">{hat}</group>
+      {gear.face === 'glasses' && (
+        <group name="gear:face">
+          <Glasses />
+        </group>
+      )}
     </>
   );
 }
@@ -213,49 +231,63 @@ function Glasses() {
 }
 
 // ---- body --------------------------------------------------------------------------------------
-function BigPack({ color }: { color: string }) {
-  const pz = -(F + 0.11);
+function Straps({ x, w }: { x: number; w: number }) {
+  const h = STRAP_TOP - STRAP_BOTTOM;
   return (
     <>
-      <B s={[0.42, 0.56, 0.22]} p={[0, TORSO.y + 0.02, pz]} m={mat(color)} />
-      <B s={[0.3, 0.18, 0.05]} p={[0, TORSO.y - 0.12, pz - 0.13]} m={mat(shadeHex(color, 0.25))} />
-      <B s={[0.44, 0.06, 0.24]} p={[0, TORSO.y + 0.26, pz]} m={mat(shadeHex(color, 0.25))} />
       {[-1, 1].map((s) => (
-        <B key={s} s={[0.06, 0.5, 0.02]} p={[s * 0.13, TORSO.y + 0.03, F + 0.012]} m={mat(DARK)} />
+        <B key={s} s={[w, h, 0.02]} p={[s * x, STRAP_BOTTOM + h / 2, STRAP_Z]} m={mat(DARK)} />
       ))}
+    </>
+  );
+}
+
+const PACK_Y = TORSO.y + 0.02 - PACK_DROP;
+
+/** Pack fronts sit 1 cm off the back so the sweater's band (1 cm proud of the torso) doesn't go into them. */
+const PACK_Z = -(F + 0.12);
+
+function BigPack({ color }: { color: string }) {
+  const pz = PACK_Z;
+  return (
+    <>
+      <B s={[0.42, 0.56, 0.22]} p={[0, PACK_Y, pz]} m={mat(color)} />
+      <B s={[0.3, 0.18, 0.05]} p={[0, PACK_Y - 0.14, pz - 0.13]} m={mat(shadeHex(color, 0.25))} />
+      <B s={[0.44, 0.06, 0.22]} p={[0, PACK_Y + 0.24, pz]} m={mat(shadeHex(color, 0.25))} />
+      <Straps x={0.13} w={0.06} />
     </>
   );
 }
 
 function BackGear({ gear }: { gear: Gear }) {
   const c = gear.gearColor;
-  const pz = -(F + 0.11);
+  const pz = PACK_Z;
   switch (gear.back) {
     case 'hiking':
       return (
         <>
           <BigPack color={c} />
-          <Cy radius={0.11} h={0.52} p={[0, TORSO.y + 0.41, pz]} r={[0, 0, Math.PI / 2]} m={mat('#2f6fa3')} />
+          {/* Sleeping mat on top, at the back edge: clears the back of the head and the hood. */}
+          <Cy radius={0.1} h={0.52} p={[0, PACK_Y + 0.38, -(F + 0.23)]} r={[0, 0, Math.PI / 2]} m={mat('#2f6fa3')} />
         </>
       );
     case 'expedition':
       return (
         <>
           <BigPack color={c} />
-          <Cy radius={0.08} h={0.62} p={[0, TORSO.y - 0.32, pz]} r={[0, 0, Math.PI / 2]} m={mat('#e6c235')} />
-          <Cy radius={0.09} h={0.11} p={[0.27, TORSO.y - 0.1, pz]} m={mat(METAL, 'stone')} seg={10} />
-          <B s={[0.12, 0.02, 0.02]} p={[0.27, TORSO.y - 0.03, pz]} m={mat('#3a3a3a')} />
+          {/* Mat under the pack, towards its back: seated, it stays behind the log. */}
+          <Cy radius={0.08} h={0.62} p={[0, PACK_Y - 0.34, pz - 0.06]} r={[0, 0, Math.PI / 2]} m={mat('#e6c235')} />
+          <Cy radius={0.09} h={0.11} p={[0.27, PACK_Y - 0.12, pz]} m={mat(METAL, 'stone')} seg={10} />
+          <B s={[0.12, 0.02, 0.02]} p={[0.27, PACK_Y - 0.05, pz]} m={mat('#3a3a3a')} />
         </>
       );
     case 'day': {
-      const dz = -(F + 0.075);
+      const dz = -(F + 0.085);
       return (
         <>
-          <B s={[0.36, 0.4, 0.15]} p={[0, TORSO.y + 0.03, dz]} m={mat(c)} />
-          <B s={[0.26, 0.14, 0.04]} p={[0, TORSO.y - 0.08, dz - 0.09]} m={mat(shadeHex(c, 0.3))} />
-          {[-1, 1].map((s) => (
-            <B key={s} s={[0.05, 0.42, 0.02]} p={[s * 0.12, TORSO.y + 0.04, F + 0.012]} m={mat(DARK)} />
-          ))}
+          <B s={[0.36, 0.4, 0.15]} p={[0, TORSO.y, dz]} m={mat(c)} />
+          <B s={[0.26, 0.14, 0.04]} p={[0, TORSO.y - 0.11, dz - 0.09]} m={mat(shadeHex(c, 0.3))} />
+          <Straps x={0.12} w={0.05} />
         </>
       );
     }
@@ -263,13 +295,15 @@ function BackGear({ gear }: { gear: Gear }) {
       const m = mat('#2b2b2b');
       return (
         <>
-          <group position={[0, TORSO.y + 0.02, -(F + 0.07)]} rotation-z={0.35}>
+          {/* Leans back from the hips so the neck passes behind the head and hood, not through them. */}
+          <group position={[0, TORSO.y + 0.03, -(F + 0.18)]} rotation={[-0.22, 0, 0.35]}>
             <B s={[0.42, 0.34, 0.1]} p={[0, -0.22, 0]} m={m} />
             <B s={[0.33, 0.26, 0.1]} p={[0, 0.06, 0]} m={m} />
             <B s={[0.08, 0.55, 0.06]} p={[0, 0.45, 0]} m={m} />
             <B s={[0.11, 0.13, 0.06]} p={[0, 0.78, 0]} m={m} />
           </group>
-          <B s={[0.05, 0.72, 0.02]} p={[0, TORSO.y + 0.04, F + 0.012]} r={[0, 0, -0.62]} m={mat('#7a5a34')} />
+          {/* Short diagonal strap: below the chin, above a seated belly pouch, over the zipper / vest strip. */}
+          <B s={[0.05, 0.37, 0.02]} p={[0.05, TORSO.y + 0.13, F + 0.031]} r={[0, 0, -0.62]} m={mat('#7a5a34')} />
         </>
       );
     }
@@ -284,7 +318,7 @@ function BackGear({ gear }: { gear: Gear }) {
         [0, 0.15],
       ];
       return (
-        <group position={[0, TORSO.y, -(F + 0.1)]}>
+        <group position={[0, TORSO.y, -(F + 0.11)]}>
           {logs.map(([z, y], i) => (
             <Cy
               key={i}
@@ -299,7 +333,12 @@ function BackGear({ gear }: { gear: Gear }) {
           {[-1, 1].map((s) => (
             <group key={s}>
               <B s={[0.03, 0.42, 0.17]} p={[s * 0.16, 0, 0]} m={rope} />
-              <B s={[0.05, 0.5, 0.02]} p={[s * 0.13, 0.03, F + 0.1 + 0.012]} m={rope} />
+              {/* Front ropes: group-local z, so they land on the chest (STRAP_Z), not inside the torso. */}
+              <B
+                s={[0.05, STRAP_TOP - STRAP_BOTTOM, 0.02]}
+                p={[s * 0.13, (STRAP_TOP + STRAP_BOTTOM) / 2 - TORSO.y, STRAP_Z + F + 0.11]}
+                m={rope}
+              />
             </group>
           ))}
         </group>
@@ -310,23 +349,37 @@ function BackGear({ gear }: { gear: Gear }) {
   }
 }
 
-function NeckGear({ gear }: { gear: Gear }) {
+/** Neck strap of binoculars / camera: inside the backpack straps, outside the vest strip and the zipper. */
+const NECK_STRAP_X = 0.08;
+/** Back of a neck wrap: over the hoodie's hood (back face −0.25) when there is one. */
+const wrapBack = (hood: boolean, d: number) => (hood ? F + 0.13 : d / 2);
+
+/** A box spanning z from −back to +front (neck wraps reach further back over a hood). */
+function Wrap({ w, h, y, front, back, m }: { w: number; h: number; y: number; front: number; back: number; m: Material }) {
+  return <B s={[w, h, front + back]} p={[0, y, (front - back) / 2]} m={m} />;
+}
+
+function NeckGear({ gear, top }: { gear: Gear; top: TopKind }) {
+  const hood = top === 'hoodie' && gear.shoulders !== 'blanket'; // Character tucks the hood under a blanket
   switch (gear.neck) {
     case 'scarf': {
       const m = mat('#c8442f');
+      const d = TORSO.d + 0.07;
       return (
         <>
-          <B s={[TORSO.w * 0.72, 0.09, TORSO.d + 0.07]} p={[0, TORSO.y + 0.27, 0]} m={m} />
-          <B s={[0.09, 0.22, 0.03]} p={[0.11, TORSO.y + 0.14, F + 0.03]} m={m} />
+          <Wrap w={TORSO.w * 0.72} h={0.09} y={TORSO.y + 0.27} front={d / 2} back={wrapBack(hood, d)} m={m} />
+          {/* Tail hangs in front of the ring: clear of the blanket lapels and over a guitar strap. */}
+          <B s={[0.09, 0.22, 0.03]} p={[0.06, TORSO.y + 0.14, F + 0.057]} m={m} />
         </>
       );
     }
     case 'kerchief': {
       const m = mat(gear.hatColor === '#d64545' ? '#3d6fd1' : '#c8442f');
+      const d = TORSO.d + 0.04;
       return (
         <>
-          <B s={[TORSO.w * 0.6, 0.06, TORSO.d + 0.04]} p={[0, TORSO.y + 0.28, 0]} m={m} />
-          <B s={[0.14, 0.14, 0.02]} p={[0, TORSO.y + 0.2, F + 0.02]} r={[0, 0, Math.PI / 4]} m={m} />
+          <Wrap w={TORSO.w * 0.6} h={0.06} y={TORSO.y + 0.28} front={d / 2} back={wrapBack(hood, d)} m={m} />
+          <B s={[0.14, 0.14, 0.02]} p={[0, TORSO.y + 0.2, F + 0.052]} r={[0, 0, Math.PI / 4]} m={m} />
         </>
       );
     }
@@ -336,8 +389,8 @@ function NeckGear({ gear }: { gear: Gear }) {
         <>
           {[-1, 1].map((s) => (
             <group key={s}>
-              <Cy radius={0.045} h={0.13} p={[s * 0.055, TORSO.y + 0.08, F + 0.07]} r={[Math.PI / 2, 0, 0]} m={m} />
-              <B s={[0.015, 0.22, 0.015]} p={[s * 0.1, TORSO.y + 0.2, F + 0.01]} m={m} />
+              <Cy radius={0.045} h={0.13} p={[s * 0.055, TORSO.y + 0.08, F + 0.107]} r={[Math.PI / 2, 0, 0]} m={m} />
+              <B s={[0.015, 0.22, 0.015]} p={[s * NECK_STRAP_X, TORSO.y + 0.2, F + 0.02]} m={m} />
             </group>
           ))}
         </>
@@ -346,12 +399,12 @@ function NeckGear({ gear }: { gear: Gear }) {
     case 'camera':
       return (
         <>
-          <B s={[0.2, 0.12, 0.07]} p={[0, TORSO.y + 0.06, F + 0.045]} m={mat(DARK)} />
+          <B s={[0.2, 0.12, 0.07]} p={[0, TORSO.y + 0.06, F + 0.077]} m={mat(DARK)} />
           {/* lens barrel and glass, facing forward */}
-          <Cy radius={0.045} h={0.06} p={[0, TORSO.y + 0.05, F + 0.1]} r={FORWARD} m={mat('#3a3a3a', 'stone')} seg={10} />
-          <Cy radius={0.03} h={0.005} p={[0, TORSO.y + 0.05, F + 0.133]} r={FORWARD} m={glow('#5a7ab8')} seg={10} />
+          <Cy radius={0.045} h={0.06} p={[0, TORSO.y + 0.05, F + 0.132]} r={FORWARD} m={mat('#3a3a3a', 'stone')} seg={10} />
+          <Cy radius={0.03} h={0.005} p={[0, TORSO.y + 0.05, F + 0.165]} r={FORWARD} m={glow('#5a7ab8')} seg={10} />
           {[-1, 1].map((s) => (
-            <B key={s} s={[0.015, 0.22, 0.015]} p={[s * 0.09, TORSO.y + 0.2, F + 0.02]} m={mat(DARK)} />
+            <B key={s} s={[0.015, 0.22, 0.015]} p={[s * NECK_STRAP_X, TORSO.y + 0.2, F + 0.02]} m={mat(DARK)} />
           ))}
         </>
       );
@@ -360,29 +413,40 @@ function NeckGear({ gear }: { gear: Gear }) {
   }
 }
 
-function WaistGear({ gear }: { gear: Gear }) {
+/** Seated, the thighs lie horizontally up to y 0.82 (in the body frame) in front of the hips. */
+const SEATED_LAP_TOP = LEG.hipY + LEG.w / 2;
+
+function WaistGear({ gear, seated }: { gear: Gear; seated: boolean }) {
   switch (gear.waist) {
-    case 'pouch':
+    case 'pouch': {
+      // Standing: on the belt, right of the zipper. Seated: moved up onto the belly, centred between the blanket
+      // lapels, so the horizontal thighs don't pass through it.
+      const [x, y] = seated ? [0, SEATED_LAP_TOP + 0.075] : [0.1, BELT_Y - 0.03];
       return (
         <>
-          <B s={[0.22, 0.13, 0.09]} p={[0.1, BELT_Y - 0.03, F + 0.05]} m={mat(gear.gearColor)} />
-          <B s={[0.22, 0.02, 0.1]} p={[0.1, BELT_Y + 0.02, F + 0.05]} m={mat(shadeHex(gear.gearColor, 0.3))} />
+          <B s={[0.22, 0.13, 0.09]} p={[x, y, F + 0.065]} m={mat(gear.gearColor)} />
+          <B s={[0.22, 0.02, 0.1]} p={[x, y + 0.05, F + 0.065]} m={mat(shadeHex(gear.gearColor, 0.3))} />
         </>
       );
-    case 'canteen':
+    }
+    case 'canteen': {
+      // Standing: hangs below the hand (bottom y 0.70). Seated the arms reach forward, and lower it would sink
+      // into the log, so it keeps the belt height.
+      const y = seated ? BELT_Y - 0.08 : BELT_Y - 0.145;
       return (
         <>
           <Cy
             radius={0.08}
             h={0.07}
-            p={[-(TORSO.w / 2 + 0.04), BELT_Y - 0.08, 0.02]}
+            p={[-(TORSO.w / 2 + 0.04), y, 0.02]}
             r={SIDEWAYS}
             m={mat('#4f6a3a', 'stone')}
             seg={10}
           />
-          <B s={[0.04, 0.04, 0.04]} p={[-(TORSO.w / 2 + 0.04), BELT_Y, 0.02]} m={mat(DARK)} />
+          <B s={[0.04, 0.04, 0.04]} p={[-(TORSO.w / 2 + 0.04), y + 0.08, 0.02]} m={mat(DARK)} />
         </>
       );
+    }
     default:
       return null;
   }
@@ -393,22 +457,34 @@ function Blanket() {
   return (
     <>
       <B s={[0.68, 0.66, 0.05]} p={[0, TORSO.y + 0.03, -(F + 0.03)]} m={m} />
-      <B s={[0.68, 0.07, TORSO.d + 0.1]} p={[0, TORSO.y + 0.32, 0]} m={m} />
-      {/* Front lapels only: side panels would sit inside the swinging arms. */}
+      <B s={[0.68, 0.07, TORSO.d + 0.1]} p={[0, TORSO.y + 0.335, 0]} m={m} />
+      {/* Front lapels only: side panels would sit inside the swinging arms. They stay inside the arms' reach
+          (x < 0.25), over the hoodie pocket and above the seated thighs. */}
       {[-1, 1].map((s) => (
-        <B key={s} s={[0.12, 0.52, 0.04]} p={[s * 0.2, TORSO.y + 0.05, F + 0.03]} m={m} />
+        <B key={s} s={[0.12, 0.46, 0.04]} p={[s * 0.185, TORSO.y + 0.08, F + 0.04]} m={m} />
       ))}
     </>
   );
 }
 
-export function BodyGear({ gear }: { gear: Gear }) {
+/** Groups are named `gear:<slot>` so the dev gallery can tell accessories from the body. */
+export function BodyGear({ gear, seated, top }: { gear: Gear; seated: boolean; top: TopKind }) {
   return (
     <>
-      <BackGear gear={gear} />
-      <NeckGear gear={gear} />
-      <WaistGear gear={gear} />
-      {gear.shoulders === 'blanket' && <Blanket />}
+      <group name="gear:back">
+        <BackGear gear={gear} />
+      </group>
+      <group name="gear:neck">
+        <NeckGear gear={gear} top={top} />
+      </group>
+      <group name="gear:waist">
+        <WaistGear gear={gear} seated={seated} />
+      </group>
+      {gear.shoulders === 'blanket' && (
+        <group name="gear:blanket">
+          <Blanket />
+        </group>
+      )}
     </>
   );
 }

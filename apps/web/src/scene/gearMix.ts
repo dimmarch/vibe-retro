@@ -33,6 +33,11 @@ export const NO_GEAR: Gear = {
   gearColor: '#3a3a3a',
 };
 
+/** A fixed mix for previews and the dev gallery (bypasses gearFor): empty slots except the given ones. */
+export function gearPreview(partial: Partial<Gear>): Gear {
+  return { ...NO_GEAR, ...partial };
+}
+
 const HAT_COLORS = ['#b9a274', '#e6c235', '#d64545', '#3d6fd1', '#4a4a3a', '#7a5a34', '#2fa3a0', '#6b4a30', '#8a55c4'];
 const GEAR_COLORS = ['#5f6e3a', '#3d6fd1', '#c8442f', '#e8832a', '#2f6f6a', '#6b4a8a', '#3a3a3a', '#b9a274'];
 

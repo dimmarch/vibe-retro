@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BACKS, gearFor, gearSeedOf, HATS, NECK_ITEMS, WAIST_ITEMS } from '../src/scene/gearMix';
+import { BACKS, gearFor, gearPreview, gearSeedOf, HATS, NECK_ITEMS, NO_GEAR, WAIST_ITEMS } from '../src/scene/gearMix';
 
 const ids = Array.from({ length: 400 }, (_, i) => `user-${i}`);
 
@@ -47,5 +47,11 @@ describe('gearSeedOf', () => {
   it('uses the stored seed, else the user id', () => {
     expect(gearSeedOf('u1', { gearSeed: 's9' })).toBe('s9');
     expect(gearSeedOf('u1', {})).toBe('u1');
+  });
+});
+
+describe('gearPreview', () => {
+  it('fills the slots it is not given with NO_GEAR', () => {
+    expect(gearPreview({ back: 'guitar', hatColor: '#d64545' })).toEqual({ ...NO_GEAR, back: 'guitar', hatColor: '#d64545' });
   });
 });

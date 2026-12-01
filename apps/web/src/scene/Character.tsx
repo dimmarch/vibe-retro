@@ -16,7 +16,7 @@ import { PALETTE, type ColorId, type Outfit } from '@campfire/shared';
 import { makeNameTexture, makePixelTexture, nameFontReady, shadeHex, type PixelKind } from './textures';
 import { ARM, HAIR_HEX, HEAD, LEG, NECK_Y, SKIN_HEX, TORSO } from './body';
 import { BodyGear, HeadGear } from './Gear';
-import { gearFor, HAT_HEIGHT, NO_GEAR } from './gearMix';
+import { gearFor, HAT_HEIGHT, NO_GEAR, type Gear } from './gearMix';
 
 const SHIRT_HEX = '#ece6d6';
 const SECONDARY_SHADE = 0.25;
@@ -133,6 +133,8 @@ export type CharacterProps = Omit<ThreeElements['group'], 'children'> & {
   pose?: MutableRefObject<CharacterPose>;
   /** Seed of the random accessory mix (see gearSeedOf); no accessories without it. */
   gearSeed?: string | null;
+  /** A fixed accessory mix that overrides gearSeed (dev gallery). */
+  gear?: Gear;
 };
 
 export function Character({
@@ -146,6 +148,7 @@ export function Character({
   showName = true,
   pose,
   gearSeed = null,
+  gear: fixedGear,
   ...groupProps
 }: CharacterProps) {
   const head = useRef<Group>(null);
@@ -156,7 +159,8 @@ export function Character({
   const kneeL = useRef<Group>(null);
   const kneeR = useRef<Group>(null);
   const anim = useRef({ phase: 0, amp: 0 });
-  const gear = useMemo(() => (gearSeed ? gearFor(gearSeed) : NO_GEAR), [gearSeed]);
+  const seededGear = useMemo(() => (gearSeed ? gearFor(gearSeed) : NO_GEAR), [gearSeed]);
+  const gear = fixedGear ?? seededGear;
 
   const skin = lambert('skin', SKIN_HEX);
   const hair = lambert('hair', HAIR_HEX);
@@ -235,38 +239,41 @@ export function Character({
       <group position-y={seated ? -SEAT_DROP : 0}>
         {([-1, 1] as const).map((side) => (
           <group key={`leg${side}`} ref={side < 0 ? legL : legR} position={[side * LEG.x, LEG.hipY, 0]}>
-            <mesh geometry={geo.legSeg} material={look.bottom} position-y={-LEG.seg / 2} />
+            <mesh name="thigh" geometry={geo.legSeg} material={look.bottom} position-y={-LEG.seg / 2} />
             <group ref={side < 0 ? kneeL : kneeR} position-y={-LEG.seg}>
-              <mesh geometry={geo.legSeg} material={look.shin} position-y={-LEG.seg / 2} />
+              <mesh name="shin" geometry={geo.legSeg} material={look.shin} position-y={-LEG.seg / 2} />
             </group>
           </group>
         ))}
 
-        <mesh geometry={geo.torso} material={look.top} position-y={TORSO.y} />
+        <mesh name="torso" geometry={geo.torso} material={look.top} position-y={TORSO.y} />
         {outfit.top === 'hoodie' && (
           <>
-            <mesh geometry={geo.hood} material={look.top} position={[0, NECK_Y + 0.02, -(TORSO.d / 2 + 0.06)]} />
-            <mesh geometry={geo.pocket} material={look.secondary} position={[0, 0.85, FRONT_Z]} />
+            {/* Under a blanket the hood is tucked away: it would poke through the blanket's back. */}
+            {gear.shoulders !== 'blanket' && (
+              <mesh name="hood" geometry={geo.hood} material={look.top} position={[0, NECK_Y + 0.02, -(TORSO.d / 2 + 0.06)]} />
+            )}
+            <mesh name="pocket" geometry={geo.pocket} material={look.secondary} position={[0, 0.85, FRONT_Z]} />
           </>
         )}
-        {outfit.top === 'sweater' && <mesh geometry={geo.band} material={look.secondary} position-y={1.1} />}
-        {outfit.top === 'jacket' && <mesh geometry={geo.zipper} material={look.secondary} position={[0, TORSO.y, FRONT_Z]} />}
-        {outfit.top === 'vest' && <mesh geometry={geo.shirtStrip} material={look.shirt} position={[0, TORSO.y, FRONT_Z]} />}
+        {outfit.top === 'sweater' && <mesh name="band" geometry={geo.band} material={look.secondary} position-y={1.1} />}
+        {outfit.top === 'jacket' && <mesh name="zipper" geometry={geo.zipper} material={look.secondary} position={[0, TORSO.y, FRONT_Z]} />}
+        {outfit.top === 'vest' && <mesh name="shirtStrip" geometry={geo.shirtStrip} material={look.shirt} position={[0, TORSO.y, FRONT_Z]} />}
 
         {([-1, 1] as const).map((side) => (
           <group key={`arm${side}`} ref={side < 0 ? armL : armR} position={[side * ARM.x, ARM.shoulderY, 0]}>
-            <mesh geometry={geo.armUpper} material={look.armUpper} position-y={-ARM.upper / 2} />
-            <mesh geometry={geo.armFore} material={look.armFore} position-y={-ARM.upper - ARM.fore / 2} />
-            <mesh geometry={geo.hand} material={skin} position-y={-ARM.upper - ARM.fore - ARM.hand / 2} />
+            <mesh name="armUpper" geometry={geo.armUpper} material={look.armUpper} position-y={-ARM.upper / 2} />
+            <mesh name="armFore" geometry={geo.armFore} material={look.armFore} position-y={-ARM.upper - ARM.fore / 2} />
+            <mesh name="hand" geometry={geo.hand} material={skin} position-y={-ARM.upper - ARM.fore - ARM.hand / 2} />
           </group>
         ))}
 
         <group ref={head} position-y={NECK_Y} rotation-order="YXZ">
-          <mesh geometry={geo.head} material={headMaterials} position-y={HEAD / 2} />
+          <mesh name="head" geometry={geo.head} material={headMaterials} position-y={HEAD / 2} />
           <HeadGear gear={gear} />
         </group>
 
-        <BodyGear gear={gear} />
+        <BodyGear gear={gear} seated={seated} top={outfit.top} />
 
         {plate && (
           <sprite position-y={NECK_Y + HEAD + 0.23 + HAT_HEIGHT[gear.hat]} scale={[0.22 * plate.aspect, 0.22, 1]}>
