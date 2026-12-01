@@ -121,3 +121,15 @@ pnpm e2e                                # BASE_URL=http://localhost:9090 pnpm e2
 | [Thumbs](https://www.dicebear.com/styles/thumbs/) | DiceBear | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 
 Изображения изменены: отрисованы в PNG 256×256 с фиксированными seed (`scripts/gen-presets.ts`).
+
+## Звуки
+
+Короткие звуки леса (`apps/web/public/sounds`) взяты с Wikimedia Commons, обрезаны и переконвертированы в моно MP3. Подробности — в [CREDITS.md](apps/web/public/sounds/CREDITS.md).
+
+| Файл | Название / автор | Лицензия | Источник |
+| --- | --- | --- | --- |
+| `owl.mp3` | «Tawny owl calling at night in Tuntorp, Brastad, Sweden» / W.carter | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | [Commons](https://commons.wikimedia.org/wiki/File:Tawny_owl_calling_at_night_in_Tuntorp,_Brastad,_Sweden.ogg) |
+| `bird-1.mp3`, `bird-3.mp3` | «Nachtigall» (соловей) / Membeth | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [Commons](https://commons.wikimedia.org/wiki/File:Nachtigall.ogg) |
+| `bird-2.mp3` | «Steinkauz» (домовый сыч) / Rabe19 | Public domain | [Commons](https://commons.wikimedia.org/wiki/File:Steinkauz.OGG) |
+
+Записи изменены: вырезаны фрагменты, добавлены fade in/out, нормализована громкость.
