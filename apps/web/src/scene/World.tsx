@@ -34,6 +34,7 @@ import {
 } from './layout';
 import { FOG_COLOR } from './SceneCanvas';
 import { Campfire, glowSpriteMaterial } from './Campfire';
+import { Creatures } from './CreatureFigures';
 import { Decor } from './Decor';
 import { makeLogEndTexture, makePixelTexture, makeTiledTexture } from './textures';
 
@@ -350,6 +351,7 @@ export function World({ idle = false, boardContent }: WorldProps) {
       <Fireflies />
       <Table />
       <Decor />
+      <Creatures human={!idle} />
       <Board interact={INTERACTABLE_NAMES.board}>{boardContent}</Board>
 
       {idle && <IdleOrbit />}

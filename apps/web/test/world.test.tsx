@@ -226,6 +226,51 @@ describe('World', () => {
   });
 });
 
+describe('creatures', () => {
+  const named = (root: Object3D, n: string) => {
+    const out: Object3D[] = [];
+    root.traverse((o) => {
+      if (o.name === n) out.push(o);
+    });
+    return out;
+  };
+
+  it('idle: 3 wolves + owl, no human; live: one human too', async () => {
+    const a = await ReactThreeTestRenderer.create(<World idle />);
+    expect(named(a.scene.instance, 'creature:wolf')).toHaveLength(3);
+    expect(named(a.scene.instance, 'creature:owl')).toHaveLength(1);
+    expect(named(a.scene.instance, 'creature:human')).toHaveLength(0);
+    await a.unmount();
+    const b = await ReactThreeTestRenderer.create(<World />);
+    expect(named(b.scene.instance, 'creature:human')).toHaveLength(1);
+    await b.unmount();
+  });
+
+  it('eyes ignore fog; human eyes are red, wolf and owl eyes white', async () => {
+    const r = await ReactThreeTestRenderer.create(<World />);
+    for (const kind of ['wolf', 'owl', 'human']) {
+      for (const g of named(r.scene.instance, `creature:${kind}`)) {
+        const eyes = named(g, 'eye') as Mesh[];
+        expect(eyes.length).toBeGreaterThanOrEqual(2);
+        for (const e of eyes) {
+          const m = e.material as MeshBasicMaterial;
+          expect(m.fog).toBe(false);
+          if (kind === 'human') {
+            expect(m.color.r).toBeGreaterThan(0.8);
+            expect(m.color.g).toBeLessThan(0.3);
+            expect(m.color.b).toBeLessThan(0.3);
+          } else {
+            expect(m.color.r).toBeGreaterThan(0.8);
+            expect(m.color.g).toBeGreaterThan(0.8);
+            expect(m.color.b).toBeGreaterThan(0.8);
+          }
+        }
+      }
+    }
+    await r.unmount();
+  });
+});
+
 describe('night lighting', () => {
   const lights = async () => {
     const r = await ReactThreeTestRenderer.create(<World />);
