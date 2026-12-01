@@ -16,7 +16,7 @@ import {
   type UVGenerator,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { decorLayout, KITCHEN_CHAIR, KITCHEN_FIRE, type DecorKind } from './layout';
+import { CAMP_PACKS, decorLayout, KITCHEN_CHAIR, KITCHEN_FIRE, type DecorKind } from './layout';
 import { makeLogEndTexture, makePixelTexture, type PixelKind } from './textures';
 
 /*
@@ -247,7 +247,7 @@ function Camp() {
   return (
     <>
       <Tent />
-      <group position={[-1.7, 0, 0.7]} rotation-y={0.5}>
+      <group position={[CAMP_PACKS.x, 0, CAMP_PACKS.z]} rotation-y={CAMP_PACKS.yaw}>
         <Packs />
       </group>
     </>

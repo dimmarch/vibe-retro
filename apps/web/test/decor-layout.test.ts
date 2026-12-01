@@ -33,6 +33,17 @@ describe('decorLayout', () => {
         for (const s of rest.solids) for (const [cx, cz] of corners(s)) expect(distToBox(cx, cz, o)).toBeGreaterThanOrEqual(1);
   });
 
+  it('hangs the clothesline closer to the fire than the other props (8.5 m)', () => {
+    const line = decorLayout().find((p) => p.kind === 'clothesline')!;
+    expect(Math.hypot(line.x, line.z)).toBeCloseTo(8.5, 5);
+  });
+
+  it('puts the backpacks beside the tent but further from the fire than the tent itself', () => {
+    const camp = decorLayout().find((p) => p.kind === 'camp')!;
+    const [tent, packs] = camp.solids as [LayoutBox, LayoutBox];
+    expect(Math.hypot(packs.x, packs.z)).toBeGreaterThan(Math.hypot(tent.x, tent.z) + 0.3);
+  });
+
   it('keeps every solid corner inside 11.5 m', () => {
     for (const b of solids()) for (const [x, z] of corners(b)) expect(Math.hypot(x, z)).toBeLessThan(11.5);
   });

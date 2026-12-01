@@ -74,6 +74,9 @@ export type ForestLayout = {
   silhouettes: LayoutBox[];
 };
 
+/** Backpacks group in the camp's local frame: beside the tent, set back away from the fire (local −z). */
+export const CAMP_PACKS = { x: -1.7, z: -0.5, yaw: 0.5 };
+
 /** Kitchen local layout: the fire with the pot sits in front of the chair, towards the camp's backpacks (+x); the chair faces it. */
 export const KITCHEN_FIRE: [number, number] = [0.9, 1.5];
 const CHAIR_POS: [number, number] = [0.1, 0.6];
@@ -102,7 +105,7 @@ const DECOR_DEFS: { kind: DecorKind; deg: number; dist: number; boxes: LocalBox[
     dist: 9.6,
     boxes: [
       { x: 0, z: 0, w: 1.9, d: 2.3 }, // tent
-      { x: -1.7, z: 0.7, w: 1.6, d: 1.2, yaw: 0.5 }, // packs
+      { x: CAMP_PACKS.x, z: CAMP_PACKS.z, w: 1.6, d: 1.2, yaw: CAMP_PACKS.yaw }, // packs
     ],
   },
   {
@@ -130,7 +133,7 @@ const DECOR_DEFS: { kind: DecorKind; deg: number; dist: number; boxes: LocalBox[
   {
     kind: 'clothesline',
     deg: 100,
-    dist: 10,
+    dist: 8.5,
     boxes: [
       { x: -1.3, z: 0, w: 0.1, d: 0.1 },
       { x: 1.3, z: 0, w: 0.1, d: 0.1 },
