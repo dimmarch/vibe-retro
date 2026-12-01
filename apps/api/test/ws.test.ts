@@ -164,6 +164,32 @@ describe('websocket hub', () => {
     }
   });
 
+  it('sit_auto seats a standing user anywhere and reports full', async () => {
+    const { a, b, room } = await setup();
+    const { c: ca } = await join(room.id, a.id);
+    const { c: cb } = await join(room.id, b.id);
+    ca.send({ t: 'stand' });
+    ca.send({ t: 'transform', pos: [0, 11], yaw: 0, pitch: 0 });
+    await sleep(60);
+    ca.send({ t: 'sit_auto' });
+    const seated = await cb.next('seat_changed', (m) => m.userId === a.id);
+    expect(SEATS.some((s) => s.id === seated.seatId)).toBe(true);
+    await ca.next('seat_changed', (m) => m.userId === a.id);
+
+    // Already seated: no further seat_changed.
+    const before = ca.all('seat_changed').length;
+    ca.send({ t: 'sit_auto' });
+    await sleep(100);
+    expect(ca.all('seat_changed')).toHaveLength(before);
+
+    // Fill every seat, then a standing user finds the camp full.
+    for (let i = 0; i < SEATS.length - 2; i++) await join(room.id, (await mkUser(`Гость${i}`)).id);
+    const late = await join(room.id, (await mkUser('Опоздавший')).id);
+    expect(late.welcome.self.seatId).toBeNull();
+    late.c.send({ t: 'sit_auto' });
+    expect(await late.c.next('sit_rejected')).toEqual({ t: 'sit_rejected', reason: 'full' });
+  });
+
   it('announces a departure after the grace period', async () => {
     const { a, b, room } = await setup();
     const { c: ca } = await join(room.id, a.id);

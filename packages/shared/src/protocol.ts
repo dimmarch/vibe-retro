@@ -29,6 +29,7 @@ const num = z.number().finite();
 export const ClientMessageSchema = z.discriminatedUnion('t', [
   z.object({ t: z.literal('transform'), pos: z.tuple([num, num]), yaw: num, pitch: num }),
   z.object({ t: z.literal('sit'), seatId: z.string().min(1) }),
+  z.object({ t: z.literal('sit_auto') }),
   z.object({ t: z.literal('stand') }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
@@ -41,6 +42,7 @@ export type ServerMessage =
   | { t: 'transforms'; items: [userId: string, x: number, z: number, yaw: number, pitch: number][] }
   | { t: 'seat_changed'; seatId: string; userId: string | null }
   | { t: 'sit_rejected'; seatId: string; reason: 'taken' | 'far' | 'unknown' }
+  | { t: 'sit_rejected'; reason: 'full' }
   | { t: 'card_created'; card: CardDto }
   | { t: 'card_updated'; card: CardDto }
   | { t: 'card_deleted'; cardId: string }

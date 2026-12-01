@@ -139,6 +139,15 @@ export function attachWs(app: FastifyInstance, hub: PresenceHub, db: Db): void {
           hub.broadcast(roomId, { t: 'seat_changed', seatId: msg.seatId, userId });
           break;
         }
+        case 'sit_auto': {
+          const res = presence.sitAuto(userId);
+          if (res.ok) {
+            if (res.changed) hub.broadcast(roomId, { t: 'seat_changed', seatId: res.seatId, userId });
+          } else if (res.reason === 'full') {
+            send({ t: 'sit_rejected', reason: 'full' });
+          }
+          break;
+        }
         case 'stand': {
           const freed = presence.stand(userId);
           if (freed) hub.broadcast(roomId, { t: 'seat_changed', seatId: freed, userId: null });

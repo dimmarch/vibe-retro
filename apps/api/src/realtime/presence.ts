@@ -13,6 +13,9 @@ type Entry = {
 };
 
 export type SitResult = { ok: true } | { ok: false; reason: 'taken' | 'far' | 'unknown' };
+export type SitAutoResult =
+  | { ok: true; seatId: string; changed: boolean }
+  | { ok: false; reason: 'full' | 'unknown' };
 export type TransformTuple = [userId: string, x: number, z: number, yaw: number, pitch: number];
 
 const SIT_REACH = SCENE.interactDistance + 0.5;
@@ -87,12 +90,19 @@ export class RoomPresence {
     if (Math.hypot(e.pos[0] - seat.pos[0], e.pos[1] - seat.pos[1]) > SIT_REACH) {
       return { ok: false, reason: 'far' };
     }
-    if (e.seatId) this.seatOwners.delete(e.seatId);
-    e.seatId = seatId;
-    e.pos = [...seat.pos];
-    e.yaw = seat.yaw;
-    this.seatOwners.set(seatId, userId);
+    this.assignSeat(e, seat);
     return { ok: true };
+  }
+
+  /** Seats a standing user on the best free seat from anywhere (no reach check). */
+  sitAuto(userId: string): SitAutoResult {
+    const e = this.entries.get(userId);
+    if (!e) return { ok: false, reason: 'unknown' };
+    if (e.seatId) return { ok: true, seatId: e.seatId, changed: false };
+    const seatId = allocateSeat(new Set(this.seatOwners.keys()), this.rng);
+    if (!seatId) return { ok: false, reason: 'full' };
+    this.assignSeat(e, SEATS.find((s) => s.id === seatId)!);
+    return { ok: true, seatId, changed: true };
   }
 
   /** Frees the seat; pos stays at the seat until the client sends a transform. */
@@ -147,6 +157,14 @@ export class RoomPresence {
 
   get size(): number {
     return this.entries.size;
+  }
+
+  private assignSeat(e: Entry, seat: (typeof SEATS)[number]): void {
+    if (e.seatId) this.seatOwners.delete(e.seatId);
+    e.seatId = seat.id;
+    e.pos = [...seat.pos];
+    e.yaw = seat.yaw;
+    this.seatOwners.set(seat.id, e.user.id);
   }
 
   private dto(e: Entry): ParticipantDto {

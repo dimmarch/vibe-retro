@@ -181,3 +181,42 @@ describe('RoomPresence', () => {
     expect(Math.hypot(a.pos[0], a.pos[1])).toBeCloseTo(SCENE.walkRadius, 6);
   });
 });
+
+describe('RoomPresence sitAuto', () => {
+  it('seats a standing user from anywhere, using allocateSeat', () => {
+    const room = new RoomPresence({ rng: () => 0 });
+    for (let i = 0; i < 10; i++) room.join(user(`u${i}`), `c${i}`);
+    const freed = room.stand('u0')!;
+    room.setTransform('u0', [0, 11], 0, 0);
+    expect(room.sitAuto('u0')).toEqual({ ok: true, seatId: freed, changed: true });
+    const me = room.snapshot().participants.find((p) => p.user.id === 'u0')!;
+    expect(me.seatId).toBe(freed);
+    expect(me.pos).toEqual(seat(freed).pos);
+  });
+
+  it('prefers the emptiest log', () => {
+    const room = new RoomPresence({ rng: () => 0 });
+    for (let i = 0; i < 5; i++) room.join(user(`u${i}`), `c${i}`);
+    room.stand('u4');
+    room.setTransform('u4', [0, 11], 0, 0);
+    const res = room.sitAuto('u4');
+    if (!res.ok) throw new Error('expected a seat');
+    expect(seat(res.seatId).log).toBe(4);
+  });
+
+  it('is a no-op when already seated', () => {
+    const room = new RoomPresence();
+    const cur = room.join(user('A'), 'a').participant.seatId!;
+    expect(room.sitAuto('A')).toEqual({ ok: true, seatId: cur, changed: false });
+  });
+
+  it('reports full', () => {
+    const room = new RoomPresence();
+    for (let i = 0; i < 11; i++) room.join(user(`u${i}`), `c${i}`);
+    expect(room.sitAuto('u10')).toEqual({ ok: false, reason: 'full' });
+  });
+
+  it('reports unknown users', () => {
+    expect(new RoomPresence().sitAuto('nobody')).toEqual({ ok: false, reason: 'unknown' });
+  });
+});
