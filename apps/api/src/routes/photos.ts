@@ -1,0 +1,59 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import type { FastifyInstance } from 'fastify';
+import multipart from '@fastify/multipart';
+import { HttpError } from '../errors';
+import { processPhoto } from '../services/photo';
+
+const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const REF_RE = /^[0-9a-f-]{36}\.webp$/;
+
+export async function photoRoutes(api: FastifyInstance): Promise<void> {
+  const { uploadsDir, maxUploadMb, photoSize } = api.deps.config;
+  const tooLarge = () => new HttpError(413, `Файл больше ${maxUploadMb} МБ`);
+
+  await api.register(multipart, { limits: { fileSize: maxUploadMb * 1024 * 1024, files: 1 } });
+
+  api.post('/uploads/photo', async (req, reply) => {
+    let file;
+    try {
+      file = await req.file();
+    } catch (err) {
+      if ((err as { code?: string }).code === 'FST_REQ_FILE_TOO_LARGE') throw tooLarge();
+      throw new HttpError(400, 'Ожидается multipart-запрос с полем file');
+    }
+    if (!file || file.fieldname !== 'file') throw new HttpError(400, 'Файл не передан');
+    if (!ALLOWED_MIME.has(file.mimetype)) throw new HttpError(400, 'Допустимы только jpeg, png и webp');
+
+    let buf: Buffer;
+    try {
+      buf = await file.toBuffer();
+    } catch (err) {
+      if ((err as { code?: string }).code === 'FST_REQ_FILE_TOO_LARGE') throw tooLarge();
+      throw err;
+    }
+    if (file.file.truncated) throw tooLarge();
+
+    const out = await processPhoto(buf, photoSize);
+    const ref = `${randomUUID()}.webp`;
+    await fs.mkdir(uploadsDir, { recursive: true });
+    await fs.writeFile(path.join(uploadsDir, ref), out);
+    return reply.status(201).send({ ref });
+  });
+
+  api.get<{ Params: { ref: string } }>('/photos/:ref', async (req, reply) => {
+    const { ref } = req.params;
+    if (!REF_RE.test(ref)) throw new HttpError(404, 'Фото не найдено');
+    let data: Buffer;
+    try {
+      data = await fs.readFile(path.join(uploadsDir, ref));
+    } catch {
+      throw new HttpError(404, 'Фото не найдено');
+    }
+    return reply
+      .header('Content-Type', 'image/webp')
+      .header('Cache-Control', 'public, max-age=31536000, immutable')
+      .send(data);
+  });
+}

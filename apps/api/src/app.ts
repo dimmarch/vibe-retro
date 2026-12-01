@@ -1,17 +1,25 @@
 import Fastify, { type FastifyInstance, type FastifyRequest, type FastifyServerOptions } from 'fastify';
 import { ZodError } from 'zod';
 import { eq } from 'drizzle-orm';
-import type { ServerMessage } from '@campfire/shared';
+import type { ServerMessage, UserDto } from '@campfire/shared';
 import type { Config } from './config';
 import type { Db } from './db/client';
 import { users } from './db/schema';
 import { HttpError } from './errors';
+import { photoRoutes } from './routes/photos';
+import { presetRoutes } from './routes/presets';
+import { userRoutes } from './routes/users';
 
 export interface Broadcaster {
   broadcast(roomId: string, msg: ServerMessage): void;
 }
 
-export type AppDeps = { config: Config; db: Db; broadcaster: Broadcaster };
+export type AppDeps = {
+  config: Config;
+  db: Db;
+  broadcaster: Broadcaster;
+  onUserUpdated?: (user: UserDto) => void;
+};
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -54,6 +62,9 @@ export async function buildApp(deps: AppDeps, opts: BuildAppOptions = {}): Promi
   await app.register(
     async (api) => {
       api.get('/health', async () => ({ ok: true }));
+      await api.register(userRoutes);
+      await api.register(photoRoutes);
+      await api.register(presetRoutes);
     },
     { prefix: '/api' },
   );
