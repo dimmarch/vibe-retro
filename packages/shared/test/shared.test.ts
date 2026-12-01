@@ -1,0 +1,103 @@
+import { describe, expect, test } from 'vitest';
+import {
+  BOARD,
+  CreateCardBody,
+  CreateUserBody,
+  ClientMessageSchema,
+  OutfitSchema,
+  SCENE,
+  SEATS,
+  TABLE,
+  UpdateCardBody,
+  photoUrl,
+  randomOutfit,
+} from '../src/index';
+
+const angleDiff = (a: number, b: number) => {
+  let d = (a - b) % (2 * Math.PI);
+  if (d > Math.PI) d -= 2 * Math.PI;
+  if (d < -Math.PI) d += 2 * Math.PI;
+  return Math.abs(d);
+};
+const seq = (...v: number[]) => {
+  let i = 0;
+  return () => v[i++ % v.length]!;
+};
+const validUser = {
+  name: 'Ann',
+  avatar: { kind: 'preset', ref: 'a.webp' },
+  outfit: { top: 'hoodie', topColor: 'red', bottom: 'jeans', bottomColor: 'blue' },
+};
+
+describe('scene', () => {
+  test('10 unique seats, all at logRadius from fire, facing fire', () => {
+    expect(SEATS).toHaveLength(10);
+    expect(new Set(SEATS.map((s) => s.id)).size).toBe(10);
+    expect(SEATS[0]!.id).toBe('L0S0');
+    expect(SEATS[9]!.id).toBe('L4S1');
+    for (const s of SEATS) {
+      expect(Math.hypot(...s.pos)).toBeCloseTo(SCENE.logRadius, 0);
+      const toFire = Math.atan2(-s.pos[0], -s.pos[1]);
+      expect(angleDiff(s.yaw, toFire)).toBeLessThan(0.01);
+    }
+  });
+
+  test('table and board are inside walk radius and not overlapping logs', () => {
+    for (const obj of [TABLE, BOARD]) {
+      const d = Math.hypot(...obj.pos);
+      expect(d).toBeGreaterThan(7);
+      expect(d).toBeLessThan(SCENE.walkRadius);
+      for (const s of SEATS) {
+        expect(Math.hypot(obj.pos[0] - s.pos[0], obj.pos[1] - s.pos[1])).toBeGreaterThan(2);
+      }
+      expect(angleDiff(obj.yaw, Math.atan2(-obj.pos[0], -obj.pos[1]))).toBeLessThan(0.01);
+    }
+    expect(BOARD.width).toBe(4);
+    expect(BOARD.height).toBe(2.5);
+  });
+});
+
+describe('outfit', () => {
+  test('randomOutfit is deterministic for a given rng and always valid', () => {
+    const rng = seq(0.1, 0.5, 0.9, 0.3);
+    expect(OutfitSchema.parse(randomOutfit(rng))).toEqual(randomOutfit(seq(0.1, 0.5, 0.9, 0.3)));
+    for (let i = 0; i < 50; i++) expect(OutfitSchema.safeParse(randomOutfit()).success).toBe(true);
+  });
+});
+
+describe('schemas', () => {
+  test('CreateCardBody trims and enforces 1..500', () => {
+    expect(CreateCardBody.safeParse({ type: 'good', text: '   ' }).success).toBe(false);
+    expect(CreateCardBody.safeParse({ type: 'good', text: 'a'.repeat(501) }).success).toBe(false);
+    expect(CreateCardBody.parse({ type: 'idea', text: '  hi ' }).text).toBe('hi');
+  });
+
+  test('UpdateCardBody needs at least one field', () => {
+    expect(UpdateCardBody.safeParse({}).success).toBe(false);
+    expect(UpdateCardBody.safeParse({ type: 'bad' }).success).toBe(true);
+    expect(UpdateCardBody.safeParse({ text: ' x ' }).success).toBe(true);
+  });
+
+  test('CreateUserBody rejects name of 33 chars and unknown top kind', () => {
+    expect(CreateUserBody.safeParse(validUser).success).toBe(true);
+    expect(CreateUserBody.safeParse({ ...validUser, name: 'a'.repeat(33) }).success).toBe(false);
+    expect(
+      CreateUserBody.safeParse({ ...validUser, outfit: { ...validUser.outfit, top: 'cape' } }).success,
+    ).toBe(false);
+  });
+});
+
+describe('protocol', () => {
+  test('ClientMessageSchema accepts valid and rejects unknown t and NaN yaw', () => {
+    expect(ClientMessageSchema.safeParse({ t: 'transform', pos: [1, 2], yaw: 0, pitch: 0 }).success).toBe(true);
+    expect(ClientMessageSchema.safeParse({ t: 'sit', seatId: 'L0S0' }).success).toBe(true);
+    expect(ClientMessageSchema.safeParse({ t: 'stand' }).success).toBe(true);
+    expect(ClientMessageSchema.safeParse({ t: 'fly' }).success).toBe(false);
+    expect(ClientMessageSchema.safeParse({ t: 'transform', pos: [1, 2], yaw: NaN, pitch: 0 }).success).toBe(false);
+  });
+
+  test('photoUrl maps upload and preset avatars', () => {
+    expect(photoUrl({ kind: 'upload', ref: 'x.webp' })).toBe('/api/photos/x.webp');
+    expect(photoUrl({ kind: 'preset', ref: 'p1.webp' })).toBe('/api/presets/photos/p1.webp');
+  });
+});

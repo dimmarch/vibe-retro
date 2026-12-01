@@ -1,0 +1,51 @@
+import { z } from 'zod';
+import type { CardType } from './constants';
+import type { Outfit } from './outfit';
+import type { Avatar } from './schemas';
+
+export type UserDto = { id: string; name: string; avatar: Avatar; outfit: Outfit };
+export type RoomDto = { id: string; name: string; createdAt: string };
+export type RecentRoomDto = RoomDto & { lastVisitedAt: string };
+export type CardDto = {
+  id: string;
+  roomId: string;
+  type: CardType;
+  text: string;
+  author: { id: string; name: string; avatar: Avatar };
+  createdAt: string;
+  updatedAt: string;
+};
+export type ParticipantDto = {
+  user: UserDto;
+  seatId: string | null;
+  pos: [number, number];
+  yaw: number;
+  pitch: number;
+  connected: boolean;
+};
+
+const num = z.number().finite();
+
+export const ClientMessageSchema = z.discriminatedUnion('t', [
+  z.object({ t: z.literal('transform'), pos: z.tuple([num, num]), yaw: num, pitch: num }),
+  z.object({ t: z.literal('sit'), seatId: z.string().min(1) }),
+  z.object({ t: z.literal('stand') }),
+]);
+export type ClientMessage = z.infer<typeof ClientMessageSchema>;
+
+export type ServerMessage =
+  | { t: 'welcome'; self: ParticipantDto; participants: ParticipantDto[]; seats: Record<string, string | null> }
+  | { t: 'participant_joined'; participant: ParticipantDto }
+  | { t: 'participant_left'; userId: string }
+  | { t: 'transforms'; items: [userId: string, x: number, z: number, yaw: number, pitch: number][] }
+  | { t: 'seat_changed'; seatId: string; userId: string | null }
+  | { t: 'sit_rejected'; seatId: string; reason: 'taken' | 'far' | 'unknown' }
+  | { t: 'card_created'; card: CardDto }
+  | { t: 'card_updated'; card: CardDto }
+  | { t: 'card_deleted'; cardId: string }
+  | { t: 'user_updated'; user: UserDto }
+  | { t: 'replaced' };
+
+export const photoUrl = (avatar: Avatar): string =>
+  avatar.kind === 'upload' ? `/api/photos/${avatar.ref}` : `/api/presets/photos/${avatar.ref}`;
+

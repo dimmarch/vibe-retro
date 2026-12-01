@@ -1,0 +1,36 @@
+import { z } from 'zod';
+import { BOTTOM_KINDS, CARD_TYPES, LIMITS, PALETTE, TOP_KINDS, type ColorId } from './constants';
+
+const text = (max: number) => z.string().trim().min(1).max(max);
+const colorIds = PALETTE.map((c) => c.id) as [ColorId, ...ColorId[]];
+
+export const OutfitSchema = z.object({
+  top: z.enum(TOP_KINDS),
+  topColor: z.enum(colorIds),
+  bottom: z.enum(BOTTOM_KINDS),
+  bottomColor: z.enum(colorIds),
+});
+
+export const AvatarSchema = z.object({
+  kind: z.enum(['upload', 'preset']),
+  ref: z.string().min(1).max(128),
+});
+export type Avatar = z.infer<typeof AvatarSchema>;
+
+export const CreateUserBody = z.object({
+  name: text(LIMITS.name),
+  avatar: AvatarSchema,
+  outfit: OutfitSchema,
+});
+export const UpdateUserBody = CreateUserBody.partial();
+
+export const CreateRoomBody = z.object({ name: text(LIMITS.roomName) });
+
+export const CreateCardBody = z.object({
+  type: z.enum(CARD_TYPES),
+  text: text(LIMITS.cardText),
+});
+export const UpdateCardBody = z
+  .object({ text: text(LIMITS.cardText), type: z.enum(CARD_TYPES) })
+  .partial()
+  .refine((v) => v.text !== undefined || v.type !== undefined, { message: 'at least one field is required' });
