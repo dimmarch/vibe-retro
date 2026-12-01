@@ -75,7 +75,7 @@ function Wolf({ spot, seed, sitting }: { spot: CreatureSpot; seed: number; sitti
         <Part p={[0, -0.05, 0.22]} s={[0.14, 0.12, 0.22]} />
         <Part p={[-0.1, 0.18, -0.02]} s={[0.07, 0.14, 0.06]} />
         <Part p={[0.1, 0.18, -0.02]} s={[0.07, 0.14, 0.06]} />
-        <Eyes y={0.04} z={0.16} gap={0.16} size={0.07} />
+        <Eyes y={0.04} z={0.16} gap={0.2} size={0.1} />
       </group>
     </group>
   );
@@ -89,10 +89,10 @@ function Owl({ spot }: { spot: CreatureSpot }) {
   return (
     <group ref={ref} name="creature:owl" position={[spot.x, base, spot.z]} rotation-y={spot.yaw}>
       <Part p={[0, 0.2, 0]} s={[0.32, 0.4, 0.28]} />
-      <Part p={[0, 0.45, 0]} s={[0.34, 0.26, 0.28]} />
+      <Part p={[0, 0.45, 0]} s={[0.37, 0.26, 0.28]} />
       <Part p={[-0.12, 0.64, 0]} s={[0.07, 0.12, 0.07]} />
       <Part p={[0.12, 0.64, 0]} s={[0.07, 0.12, 0.07]} />
-      <Eyes y={0.47} z={0.14} gap={0.17} size={0.1} />
+      <Eyes y={0.47} z={0.14} gap={0.22} size={0.14} />
     </group>
   );
 }
@@ -142,7 +142,7 @@ function Human({ spots }: { spots: CreatureSpot[] }) {
       <Part p={[-0.34, 1.15, 0]} s={[0.12, 0.7, 0.14]} />
       <Part p={[0.34, 1.15, 0]} s={[0.12, 0.7, 0.14]} />
       <Part p={[0, eyeY, 0]} s={[0.26, 0.3, 0.26]} />
-      <Eyes y={eyeY + 0.03} z={0.135} gap={0.12} size={0.07} red />
+      <Eyes y={eyeY + 0.03} z={0.135} gap={0.16} size={0.1} red />
     </group>
   );
 }
