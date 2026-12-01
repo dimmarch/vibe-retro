@@ -220,3 +220,17 @@ describe('RoomPresence sitAuto', () => {
     expect(new RoomPresence().sitAuto('nobody')).toEqual({ ok: false, reason: 'unknown' });
   });
 });
+
+describe('RoomPresence.remove', () => {
+  it('remove frees the seat immediately', () => {
+    const p = new RoomPresence({ rng: () => 0 });
+    const { participant } = p.join(user('a'), 'c1');
+    const seatId = participant.seatId!;
+    expect(p.get('a')?.user.id).toBe('a');
+    expect(p.remove('a')).toEqual({ seatId });
+    expect(p.has('a')).toBe(false);
+    expect(p.snapshot().seats[seatId]).toBeNull();
+    expect(p.remove('a')).toBeNull();
+    expect(p.disconnect('a', 'c1')).toBeNull();
+  });
+});

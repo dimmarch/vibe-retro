@@ -5,10 +5,11 @@ import type { ServerMessage, UserDto } from '@campfire/shared';
 import { buildApp, type AppDeps, type Broadcaster } from '../src/app';
 import { loadConfig, type Config } from '../src/config';
 import { createMemoryDb } from '../src/db/client';
+import { PresenceHub } from '../src/realtime/hub';
 
 export async function buildTestApp(
   overrides: Partial<Config> = {},
-  deps: Partial<Pick<AppDeps, 'broadcaster' | 'onUserUpdated'>> = {},
+  deps: Partial<Pick<AppDeps, 'broadcaster' | 'moderator' | 'onUserUpdated'>> = {},
 ) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'campfire-test-'));
   const uploadsDir = path.join(tmp, 'uploads');
@@ -23,7 +24,8 @@ export async function buildTestApp(
   };
   const userUpdates: UserDto[] = [];
   const onUserUpdated = deps.onUserUpdated ?? ((u: UserDto) => void userUpdates.push(u));
-  const app = await buildApp({ config, db, broadcaster, onUserUpdated });
+  const moderator = deps.moderator ?? new PresenceHub({ tickHz: 50, graceMs: 200 });
+  const app = await buildApp({ config, db, broadcaster, moderator, onUserUpdated });
   app.addHook('onClose', async () => {
     await closeDb();
   });
