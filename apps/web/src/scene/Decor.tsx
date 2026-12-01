@@ -1,0 +1,505 @@
+import type { ReactNode } from 'react';
+import {
+  BoxGeometry,
+  CylinderGeometry,
+  ExtrudeGeometry,
+  MeshBasicMaterial,
+  MeshLambertMaterial,
+  Quaternion,
+  Shape,
+  Vector2,
+  Vector3,
+  type Material,
+} from 'three';
+import { decorLayout, type DecorKind } from './layout';
+import { makePixelTexture, type PixelKind } from './textures';
+
+/*
+ * Clearing props, ported from docs/superpowers/specs/assets/2026-12-01-camp-decor-mockup.html
+ * (clothesline: …-mockup-v1.html). Each prop is built in its local frame (see DECOR_DEFS in
+ * ./layout): origin on the ground, local +z towards the fire, local x along the tangent.
+ */
+
+type V3 = [number, number, number];
+type Rot = [number, number, number] | [number, number, number, 'XYZ' | 'YXZ'];
+
+// ---- shared geometry & materials -------------------------------------------------------------
+const boxes = new Map<string, BoxGeometry>();
+const boxGeo = (w: number, h: number, d: number) => {
+  const k = `${w}|${h}|${d}`;
+  let g = boxes.get(k);
+  if (!g) boxes.set(k, (g = new BoxGeometry(w, h, d)));
+  return g;
+};
+const cylinders = new Map<string, CylinderGeometry>();
+const cylGeo = (r: number, h: number, seg: number) => {
+  const k = `${r}|${h}|${seg}`;
+  let g = cylinders.get(k);
+  if (!g) cylinders.set(k, (g = new CylinderGeometry(r, r, h, seg)));
+  return g;
+};
+const prisms = new Map<string, ExtrudeGeometry>();
+/** Extruded 2D outline (x, y) along z, centred on z = 0. */
+const prismGeo = (pts: [number, number][], depth: number) => {
+  const k = `${JSON.stringify(pts)}|${depth}`;
+  let g = prisms.get(k);
+  if (!g) {
+    g = new ExtrudeGeometry(new Shape(pts.map(([a, b]) => new Vector2(a, b))), { depth, bevelEnabled: false });
+    g.translate(0, 0, -depth / 2);
+    prisms.set(k, g);
+  }
+  return g;
+};
+
+const mats = new Map<string, Material>();
+function mat(hex: string, kind: PixelKind = 'cloth'): Material {
+  const k = `${kind}|${hex}`;
+  let m = mats.get(k);
+  if (!m) mats.set(k, (m = new MeshLambertMaterial({ map: makePixelTexture(kind, hex, 41) })));
+  return m;
+}
+function glow(hex: string): Material {
+  const k = `glow|${hex}`;
+  let m = mats.get(k);
+  if (!m) mats.set(k, (m = new MeshBasicMaterial({ color: hex, toneMapped: false })));
+  return m;
+}
+
+function B({ s, p, m, r }: { s: V3; p: V3; m: Material; r?: Rot }) {
+  return <mesh geometry={boxGeo(...s)} material={m} position={p} rotation={r} />;
+}
+function Cy({ radius, h, p, m, r, seg = 8 }: { radius: number; h: number; p: V3; m: Material; r?: Rot; seg?: number }) {
+  return <mesh geometry={cylGeo(radius, h, seg)} material={m} position={p} rotation={r} />;
+}
+const UP = new Vector3(0, 1, 0);
+/** Square-section stick from `a` to `b`. */
+function Stick({ a, b, t, m }: { a: V3; b: V3; t: number; m: Material }) {
+  const A = new Vector3(...a);
+  const d = new Vector3(...b).sub(A);
+  const len = d.length();
+  const mid = A.addScaledVector(d, 0.5);
+  const q = new Quaternion().setFromUnitVectors(UP, d.normalize());
+  return <mesh geometry={boxGeo(t, len, t)} material={m} position={mid} quaternion={q} />;
+}
+function Prism({ pts, depth, p, m }: { pts: [number, number][]; depth: number; p: V3; m: Material }) {
+  return <mesh geometry={prismGeo(pts, depth)} material={m} position={p} />;
+}
+
+const ROPE = '#d8d0b8';
+const PEG = '#b8bcc4';
+const WOOD_DARK = '#5a3a22';
+
+// ---- camp: tent + packs ----------------------------------------------------------------------
+function Tent() {
+  const W = 1.9;
+  const L = 2.3;
+  const T = 1.35;
+  const hw = W / 2;
+  const pole = mat('#6b4426', 'bark');
+  const rope = mat(ROPE);
+  const peg = mat(PEG, 'stone');
+  return (
+    <>
+      <Prism pts={[[-hw, 0], [hw, 0], [0, T]]} depth={L} p={[0, 0, 0]} m={mat('#e8832a')} />
+      {/* ridge and darker bottom seams */}
+      <Stick a={[0, T + 0.03, -L / 2 - 0.12]} b={[0, T + 0.03, L / 2 + 0.12]} t={0.07} m={pole} />
+      {[-1, 1].map((s) => (
+        <Stick key={s} a={[s * hw, 0.03, -L / 2]} b={[s * hw, 0.03, L / 2]} t={0.06} m={mat('#b0601f')} />
+      ))}
+      {/* dark doorway triangle, no flap */}
+      <Prism pts={[[-0.5, 0], [0.5, 0], [0, 0.95]]} depth={0.02} p={[0, 0, L / 2 + 0.011]} m={mat('#1c1410')} />
+      {[-1, 1].map((s) => {
+        const z = s * (L / 2 + 0.06);
+        // The back peg is closer: it must stay inside the bush ring (11.5 m).
+        const pz = s * (L / 2 + (s > 0 ? 0.85 : 0.55));
+        return (
+          <group key={s}>
+            <Stick a={[0, 0, z]} b={[0, T + 0.06, z]} t={0.05} m={pole} />
+            <Stick a={[0, T + 0.02, z]} b={[0, 0.07, pz]} t={0.015} m={rope} />
+            <B s={[0.05, 0.14, 0.05]} p={[0, 0.05, pz]} m={peg} />
+            {[-1, 1].map((sx) => (
+              <B key={sx} s={[0.05, 0.1, 0.05]} p={[sx * (hw + 0.12), 0.04, s * (L / 2 - 0.15)]} m={peg} />
+            ))}
+          </group>
+        );
+      })}
+      {/* sleeping mat at the door */}
+      <B s={[0.8, 0.03, 0.9]} p={[0, 0.015, L / 2 + 0.55]} m={mat('#3d6fd1')} />
+      <B s={[0.8, 0.032, 0.08]} p={[0, 0.016, L / 2 + 0.9]} m={mat('#2a4f99')} />
+    </>
+  );
+}
+
+function Backpack({ p, r, col }: { p: V3; r: Rot; col: string }) {
+  const c = mat(col);
+  const dark = mat('#2f2f2f');
+  return (
+    <group position={p} rotation={r}>
+      <B s={[0.48, 0.7, 0.3]} p={[0, 0.35, 0]} m={c} />
+      <B s={[0.5, 0.16, 0.32]} p={[0, 0.78, 0]} m={c} />
+      <B s={[0.34, 0.28, 0.1]} p={[0, 0.3, 0.2]} m={dark} />
+      {[-1, 1].map((s) => (
+        <group key={s}>
+          <B s={[0.08, 0.26, 0.2]} p={[s * 0.28, 0.2, 0]} m={dark} />
+          <B s={[0.06, 0.55, 0.04]} p={[s * 0.14, 0.42, -0.17]} m={mat('#222222')} />
+        </group>
+      ))}
+      <Cy radius={0.1} h={0.56} p={[0, 0.96, 0]} r={[0, 0, Math.PI / 2]} m={mat('#5f6e3a')} />
+    </group>
+  );
+}
+
+function Packs() {
+  const roll: Rot = [0, 0.25, Math.PI / 2];
+  return (
+    <>
+      {/* the red pack toppled over onto its back, top pointing away from the tent */}
+      <Backpack p={[-0.4, 0.19, 0]} r={[-Math.PI / 2, 1.3, 0.12, 'YXZ']} col="#c8442f" />
+      <Backpack p={[0.15, 0, 0.02]} r={[0, -0.12, 0]} col="#2f6f6a" />
+      {/* bedroll */}
+      <Cy radius={0.15} h={0.7} p={[0, 0.15, 0.62]} r={roll} m={mat('#6b4a8a')} seg={10} />
+      {[-0.2, 0.2].map((dx) => (
+        <Cy
+          key={dx}
+          radius={0.16}
+          h={0.03}
+          p={[dx * Math.cos(0.25), 0.15, 0.62 - dx * Math.sin(0.25)]}
+          r={roll}
+          m={mat('#4f3a6a')}
+          seg={10}
+        />
+      ))}
+      {/* small pack lying flat */}
+      <group position={[-0.85, 0, 0.45]} rotation-y={0.6}>
+        <B s={[0.38, 0.16, 0.5]} p={[0, 0.08, 0]} m={mat('#e8832a')} />
+        <B s={[0.28, 0.05, 0.22]} p={[0, 0.18, 0.08]} m={mat('#b0601f')} />
+      </group>
+    </>
+  );
+}
+
+function Camp() {
+  return (
+    <>
+      <Tent />
+      <group position={[-1.7, 0, 0.7]} rotation-y={0.5}>
+        <Packs />
+      </group>
+    </>
+  );
+}
+
+// ---- woodpile --------------------------------------------------------------------------------
+const PILE_LEFT = -0.82;
+/** Uneven pile: rows of 5/4/4/2/1 get shorter and slide towards the left stake. */
+const PILE_LOGS = (() => {
+  let seed = 11;
+  const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const step = 0.29;
+  const rowH = 0.25;
+  const logs: { p: V3; ry: number; tilt: number; R: number; len: number; col: string }[] = [];
+  [5, 4, 4, 2, 1].forEach((n, row) => {
+    for (let i = 0; i < n; i++) {
+      const R = 0.12 + r() * 0.04;
+      const len = 0.75 + r() * 0.3;
+      const x = PILE_LEFT + 0.16 + row * 0.07 + i * step + (r() - 0.5) * 0.05;
+      const y = 0.14 + row * rowH + (r() - 0.5) * 0.03;
+      const z = (r() - 0.5) * 0.12;
+      const ry = (r() - 0.5) * 0.18;
+      const col = ['#7a5030', '#8a5a3a', '#6e4a2c', '#94643f'][Math.floor(r() * 4)]!;
+      logs.push({ p: [x, y, z], ry, tilt: row * 0.04, R, len, col });
+    }
+  });
+  return logs;
+})();
+const ALONG_Z: Rot = [Math.PI / 2, 0, 0];
+
+function Woodpile() {
+  const grain = mat('#d8b47a', 'planks');
+  const stake = mat(WOOD_DARK, 'bark');
+  const bx = 1.45;
+  const bz = 0.7;
+  const top = 0.5;
+  return (
+    <>
+      {PILE_LOGS.map((l, i) => (
+        <group key={i} position={l.p} rotation={[0, l.ry, l.tilt]}>
+          <Cy radius={l.R} h={l.len} p={[0, 0, 0]} r={ALONG_Z} m={mat(l.col, 'bark')} />
+          {[-1, 1].map((s) => (
+            <Cy key={s} radius={l.R * 0.8} h={0.02} p={[0, 0, s * (l.len / 2 + 0.005)]} r={ALONG_Z} m={grain} />
+          ))}
+        </group>
+      ))}
+      {/* left stake pushed outwards by the pile */}
+      <Stick a={[PILE_LEFT, 0, 0]} b={[PILE_LEFT - 0.06, 1.15, 0]} t={0.08} m={stake} />
+      <Stick a={[0.78, 0, 0]} b={[0.8, 0.85, 0]} t={0.07} m={stake} />
+      {/* a log that rolled off to the right */}
+      <group position={[0.95, 0.13, 0.35]} rotation-y={0.9}>
+        <Cy radius={0.13} h={0.8} p={[0, 0, 0]} r={ALONG_Z} m={mat('#8a5a3a', 'bark')} />
+      </group>
+      {/* chopping block with a big axe driven into it */}
+      <Cy radius={0.32} h={top} p={[bx, top / 2, bz]} m={mat('#7a5030', 'bark')} seg={10} />
+      <Cy radius={0.28} h={0.02} p={[bx, top + 0.005, bz]} m={grain} seg={10} />
+      <group position={[bx - 0.08, top + 0.155, bz]} rotation={[0, 0.5, 0.32]}>
+        <B s={[0.11, 0.1, 0.08]} p={[0, 0, 0]} m={mat('#4a4f58', 'stone')} />
+        <B s={[0.08, 0.06, 0.07]} p={[0, 0.07, 0]} m={mat('#3e434c', 'stone')} />
+        <B s={[0.22, 0.26, 0.05]} p={[0, -0.16, 0]} m={mat('#7d8796', 'stone')} />
+        <B s={[0.035, 0.26, 0.056]} p={[-0.095, -0.16, 0]} m={mat('#e6ecf2', 'stone')} />
+        <Stick a={[0.04, 0, 0]} b={[0.9, 0.04, 0]} t={0.06} m={mat('#b0804a', 'planks')} />
+        <B s={[0.09, 0.09, 0.09]} p={[0.92, 0.04, 0]} m={mat('#7a5030', 'bark')} />
+      </group>
+      {/* split line on the block's top */}
+      <B s={[0.36, 0.006, 0.025]} p={[bx - 0.08, top + 0.012, bz]} r={[0, 0.5, 0]} m={mat('#3a2414')} />
+      {/* wood chips */}
+      {Array.from({ length: 7 }, (_, i) => (
+        <B
+          key={i}
+          s={[0.22, 0.05, 0.08]}
+          p={[1.2 + Math.sin(i * 2.1) * 0.4, 0.025, 1.2 + Math.cos(i * 1.7) * 0.2]}
+          r={[0, i * 0.9, 0]}
+          m={mat('#c89a60', 'planks')}
+        />
+      ))}
+    </>
+  );
+}
+
+// ---- kitchen ---------------------------------------------------------------------------------
+function Kitchen() {
+  const cx = -1.05;
+  const white = mat('#f0f0f0');
+  const black = mat('#2a2a2a', 'stone');
+  const frame = mat('#8a8f98', 'stone');
+  const canvas = mat('#2f6f6a');
+  const chain = mat('#555555', 'stone');
+  const SY = 0.46;
+  const F = 0.22;
+  const BK = -0.2;
+  const fx = 0.75;
+  const fz = -0.45;
+  const apex: V3 = [fx, 1.05, fz];
+  return (
+    <>
+      {/* cooler with a lantern on top */}
+      <B s={[0.7, 0.4, 0.42]} p={[cx, 0.2, 0]} m={mat('#3d6fd1')} />
+      <B s={[0.72, 0.08, 0.44]} p={[cx, 0.44, 0]} m={white} />
+      {[-1, 1].map((s) => (
+        <B key={s} s={[0.04, 0.06, 0.2]} p={[cx + s * 0.37, 0.32, 0]} m={white} />
+      ))}
+      <B s={[0.12, 0.04, 0.12]} p={[cx + 0.18, 0.5, 0]} m={black} />
+      <B s={[0.09, 0.14, 0.09]} p={[cx + 0.18, 0.59, 0]} m={glow('#ffd36a')} />
+      <B s={[0.12, 0.04, 0.12]} p={[cx + 0.18, 0.68, 0]} m={black} />
+      <Stick a={[cx + 0.13, 0.7, 0]} b={[cx + 0.23, 0.7, 0]} t={0.015} m={black} />
+      {/* folding chair: X legs, armrests, canvas seat and back */}
+      <group position={[0.1, 0, 0.7]} rotation-y={-0.4}>
+        {[-1, 1].map((s) => {
+          const x = s * 0.24;
+          return (
+            <group key={s}>
+              <Stick a={[x, 0, F]} b={[x, SY, BK]} t={0.03} m={frame} />
+              <Stick a={[x, 0, BK]} b={[x, SY, F]} t={0.03} m={frame} />
+              <Stick a={[x, SY, BK]} b={[x, 0.95, BK - 0.1]} t={0.03} m={frame} />
+              <Stick a={[x, SY + 0.2, F - 0.02]} b={[x, SY + 0.2, BK - 0.03]} t={0.03} m={frame} />
+            </group>
+          );
+        })}
+        <B s={[0.48, 0.03, F - BK]} p={[0, SY, (F + BK) / 2]} m={canvas} />
+        <B s={[0.48, 0.34, 0.025]} p={[0, 0.76, BK - 0.065]} r={[-0.2, 0, 0]} m={canvas} />
+      </group>
+      {/* stone ring with embers */}
+      {Array.from({ length: 9 }, (_, i) => {
+        const a = (i / 9) * Math.PI * 2;
+        return (
+          <B
+            key={i}
+            s={[0.13, 0.09, 0.11]}
+            p={[fx + Math.sin(a) * 0.3, 0.045, fz + Math.cos(a) * 0.3]}
+            r={[0, a, 0]}
+            m={mat('#6f7076', 'stone')}
+          />
+        );
+      })}
+      {Array.from({ length: 7 }, (_, i) => (
+        <B
+          key={i}
+          s={[0.12, 0.04, 0.06]}
+          p={[fx + Math.sin(i * 2.4) * 0.12, 0.03, fz + Math.cos(i * 1.9) * 0.12]}
+          r={[0, i, 0]}
+          m={i % 2 ? glow('#e0581a') : mat('#2a201c', 'stone')}
+        />
+      ))}
+      {/* tripod with a pot hanging on a chain */}
+      {[0, 1, 2].map((i) => {
+        const a = i * 2.094 + 0.3;
+        return (
+          <Stick
+            key={i}
+            a={[fx + Math.sin(a) * 0.48, 0, fz + Math.cos(a) * 0.48]}
+            b={[apex[0] + Math.sin(a) * 0.04, apex[1] + 0.08, apex[2] + Math.cos(a) * 0.04]}
+            t={0.04}
+            m={mat(WOOD_DARK, 'bark')}
+          />
+        );
+      })}
+      <Stick a={apex} b={[fx, 0.58, fz]} t={0.012} m={chain} />
+      <Cy radius={0.14} h={0.18} p={[fx, 0.42, fz]} m={mat('#2f2f2f', 'stone')} seg={12} />
+      <Cy radius={0.145} h={0.02} p={[fx, 0.52, fz]} m={mat('#4a4a4a', 'stone')} seg={12} />
+      <Stick a={[fx - 0.14, 0.52, fz]} b={[fx, 0.6, fz]} t={0.012} m={chain} />
+      <Stick a={[fx + 0.14, 0.52, fz]} b={[fx, 0.6, fz]} t={0.012} m={chain} />
+    </>
+  );
+}
+
+// ---- canoe -----------------------------------------------------------------------------------
+const HULL = { L: 3.8, N: 34, rest: 0.58 };
+/** Closed upturned hull: per cross-section a keel plate and two flared sides; sheer rises at the ends. */
+const HULL_SLICES = Array.from({ length: HULL.N }, (_, i) => {
+  const t = (i + 0.5) / HULL.N - 0.5;
+  const k = Math.cos(t * Math.PI * 0.98);
+  const w = 0.82 * Math.pow(Math.max(k, 0.02), 0.85);
+  const h = 0.3 + 0.18 * (2 * t) ** 4;
+  const rim = HULL.rest - 0.18 * (2 * t) ** 4;
+  return { x: t * HULL.L, w, h, rim, keelY: rim + h, wb: w * 0.5, wt: w * 0.32 };
+});
+
+function Paddle({ len, p, r }: { len: number; p: V3; r: Rot }) {
+  const wood = mat('#a87a48', 'planks');
+  return (
+    <group position={p} rotation={r}>
+      <B s={[0.17, 0.44, 0.025]} p={[0, 0.22, 0]} m={wood} />
+      <B s={[0.17, 0.05, 0.03]} p={[0, 0.025, 0]} m={mat('#c8442f')} />
+      <Stick a={[0, 0.43, 0]} b={[0, len - 0.03, 0]} t={0.035} m={wood} />
+      <B s={[0.13, 0.045, 0.045]} p={[0, len - 0.02, 0]} m={mat(WOOD_DARK, 'planks')} />
+    </group>
+  );
+}
+
+function Canoe() {
+  const { L, N, rest } = HULL;
+  const dx = L / N + 0.005;
+  const hull = mat('#c8442f');
+  const stripe = mat('#efe8d6');
+  const gunwale = mat('#8a5a34', 'planks');
+  const keel = mat('#8a3020');
+  const lean = 0.27;
+  const Lp = 1.35;
+  const footZ = 0.5 + 0.6 * Math.tan(lean);
+  return (
+    <>
+      {/* two sawhorses */}
+      {[-0.85, 0.85].map((x) => (
+        <group key={x}>
+          <B s={[0.08, 0.06, 0.9]} p={[x, 0.55, 0]} m={mat('#a87a48', 'planks')} />
+          {[-0.38, 0.38].flatMap((sz) =>
+            [-1, 1].map((sx) => (
+              <Stick key={`${sz}${sx}`} a={[x + sx * 0.18, 0, sz]} b={[x, 0.53, sz]} t={0.05} m={mat('#8a5a3a', 'planks')} />
+            )),
+          )}
+        </group>
+      ))}
+      {HULL_SLICES.map(({ x, h, rim, keelY, wb, wt }, i) => (
+        <group key={i}>
+          <B s={[dx, 0.05, Math.max(2 * wt + 0.06, 0.06)]} p={[x, keelY, 0]} m={hull} />
+          {[-1, 1].map((s) => {
+            const len = Math.hypot(h, wb - wt);
+            const th = Math.atan2(s * (wt - wb), h);
+            const f = Math.min(0.14 / h, 0.5);
+            const zs = s * (wb - (wb - wt) * f + 0.03);
+            return (
+              <group key={s}>
+                <B s={[dx, len + 0.04, 0.045]} p={[x, rim + h / 2, (s * (wb + wt)) / 2]} r={[th, 0, 0]} m={hull} />
+                <B s={[dx, 0.045, 0.02]} p={[x, rim + h * f, zs]} r={[th, 0, 0]} m={stripe} />
+                <B s={[dx, 0.05, 0.07]} p={[x, rim, s * (wb + 0.02)]} m={gunwale} />
+              </group>
+            );
+          })}
+          <B s={[dx, 0.03, 0.06]} p={[x, keelY + 0.035, 0]} m={keel} />
+        </group>
+      ))}
+      {[-1, 1].map((s) => (
+        <group key={s}>
+          {/* stems, deck plates and painted marks */}
+          <Stick a={[s * (L / 2 - 0.02), rest - 0.18, 0]} b={[s * (L / 2 - 0.1), rest + 0.32, 0]} t={0.06} m={keel} />
+          <B s={[0.3, 0.04, 0.16]} p={[s * (L / 2 - 0.25), rest + 0.12, 0]} m={gunwale} />
+          <B s={[0.16, 0.1, 0.02]} p={[s * 1.2, rest + 0.25, 0.36]} r={[-0.32, 0, 0]} m={mat('#e6c235')} />
+        </group>
+      ))}
+      {/* paddle 1 leans ~15° on the gunwale, blade in the grass; paddle 2 lies flat, diagonally */}
+      <Paddle len={Lp} p={[-0.3, 0, footZ]} r={[-lean, 0, 0.06]} />
+      <Paddle len={Lp} p={[0.35, 0.015, 1.25]} r={[-Math.PI / 2, 1.9, 0, 'YXZ']} />
+      {/* life vest */}
+      <group position={[1.25, 0.04, 1.15]} rotation-y={-0.5}>
+        <B s={[0.46, 0.08, 0.52]} p={[0, 0, 0]} m={mat('#e8832a')} />
+        <B s={[0.08, 0.085, 0.52]} p={[0, 0.003, 0]} m={mat('#2a2a2a')} />
+        {[-1, 1].map((s) => (
+          <B key={s} s={[0.14, 0.09, 0.12]} p={[s * 0.14, 0.005, -0.27]} m={mat('#e8832a')} />
+        ))}
+      </group>
+    </>
+  );
+}
+
+// ---- clothesline -----------------------------------------------------------------------------
+const LINE_X = 1.3;
+/** Rope height at x: sags 15 cm in the middle. */
+const ropeY = (x: number) => 1.5 - Math.sin(((x + LINE_X) / (2 * LINE_X)) * Math.PI) * 0.15;
+
+function Clothesline() {
+  const rope = mat('#e8e2d0');
+  const pin = mat('#a87a48', 'planks');
+  const sock = mat('#e6c235');
+  const xs = Array.from({ length: 21 }, (_, i) => -LINE_X + (2 * LINE_X * i) / 20);
+  return (
+    <>
+      {[-LINE_X, LINE_X].map((x) => (
+        <Cy key={x} radius={0.05} h={1.6} p={[x, 0.8, 0]} m={mat(WOOD_DARK, 'bark')} />
+      ))}
+      {xs.slice(1).map((x, i) => (
+        <Stick key={i} a={[xs[i]!, ropeY(xs[i]!), 0]} b={[x, ropeY(x), 0]} t={0.012} m={rope} />
+      ))}
+      {/* striped towel */}
+      {[0, 1, 2, 3].map((i) => (
+        <B
+          key={i}
+          s={[0.12, 0.55, 0.02]}
+          p={[-0.6 + i * 0.12, ropeY(-0.6) - 0.28, 0]}
+          m={i % 2 ? mat('#f0f0f0') : mat('#d64545')}
+        />
+      ))}
+      {/* pair of socks */}
+      {[0.35, 0.6].map((x) => (
+        <group key={x}>
+          <B s={[0.1, 0.3, 0.03]} p={[x, ropeY(x) - 0.16, 0]} m={sock} />
+          <B s={[0.18, 0.08, 0.03]} p={[x + 0.04, ropeY(x) - 0.31, 0]} m={sock} />
+        </group>
+      ))}
+      {[-0.6, -0.27, 0.35, 0.6].map((x) => (
+        <B key={x} s={[0.03, 0.06, 0.04]} p={[x, ropeY(x), 0]} m={pin} />
+      ))}
+    </>
+  );
+}
+
+const PROPS: Record<DecorKind, () => ReactNode> = {
+  camp: Camp,
+  woodpile: Woodpile,
+  kitchen: Kitchen,
+  canoe: Canoe,
+  clothesline: Clothesline,
+};
+
+/** Static camp props around the clearing, at their `decorLayout()` placements (solids come from there too). */
+export function Decor() {
+  return (
+    <>
+      {decorLayout().map(({ kind, x, z, yaw }) => {
+        const Prop = PROPS[kind];
+        return (
+          <group key={kind} name={`decor-${kind}`} position={[x, 0, z]} rotation-y={yaw}>
+            <Prop />
+          </group>
+        );
+      })}
+    </>
+  );
+}

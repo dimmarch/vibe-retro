@@ -34,6 +34,7 @@ import {
 } from './layout';
 import { FOG_COLOR } from './SceneCanvas';
 import { Campfire, glowSpriteMaterial } from './Campfire';
+import { Decor } from './Decor';
 import { makePixelTexture, makeTiledTexture } from './textures';
 
 /** `userData.interact` tags of interactable meshes (raycast targets of the F action). */
@@ -354,7 +355,7 @@ type WorldProps = {
   boardContent?: ReactNode;
 };
 
-/** The campfire clearing: lights, sky, ground, logs with seat hitboxes, fire, forest, table and board. */
+/** The campfire clearing: lights, sky, ground, logs with seat hitboxes, fire, forest, table, decor and board. */
 export function World({ idle = false, boardContent }: WorldProps) {
   return (
     <>
@@ -370,6 +371,7 @@ export function World({ idle = false, boardContent }: WorldProps) {
       <Forest />
       <Fireflies />
       <Table />
+      <Decor />
       <Board interact={INTERACTABLE_NAMES.board}>{boardContent}</Board>
 
       {idle && <IdleOrbit />}

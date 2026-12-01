@@ -7,7 +7,7 @@ import { BOARD, CARD_TYPES, SEATS, TABLE } from '@campfire/shared';
 vi.mock('@react-three/drei', () => ({ Stars: () => null }));
 
 import { INTERACTABLE_NAMES, World } from '../src/scene/World';
-import { LOG_CENTRE_Y } from '../src/scene/layout';
+import { decorLayout, LOG_CENTRE_Y } from '../src/scene/layout';
 
 function collectInteract(root: Object3D): Map<string, Object3D> {
   const found = new Map<string, Object3D>();
@@ -102,6 +102,35 @@ describe('World', () => {
     for (let i = 0; i < cards.length; i++)
       for (let j = i + 1; j < cards.length; j++)
         expect(Math.abs(cards[i]!.parent!.position.x - cards[j]!.parent!.position.x)).toBeGreaterThanOrEqual(2 * reach);
+    await r.unmount();
+  });
+
+  it('renders the five decor props at their layout positions', async () => {
+    const r = await ReactThreeTestRenderer.create(<World />);
+    const root = r.scene.instance;
+    root.updateMatrixWorld(true);
+    for (const p of decorLayout()) {
+      const g = root.getObjectByName(`decor-${p.kind}`)!;
+      expect(g, p.kind).toBeDefined();
+      expect(g.position.x).toBeCloseTo(p.x, 5);
+      expect(g.position.y).toBe(0);
+      expect(g.position.z).toBeCloseTo(p.z, 5);
+      expect(g.rotation.y).toBeCloseTo(p.yaw, 5);
+      expect(g.children.length).toBeGreaterThan(0);
+      const v = new Vector3();
+      g.traverse((o) => {
+        expect(o.userData.interact).toBeUndefined();
+        const mesh = o as Mesh;
+        if (!mesh.isMesh) return;
+        const pos = mesh.geometry.getAttribute('position');
+        for (let i = 0; i < pos.count; i++) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
+          // Every piece (pegs and guy ropes included) stays inside the bush ring, nothing sinks.
+          expect(Math.hypot(v.x, v.z), p.kind).toBeLessThan(11.5);
+          expect(v.y, p.kind).toBeGreaterThan(-0.05);
+        }
+      });
+    }
     await r.unmount();
   });
 
