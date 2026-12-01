@@ -50,6 +50,12 @@ describe("pickRespawn", () => {
       expect(pickRespawn(three, 0, [0, 0], [0, 1], rng(seed))).toBe(2);
     }
   });
+  it("treats a spot 60 deg to the side as still in view", () => {
+    const three = [0, 60, 180].map(spotAt);
+    for (let seed = 1; seed <= 20; seed++) {
+      expect(pickRespawn(three, 0, [0, 0], [0, 1], rng(seed))).toBe(2);
+    }
+  });
   it("when everything else is in view, never returns prev", () => {
     const three = [0, 10, 20].map(spotAt);
     for (let seed = 1; seed <= 20; seed++) {

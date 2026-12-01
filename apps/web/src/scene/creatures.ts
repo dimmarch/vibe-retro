@@ -3,8 +3,8 @@ import type { CreatureSpot } from "./layout";
 /** Stare-to-banish tuning: cone half-angle (rad), seconds of unbroken stare, seconds until the human returns. */
 export const STARE = { angle: (4 * Math.PI) / 180, holdS: 1.5, respawnS: 15 };
 
-/** Half-angle of the camera view within which a spot counts as "in view" when respawning. */
-const VIEW_HALF = (35 * Math.PI) / 180;
+/** Spots further than this from the camera forward (spec: ~90 deg) count as out of view when respawning. */
+const VIEW_HALF = Math.PI / 2;
 const EPS = 1e-9;
 
 export type HumanState = { spot: number; visible: boolean; stareS: number; hiddenS: number };
