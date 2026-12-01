@@ -176,17 +176,46 @@ describe('websocket hub', () => {
     expect(left.userId).toBe(b.id);
   });
 
-  it('keeps the seat and stays silent when reconnecting within grace', async () => {
+  it('keeps the seat and refreshes presence when reconnecting within grace', async () => {
     const { a, b, room } = await setup();
     const { c: ca1, welcome: w1 } = await join(room.id, a.id);
     const { c: cb } = await join(room.id, b.id);
     ca1.ws.close();
     await ca1.closed;
+    const offline = await cb.next('participant_joined', (m) => m.participant.user.id === a.id);
+    expect(offline.participant).toMatchObject({ connected: false, seatId: w1.self.seatId });
     const { welcome: w2 } = await join(room.id, a.id);
     expect(w2.self.seatId).toBe(w1.self.seatId);
+    const online = await cb.next('participant_joined', (m) => m.participant.user.id === a.id);
+    expect(online.participant).toMatchObject({ connected: true, seatId: w1.self.seatId });
     await sleep(400);
     expect(cb.all('participant_left')).toHaveLength(0);
-    expect(cb.all('participant_joined')).toHaveLength(0);
+    // Only presence refreshes for an existing participant: no seat re-announcement.
+    expect(cb.all('seat_changed').filter((m) => m.userId === a.id)).toHaveLength(0);
+  });
+
+  it('ignores messages from a replaced socket', async () => {
+    const { a, b, room } = await setup();
+    const { c: first, welcome: w1 } = await join(room.id, a.id);
+    const { c: cb } = await join(room.id, b.id);
+    // The old tab still sends while its close handshake is in flight.
+    first.ws.on('message', (data) => {
+      if ((JSON.parse(String(data)) as ServerMessage).t === 'replaced') first.send({ t: 'stand' });
+    });
+    const { welcome: w2 } = await join(room.id, a.id);
+    expect(w2.self.seatId).toBe(w1.self.seatId);
+    await first.closed;
+    await sleep(150);
+    expect(cb.all('seat_changed').filter((m) => m.seatId === w1.self.seatId && m.userId === null)).toHaveLength(0);
+    // The replacement is not reported as an offline period either.
+    expect(cb.all('participant_joined').filter((m) => m.participant.connected === false)).toHaveLength(0);
+  });
+
+  it('closes sockets that send oversized frames', async () => {
+    const { a, room } = await setup();
+    const { c } = await join(room.id, a.id);
+    c.send('x'.repeat(5000));
+    expect((await c.closed).code).toBe(1009);
   });
 
   it('replaces the older tab of the same user', async () => {

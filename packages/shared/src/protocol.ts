@@ -35,6 +35,7 @@ export type ClientMessage = z.infer<typeof ClientMessageSchema>;
 
 export type ServerMessage =
   | { t: 'welcome'; self: ParticipantDto; participants: ParticipantDto[]; seats: Record<string, string | null> }
+  /** Upsert: a newcomer, or a presence refresh (went offline within grace / came back) of an existing one. */
   | { t: 'participant_joined'; participant: ParticipantDto }
   | { t: 'participant_left'; userId: string }
   | { t: 'transforms'; items: [userId: string, x: number, z: number, yaw: number, pitch: number][] }

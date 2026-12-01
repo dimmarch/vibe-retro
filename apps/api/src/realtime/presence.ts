@@ -56,11 +56,13 @@ export class RoomPresence {
     return { participant: this.dto(entry), isNew: true, replacedConnId: null as string | null };
   }
 
-  disconnect(userId: string, connId: string): void {
+  /** Marks the participant offline (grace period starts); null if `connId` is no longer theirs. */
+  disconnect(userId: string, connId: string): ParticipantDto | null {
     const e = this.entries.get(userId);
-    if (!e || e.connId !== connId) return;
+    if (!e || e.connId !== connId) return null;
     e.connected = false;
     e.disconnectedAt = this.now();
+    return this.dto(e);
   }
 
   expire(graceMs: number): string[] {

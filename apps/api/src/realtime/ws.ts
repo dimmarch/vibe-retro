@@ -11,6 +11,8 @@ import type { PresenceHub } from './hub';
 
 const PING_INTERVAL_MS = 15_000;
 const SHUTDOWN_CLOSE_TIMEOUT_MS = 1_000;
+/** Client messages are tiny JSON objects; anything bigger is closed with 1009. */
+const MAX_PAYLOAD_BYTES = 4096;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const CLOSE_NOT_FOUND = 4404;
@@ -18,7 +20,7 @@ export const CLOSE_REPLACED = 4001;
 
 /** Serves `/ws?room=&user=` on the app's HTTP server and bridges sockets to the hub. */
 export function attachWs(app: FastifyInstance, hub: PresenceHub, db: Db): void {
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD_BYTES });
   const alive = new WeakSet<WebSocket>();
 
   app.server.on('upgrade', (req, socket, head) => {
@@ -103,14 +105,15 @@ export function attachWs(app: FastifyInstance, hub: PresenceHub, db: Db): void {
     hub.addConn(roomId, { connId, userId, send, close: (code) => ws.close(code) });
 
     send({ t: 'welcome', self: participant, ...presence.snapshot() });
-    if (isNew) {
-      hub.broadcastOthers(roomId, userId, { t: 'participant_joined', participant });
-      if (participant.seatId) {
-        hub.broadcastOthers(roomId, userId, { t: 'seat_changed', seatId: participant.seatId, userId });
-      }
+    // participant_joined is an upsert on the client: on a rejoin within grace it flips the user back online.
+    hub.broadcastOthers(roomId, userId, { t: 'participant_joined', participant });
+    if (isNew && participant.seatId) {
+      hub.broadcastOthers(roomId, userId, { t: 'seat_changed', seatId: participant.seatId, userId });
     }
 
     ws.on('message', (data, isBinary) => {
+      // A socket replaced by a newer tab may still deliver in-flight messages while it closes.
+      if (!hub.getConn(roomId, connId)) return;
       if (isBinary) return;
       let raw: unknown;
       try {
@@ -146,7 +149,9 @@ export function attachWs(app: FastifyInstance, hub: PresenceHub, db: Db): void {
 
     ws.on('close', () => {
       hub.removeConn(roomId, connId);
-      presence.disconnect(userId, connId);
+      // Null when a newer socket already took over this participant: nothing changed for the others.
+      const offline = presence.disconnect(userId, connId);
+      if (offline) hub.broadcastOthers(roomId, userId, { t: 'participant_joined', participant: offline });
     });
   }
 }

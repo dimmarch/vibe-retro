@@ -45,6 +45,15 @@ describe('useRoom.apply', () => {
     expect(useRoom.getState().participants.b).toBeUndefined();
   });
 
+  it('participant_joined for a known participant refreshes presence without duplicating', () => {
+    apply({ t: 'welcome', self: A, participants: [A, participant('b', { connected: false })], seats: { L0S0: 'a' } });
+    apply({ t: 'participant_joined', participant: participant('b', { connected: true }) });
+    expect(Object.keys(useRoom.getState().participants).sort()).toEqual(['a', 'b']);
+    expect(useRoom.getState().participants.b?.connected).toBe(true);
+    apply({ t: 'participant_joined', participant: participant('b', { connected: false }) });
+    expect(useRoom.getState().participants.b?.connected).toBe(false);
+  });
+
   it('a repeated welcome replaces the state instead of duplicating it', () => {
     apply(welcome);
     apply({ t: 'participant_joined', participant: participant('b') });
