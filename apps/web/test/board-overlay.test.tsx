@@ -1,10 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { CardDto, CardType } from '@campfire/shared';
 
 vi.mock('../src/api/client', () => ({
-  api: { createCard: vi.fn(), updateCard: vi.fn(), deleteCard: vi.fn() },
+  api: {
+    createCard: vi.fn(),
+    updateCard: vi.fn(),
+    deleteCard: vi.fn(),
+    mergeStacks: vi.fn(),
+    unstackCard: vi.fn(),
+    stackTop: vi.fn(),
+  },
 }));
 
 import { api } from '../src/api/client';
@@ -32,6 +39,9 @@ const cards = [mk('c1', 'good', 'Классный релиз', 1), mk('c2', 'bad
 beforeEach(() => {
   vi.mocked(api.updateCard).mockReset();
   vi.mocked(api.deleteCard).mockReset();
+  vi.mocked(api.mergeStacks).mockReset();
+  vi.mocked(api.unstackCard).mockReset();
+  vi.mocked(api.stackTop).mockReset();
   useRoom.getState().reset();
   useRoom.getState().setRoom({ id: 'r1', name: 'Ретро', createdAt: '2026-12-01T09:00:00.000Z', adminId: 'me' });
   useRoom.getState().setCards(cards);
@@ -174,5 +184,180 @@ describe('BoardOverlay', () => {
       window.removeEventListener('keydown', scene);
     }
     expect(useUi.getState().modal).toBeNull();
+  });
+
+  describe('stacks', () => {
+    const MIME = 'application/x-campfire-card';
+    const inStack = (c: CardDto, stackId: string, stackPos: number): CardDto => ({ ...c, stackId, stackPos });
+    // s1 (good): «Релиз» on top of «Тесты»; c4 (good) single; c2 (bad) single.
+    const stacked = [
+      inStack(mk('c1', 'good', 'Релиз', 1), 's1', 0),
+      inStack(mk('c5', 'good', 'Тесты', 5), 's1', 1),
+      mk('c4', 'good', 'Кофе', 4),
+      mk('c2', 'bad', 'Долгие стендапы', 2),
+    ];
+    const fakeTransfer = () => {
+      const data: Record<string, string> = {};
+      return {
+        data,
+        types: [] as string[],
+        effectAllowed: 'none',
+        dropEffect: 'none',
+        setData(k: string, v: string) {
+          data[k] = v;
+          if (!this.types.includes(k)) this.types.push(k);
+        },
+        getData: (k: string) => data[k] ?? '',
+        setDragImage() {},
+      };
+    };
+    const asAdmin = () => act(() => useRoom.setState({ selfId: 'me', adminId: 'me' }));
+    const stackEl = () => document.querySelector('.board-stack') as HTMLElement; // the only stack in the fixture
+
+    beforeEach(() => {
+      useRoom.getState().reset();
+      useRoom.getState().setRoom({ id: 'r1', name: 'Ретро', createdAt: '2026-12-01T09:00:00.000Z', adminId: 'boss' });
+      useRoom.getState().setCards(stacked);
+      useRoom.setState({ selfId: 'me' });
+    });
+
+    it('renders a stack as its top card with ×N', () => {
+      render(<BoardOverlay />);
+      const stack = stackEl();
+      expect(within(stack).getByText('×2')).toBeInTheDocument();
+      expect(stack.querySelectorAll('.board-stack-edge')).toHaveLength(1);
+      expect(screen.queryByText('Тесты')).not.toBeInTheDocument();
+      // The column counter still counts cards, not stacks.
+      expect(within(column('Хорошо')).getByText('3')).toBeInTheDocument();
+    });
+
+    it('hovering a stack shows all its cards', async () => {
+      const user = userEvent.setup();
+      render(<BoardOverlay />);
+      await user.hover(screen.getByText('Релиз'));
+      const fan = stackEl().querySelector('.board-stack-fan') as HTMLElement;
+      expect(fan).not.toBeNull();
+      expect(within(fan).getByText('Тесты')).toBeInTheDocument();
+      expect(within(fan).getByText('Релиз')).toBeInTheDocument();
+      expect(screen.queryByTestId('card-zoom')).not.toBeInTheDocument();
+
+      await user.click(within(fan).getByText('Тесты'));
+      expect(screen.getByLabelText('Текст карточки')).toHaveValue('Тесты');
+    });
+
+    it('admin drops a single onto a card of the same column → mergeStacks whole=true', async () => {
+      asAdmin();
+      vi.mocked(api.mergeStacks).mockResolvedValue([inStack(stacked[2]!, 's1', 2)]);
+      render(<BoardOverlay />);
+      const single = screen.getByText('Кофе').closest('.board-card') as HTMLElement;
+      expect(single).toHaveAttribute('draggable', 'true');
+      const dt = fakeTransfer();
+      fireEvent.dragStart(single, { dataTransfer: dt });
+      expect(JSON.parse(dt.data[MIME]!)).toEqual({ cardId: 'c4', type: 'good', whole: true });
+
+      const target = stackEl();
+      fireEvent.dragOver(target, { dataTransfer: dt });
+      expect(target).toHaveClass('drop-target');
+      fireEvent.drop(target, { dataTransfer: dt });
+
+      expect(api.mergeStacks).toHaveBeenCalledWith('r1', { sourceId: 'c4', targetId: 'c1', whole: true });
+      await waitFor(() => expect(useRoom.getState().cards.c4?.stackId).toBe('s1'));
+      expect(target).not.toHaveClass('drop-target');
+    });
+
+    it('dragging a card out of the fan sends whole=false', async () => {
+      asAdmin();
+      vi.mocked(api.mergeStacks).mockResolvedValue([]);
+      const user = userEvent.setup();
+      render(<BoardOverlay />);
+      await user.hover(screen.getByText('Релиз'));
+      const fanCard = screen.getByText('Тесты').closest('.board-card') as HTMLElement;
+      expect(fanCard).toHaveAttribute('draggable', 'true');
+      const dt = fakeTransfer();
+      fireEvent.dragStart(fanCard, { dataTransfer: dt });
+      expect(JSON.parse(dt.data[MIME]!)).toEqual({ cardId: 'c5', type: 'good', whole: false });
+
+      // Not onto its own stack…
+      fireEvent.dragOver(stackEl(), { dataTransfer: dt });
+      expect(stackEl()).not.toHaveClass('drop-target');
+      fireEvent.drop(stackEl(), { dataTransfer: dt });
+      expect(api.mergeStacks).not.toHaveBeenCalled();
+
+      // …but onto a single of the same column.
+      const single = screen.getByText('Кофе').closest('.board-card') as HTMLElement;
+      fireEvent.dragOver(single, { dataTransfer: dt });
+      expect(single).toHaveClass('drop-target');
+      fireEvent.drop(single, { dataTransfer: dt });
+      expect(api.mergeStacks).toHaveBeenCalledWith('r1', { sourceId: 'c5', targetId: 'c4', whole: false });
+    });
+
+    it('drop onto another column does nothing', () => {
+      asAdmin();
+      render(<BoardOverlay />);
+      const dt = fakeTransfer();
+      fireEvent.dragStart(screen.getByText('Кофе').closest('.board-card')!, { dataTransfer: dt });
+      const other = screen.getByText('Долгие стендапы').closest('.board-card') as HTMLElement;
+      const over = fireEvent.dragOver(other, { dataTransfer: dt });
+      expect(over).toBe(true); // not prevented → the browser refuses the drop
+      expect(other).not.toHaveClass('drop-target');
+      fireEvent.drop(other, { dataTransfer: dt });
+      expect(api.mergeStacks).not.toHaveBeenCalled();
+    });
+
+    it('shows a toast when merging fails', async () => {
+      asAdmin();
+      vi.mocked(api.mergeStacks).mockRejectedValue(Object.assign(new Error('conflict'), { status: 409 }));
+      render(<BoardOverlay />);
+      const dt = fakeTransfer();
+      fireEvent.dragStart(screen.getByText('Кофе').closest('.board-card')!, { dataTransfer: dt });
+      fireEvent.dragOver(stackEl(), { dataTransfer: dt });
+      fireEvent.drop(stackEl(), { dataTransfer: dt });
+      await waitFor(() => expect(useUi.getState().toast?.text).toBe('Не удалось объединить карточки'));
+    });
+
+    it('non-admin cards are not draggable and the fan has no Вынуть/Наверх', async () => {
+      const user = userEvent.setup();
+      render(<BoardOverlay />);
+      expect(screen.getByText('Кофе').closest('.board-card')).not.toHaveAttribute('draggable', 'true');
+      expect(screen.getByText('Релиз').closest('.board-card')).not.toHaveAttribute('draggable', 'true');
+      await user.hover(screen.getByText('Релиз'));
+      const fan = stackEl().querySelector('.board-stack-fan') as HTMLElement;
+      for (const el of fan.querySelectorAll('.board-card')) expect(el).not.toHaveAttribute('draggable', 'true');
+      expect(within(fan).queryByRole('button', { name: 'Вынуть' })).not.toBeInTheDocument();
+      expect(within(fan).queryByRole('button', { name: 'Наверх' })).not.toBeInTheDocument();
+    });
+
+    it('Вынуть calls unstackCard and applies the result', async () => {
+      asAdmin();
+      const later = '2026-12-01T11:00:00.000Z';
+      vi.mocked(api.unstackCard).mockResolvedValue([
+        { ...stacked[0]!, stackId: null, stackPos: null, updatedAt: later },
+        { ...stacked[1]!, stackId: null, stackPos: null, updatedAt: later },
+      ]);
+      const user = userEvent.setup();
+      render(<BoardOverlay />);
+      await user.hover(screen.getByText('Релиз'));
+      const fan = stackEl().querySelector('.board-stack-fan') as HTMLElement;
+      // The top card has no «Наверх».
+      expect(within(fan).getAllByRole('button', { name: 'Наверх' })).toHaveLength(1);
+      const tests = screen.getByText('Тесты').closest('.board-card') as HTMLElement;
+      await user.click(within(tests).getByRole('button', { name: 'Вынуть' }));
+
+      expect(api.unstackCard).toHaveBeenCalledWith('c5');
+      await waitFor(() => expect(document.querySelector('.board-stack')).toBeNull());
+      expect(screen.getByText('Тесты')).toBeInTheDocument();
+      expect(screen.queryByLabelText('Текст карточки')).not.toBeInTheDocument(); // the button does not open the editor
+    });
+
+    it('Наверх calls stackTop; failures show a toast', async () => {
+      asAdmin();
+      vi.mocked(api.stackTop).mockRejectedValue(new Error('boom'));
+      const user = userEvent.setup();
+      render(<BoardOverlay />);
+      await user.hover(screen.getByText('Релиз'));
+      await user.click(screen.getByRole('button', { name: 'Наверх' }));
+      expect(api.stackTop).toHaveBeenCalledWith('c5');
+      await waitFor(() => expect(useUi.getState().toast?.text).toBe('Не удалось выполнить действие'));
+    });
   });
 });
