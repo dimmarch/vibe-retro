@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SEATS } from '@campfire/shared';
 import { Hud } from '../src/ui/Hud';
 import { useRoom } from '../src/state/room';
 import { useUi } from '../src/state/ui';
+import { api } from '../src/api/client';
 
 vi.mock('../src/ui/ExportMenu', () => ({ ExportMenu: () => null }));
 
@@ -60,5 +61,92 @@ describe('Hud seat button', () => {
     setup({ [SEATS[0]!.id]: 'me' }, SEATS[0]!.id);
     expect(screen.getByRole('button', { name: 'Встать' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Сесть' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Hud room admin', () => {
+  const other = { ...me(null), user: { ...me(null).user, id: 'b', name: 'Боря' } };
+  const setupAdmin = (adminId: string, extra: Record<string, unknown> = {}) => {
+    useRoom.setState({
+      room: { id: 'r', name: 'R', createdAt: '', adminId },
+      selfId: 'me',
+      adminId,
+      participants: { me: me(null), b: other },
+      seats: {},
+      ...extra,
+    });
+    render(<Hud onSitAuto={vi.fn()} onStand={vi.fn()} onReconnect={vi.fn()} />);
+  };
+  const openBanConfirm = async () => {
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Боря' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Удалить на 10 мин' }));
+    return user;
+  };
+
+  it('marks the admin with a crown for everyone', () => {
+    setupAdmin('b');
+    expect(screen.getByLabelText('Админ')).toBeInTheDocument();
+  });
+
+  it('non-admin sees no admin menu', () => {
+    setupAdmin('b');
+    expect(screen.queryByRole('button', { name: /Боря/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Удалить на 10 мин/ })).toBeNull();
+  });
+
+  it('admin bans after confirmation', async () => {
+    const ban = vi.spyOn(api, 'banUser').mockResolvedValue({ userId: 'b', name: 'Боря', until: '' });
+    setupAdmin('me');
+    const user = await openBanConfirm();
+    expect(screen.getByText('Удалить Боря из комнаты на 10 минут?')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Да' }));
+    expect(ban).toHaveBeenCalledWith('r', 'b');
+  });
+
+  it('admin transfers the role after confirmation', async () => {
+    const set = vi.spyOn(api, 'setAdmin').mockResolvedValue(undefined as never);
+    setupAdmin('me');
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Боря' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Сделать админом' }));
+    expect(screen.getByText('Сделать Боря админом? Вы потеряете права админа.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Да' }));
+    expect(set).toHaveBeenCalledWith('r', 'b');
+  });
+
+  it('shows a toast when the action fails', async () => {
+    vi.spyOn(api, 'banUser').mockRejectedValue(new Error('x'));
+    setupAdmin('me');
+    const user = await openBanConfirm();
+    await user.click(screen.getByRole('button', { name: 'Да' }));
+    await vi.waitFor(() => expect(useUi.getState().toast?.text).toBe('Не удалось выполнить действие'));
+  });
+
+  it('lists bans with time left and unbans', async () => {
+    const unban = vi.spyOn(api, 'unbanUser').mockResolvedValue(undefined as never);
+    setupAdmin('me', { bans: [{ userId: 'b', name: 'Боря', until: new Date(Date.now() + 5 * 60000 - 500).toISOString() }] });
+    expect(screen.getByText('Удалённые')).toBeInTheDocument();
+    expect(screen.getByText('осталось 5 мин')).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Разбанить' }));
+    expect(unban).toHaveBeenCalledWith('r', 'b');
+  });
+
+  it('banned status opens the ban modal; retry is disabled until the ban ends', () => {
+    vi.useFakeTimers();
+    try {
+      const until = new Date(Date.now() + 3000).toISOString();
+      setupAdmin('b', { connection: 'banned', bannedUntil: until });
+      expect(screen.getByRole('dialog', { name: 'Вас удалили из комнаты' })).toBeInTheDocument();
+      expect(screen.getByText('Вернуться можно через 1 мин.')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'На главную' })).toHaveAttribute('href', '/');
+      expect(screen.getByRole('button', { name: 'Попробовать снова' })).toBeDisabled();
+      act(() => {
+        vi.advanceTimersByTime(4000);
+      });
+      expect(screen.getByRole('button', { name: 'Попробовать снова' })).toBeEnabled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

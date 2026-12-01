@@ -70,7 +70,7 @@ export const useRoom = create<RoomState>((set, get) => ({
         const participants: Record<string, ParticipantDto> = {};
         for (const p of m.participants) participants[p.user.id] = p;
         participants[m.self.user.id] = m.self;
-        set({ selfId: m.self.user.id, participants, seats: { ...m.seats }, adminId: m.adminId, bans: m.bans });
+        set({ selfId: m.self.user.id, participants, seats: { ...m.seats }, adminId: m.adminId, bans: m.bans, bannedUntil: null });
         return;
       }
       case 'participant_joined':
