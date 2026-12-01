@@ -55,10 +55,11 @@ function pattern(kind: PixelKind, x: number, y: number, columnShade: number[]): 
   }
 }
 
-/** Colour of pixel (x, y) of a 16×16 cut log end: growth rings around the centre, bark rim outside. */
+/** Colour of pixel (x, y) of a 16×16 cut log end: two 1-px growth rings (radius ~2 and ~5 px), bark rim outside. */
 export function logEndColor(x: number, y: number): string {
   const d = Math.hypot(x - 7.5, y - 7.5);
-  return d > 6.6 ? '#5a3a20' : Math.round(d) % 3 === 0 ? '#9c7244' : '#c49a64';
+  const r = Math.round(d);
+  return d > 6.6 ? '#5a3a20' : r === 2 || r === 5 ? '#9c7244' : '#c49a64';
 }
 
 let logEnd: CanvasTexture | null = null;
@@ -84,42 +85,6 @@ export function makeLogEndTexture(): CanvasTexture {
   logEnd.generateMipmaps = false;
   logEnd.colorSpace = SRGBColorSpace;
   return logEnd;
-}
-
-/** Decor cut wood (woodpile log ends, stump top): 32 px so the growth rings can be thin. */
-export const CUT_WOOD = { size: 32, bark: '#5a3a20', wood: '#c49a64', ring: '#9c7244' } as const;
-
-/** Pixel (x, y) of the decor cut: bark rim, two 1-px growth rings and a small pith on light wood. */
-export function cutWoodColor(x: number, y: number): string {
-  const c = CUT_WOOD.size / 2 - 0.5;
-  const d = Math.hypot(x - c, y - c);
-  if (d > 13.4) return CUT_WOOD.bark;
-  if (d < 1 || Math.abs(d - 5) < 0.5 || Math.abs(d - 9.5) < 0.5) return CUT_WOOD.ring;
-  return CUT_WOOD.wood;
-}
-
-let cutWood: CanvasTexture | null = null;
-
-export function makeCutWoodTexture(): CanvasTexture {
-  if (cutWood) return cutWood;
-  const canvas = document.createElement('canvas');
-  canvas.width = CUT_WOOD.size;
-  canvas.height = CUT_WOOD.size;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    for (let y = 0; y < CUT_WOOD.size; y++) {
-      for (let x = 0; x < CUT_WOOD.size; x++) {
-        ctx.fillStyle = cutWoodColor(x, y);
-        ctx.fillRect(x, y, 1, 1);
-      }
-    }
-  }
-  cutWood = new CanvasTexture(canvas);
-  cutWood.magFilter = NearestFilter;
-  cutWood.minFilter = NearestFilter;
-  cutWood.generateMipmaps = false;
-  cutWood.colorSpace = SRGBColorSpace;
-  return cutWood;
 }
 
 /** 16×16 procedural low-res texture with ±12% brightness noise, nearest filtering, cached by `kind|hex|seed`. */

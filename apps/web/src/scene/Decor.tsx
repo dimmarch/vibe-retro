@@ -17,7 +17,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { decorLayout, KITCHEN_CHAIR, KITCHEN_FIRE, type DecorKind } from './layout';
-import { makeCutWoodTexture, makePixelTexture, type PixelKind } from './textures';
+import { makeLogEndTexture, makePixelTexture, type PixelKind } from './textures';
 
 /*
  * Clearing props, ported from docs/superpowers/specs/assets/2026-12-01-camp-decor-mockup.html
@@ -124,10 +124,10 @@ function glow(hex: string): Material {
   return m;
 }
 
-/** Cut wood (log ends, stump top): thin growth rings. */
-const rings = lazy(() => new MeshLambertMaterial({ map: makeCutWoodTexture() }));
+/** Cut wood (log ends, stump top): growth rings, shared with the seat logs. */
+const rings = lazy(() => new MeshLambertMaterial({ map: makeLogEndTexture() }));
 /** Same rings for an upward-facing cut (stump top): warmed up, since the bluish sky light washes a level cut out to grey. */
-const ringsUp = lazy(() => new MeshLambertMaterial({ map: makeCutWoodTexture(), color: '#ffc890' }));
+const ringsUp = lazy(() => new MeshLambertMaterial({ map: makeLogEndTexture(), color: '#ffc890' }));
 
 function B({ s, p, m, r }: { s: V3; p: V3; m: Material; r?: Rot }) {
   return <mesh geometry={boxGeo(...s)} material={m} position={p} rotation={r} />;

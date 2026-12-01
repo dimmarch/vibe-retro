@@ -61,8 +61,8 @@ describe('resolveMove', () => {
     expect(Math.hypot(p[0] - canoe.x, p[1] - canoe.z)).toBeGreaterThan(0.4);
   });
 
-  it('no rocks within 1 m of a decor solid', () => {
+  it('no rocks within 1.5 m of a decor solid (keeps the corner between kitchen and clothesline clear)', () => {
     for (const rock of rockLayout())
-      for (const p of decorLayout()) for (const b of p.solids) expect(distToBox(rock.x, rock.z, b)).toBeGreaterThanOrEqual(1);
+      for (const p of decorLayout()) for (const b of p.solids) expect(distToBox(rock.x, rock.z, b)).toBeGreaterThanOrEqual(1.5);
   });
 });

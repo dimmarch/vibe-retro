@@ -249,7 +249,7 @@ export function forestLayout(): ForestLayout {
     // Keep the table and the board (with room in front of it) clear.
     const nearTable = Math.hypot(x - TABLE.pos[0], z - TABLE.pos[1]) < 2;
     const nearBoard = Math.hypot(x - BOARD.pos[0], z - BOARD.pos[1]) < BOARD.width / 2 + 1;
-    const nearDecor = decorLayout().some((p) => p.solids.some((b) => distToBox(x, z, b) < 1));
+    const nearDecor = decorLayout().some((p) => p.solids.some((b) => distToBox(x, z, b) < 1.5));
     const nearProp = nearTable || nearBoard || nearDecor;
     if (nearProp) continue;
     rocks.push({ x, y: s * 0.3, z, w: s * 1.2, h: s * 0.6, d: s, yaw });
