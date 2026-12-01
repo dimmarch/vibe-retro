@@ -1,0 +1,121 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { LIMITS, randomOutfit } from '@campfire/shared';
+import { api, ApiError } from '../api/client';
+import { useIdentity } from '../state/identity';
+import { Button } from '../ui/Button';
+import { Panel } from '../ui/Panel';
+import { RecentRooms } from './RecentRooms';
+
+const ROOM_ID_RE = /([0-9A-Za-z]{8})\/?(?:[?#].*)?$/;
+
+export function parseRoomId(input: string): string | null {
+  const m = ROOM_ID_RE.exec(input.trim());
+  return m ? m[1]! : null;
+}
+
+// Temporary stand-in for the IntroModal (Task 9): anonymous users get a default guest.
+async function ensureUser(): Promise<void> {
+  if (useIdentity.getState().userId) return;
+  const { ids } = await api.presetPhotos(1);
+  const user = await api.createUser({
+    name: 'Гость',
+    avatar: { kind: 'preset', ref: ids[0]! },
+    outfit: randomOutfit(),
+  });
+  useIdentity.getState().setUser(user);
+}
+
+export function Home() {
+  const navigate = useNavigate();
+  const { status, userId } = useIdentity();
+  const [mode, setMode] = useState<'menu' | 'create' | 'join'>('menu');
+  const [roomName, setRoomName] = useState('');
+  const [joinValue, setJoinValue] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const create = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await ensureUser();
+      const room = await api.createRoom(roomName.trim());
+      navigate(`/r/${room.id}`);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Не удалось создать комнату');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const joinId = parseRoomId(joinValue);
+  const join = () => {
+    if (joinId) navigate(`/r/${joinId}`);
+  };
+
+  return (
+    <main className="screen night">
+      <Panel className="menu">
+        <h1>Campfire Retro</h1>
+        {mode === 'menu' && (
+          <div className="stack">
+            <Button onClick={() => setMode('create')}>Создать комнату</Button>
+            <Button onClick={() => setMode('join')}>Войти в комнату</Button>
+          </div>
+        )}
+        {mode === 'create' && (
+          <form
+            className="stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (roomName.trim() && !busy) void create();
+            }}
+          >
+            <label htmlFor="room-name">Название комнаты</label>
+            <input
+              id="room-name"
+              className="input"
+              autoFocus
+              maxLength={LIMITS.roomName}
+              value={roomName}
+              onChange={(e) => setRoomName(e.target.value)}
+            />
+            <div className="row">
+              <Button type="submit" disabled={!roomName.trim() || busy}>
+                К костру
+              </Button>
+              <Button onClick={() => setMode('menu')}>Назад</Button>
+            </div>
+          </form>
+        )}
+        {mode === 'join' && (
+          <form
+            className="stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              join();
+            }}
+          >
+            <label htmlFor="join-input">Ссылка или код комнаты</label>
+            <input
+              id="join-input"
+              className="input"
+              autoFocus
+              value={joinValue}
+              onChange={(e) => setJoinValue(e.target.value)}
+            />
+            <div className="row">
+              <Button type="submit" disabled={!joinId}>
+                Войти
+              </Button>
+              <Button onClick={() => setMode('menu')}>Назад</Button>
+            </div>
+          </form>
+        )}
+        {error && <p className="error">{error}</p>}
+      </Panel>
+      {status === 'ready' && userId && <RecentRooms userId={userId} />}
+    </main>
+  );
+}
