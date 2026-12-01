@@ -1,4 +1,4 @@
-import { CanvasTexture, LinearFilter, NearestFilter, SRGBColorSpace } from 'three';
+import { CanvasTexture, LinearFilter, NearestFilter, RepeatWrapping, SRGBColorSpace } from 'three';
 
 export type PixelKind = 'bark' | 'grass' | 'planks' | 'leaves' | 'cloth' | 'denim' | 'skin' | 'hair' | 'stone';
 
@@ -128,4 +128,20 @@ export function makeNameTexture(name: string): { texture: CanvasTexture; aspect:
   texture.generateMipmaps = false;
   texture.colorSpace = SRGBColorSpace;
   return { texture, aspect: width / height };
+}
+
+const tiledCache = new Map<string, CanvasTexture>();
+
+/** `makePixelTexture` repeated `rx`×`ry` times across a face (shares the pixel source), cached. */
+export function makeTiledTexture(kind: PixelKind, baseHex: string, rx: number, ry: number, seed = 1): CanvasTexture {
+  const key = `${kind}|${baseHex}|${seed}|${rx}x${ry}`;
+  const hit = tiledCache.get(key);
+  if (hit) return hit;
+  const tex = makePixelTexture(kind, baseHex, seed).clone();
+  tex.wrapS = RepeatWrapping;
+  tex.wrapT = RepeatWrapping;
+  tex.repeat.set(rx, ry);
+  tex.needsUpdate = true;
+  tiledCache.set(key, tex);
+  return tex;
 }

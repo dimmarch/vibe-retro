@@ -14,6 +14,10 @@ vi.mock('../src/api/client', () => ({
   USER_ID_KEY: 'campfire.userId',
 }));
 
+// The WebGL scene is a background: keep it out of jsdom.
+vi.mock('../src/scene/SceneCanvas', () => ({ SceneCanvas: () => null }));
+vi.mock('../src/scene/World', () => ({ World: () => null }));
+
 vi.mock('../src/ui/IntroModal', () => ({
   IntroModal: ({ open, onDone }: { open: boolean; onDone: (u: unknown) => void }) =>
     open ? (

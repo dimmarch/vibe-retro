@@ -1,11 +1,27 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import type { RoomDto } from '@campfire/shared';
+import { useThree } from '@react-three/fiber';
+import { SEATS, type RoomDto } from '@campfire/shared';
 import { api } from '../api/client';
+import { SceneCanvas } from '../scene/SceneCanvas';
+import { World } from '../scene/World';
 import { Button } from '../ui/Button';
 import { Panel } from '../ui/Panel';
 
-// Placeholder: the 3D scene, HUD and IntroModal arrive in later tasks.
+const EYE_HEIGHT = 1.15;
+
+// Temporary fixed view from a seat towards the fire; Task 11 replaces it with the player controller.
+function SeatViewCamera() {
+  const camera = useThree((s) => s.camera);
+  useLayoutEffect(() => {
+    const [x, z] = SEATS[0]!.pos;
+    camera.position.set(x, EYE_HEIGHT, z);
+    camera.lookAt(0, 0.7, 0);
+  }, [camera]);
+  return null;
+}
+
+// The HUD, IntroModal and player controller arrive in later tasks.
 export function Room() {
   const { roomId = '' } = useParams();
   const [room, setRoom] = useState<RoomDto | null | undefined>(undefined);
@@ -21,6 +37,22 @@ export function Room() {
     };
   }, [roomId]);
 
+  if (room) {
+    return (
+      <>
+        <SceneCanvas>
+          <SeatViewCamera />
+          <World />
+        </SceneCanvas>
+        <main className="room-overlay">
+          <Panel className="room-title">
+            <h1>{room.name}</h1>
+          </Panel>
+        </main>
+      </>
+    );
+  }
+
   return (
     <main className="screen night">
       <Panel className="menu">
@@ -31,12 +63,6 @@ export function Room() {
             <Link to="/">
               <Button>На главную</Button>
             </Link>
-          </>
-        )}
-        {room && (
-          <>
-            <h1>{room.name}</h1>
-            <p>Сцена будет здесь</p>
           </>
         )}
       </Panel>

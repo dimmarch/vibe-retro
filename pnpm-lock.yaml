@@ -93,6 +93,9 @@ importers:
         specifier: ^5.0.1
         version: 5.1.0(@types/react@18.3.32)(react@18.3.1)(use-sync-external-store@1.7.0(react@18.3.1))
     devDependencies:
+      '@react-three/test-renderer':
+        specifier: ^8.2.1
+        version: 8.2.4(@react-three/fiber@8.18.0(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(three@0.170.0))(react@18.3.1)(three@0.170.0)
       '@testing-library/jest-dom':
         specifier: ^6.6.3
         version: 6.10.0(@testing-library/dom@10.4.2)
@@ -1303,6 +1306,13 @@ packages:
         optional: true
       react-native:
         optional: true
+
+  '@react-three/test-renderer@8.2.4':
+    resolution: {integrity: sha512-igZWeGSkrz4HWxx5Dk3jSeCHRVUzvRn/fENlnDDpQGtJyEQyeGPGv8oRK8YdtMzc1VxAmlV5I5vVOKpixghObg==}
+    peerDependencies:
+      '@react-three/fiber': '>=8 < 9'
+      react: '>=18 <19'
+      three: '>=0.133'
 
   '@remix-run/router@1.23.4':
     resolution: {integrity: sha512-q7j5geK7xs3UJSdm9/iytUNclBnLmYx1EnSeCFXHPeutdqgIMeFeHtUZgS3EhlKxdBEAu8OwtJCwmLrEzpSs7Q==}
@@ -3582,6 +3592,12 @@ snapshots:
       react-dom: 18.3.1(react@18.3.1)
     transitivePeerDependencies:
       - '@types/react'
+
+  '@react-three/test-renderer@8.2.4(@react-three/fiber@8.18.0(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(three@0.170.0))(react@18.3.1)(three@0.170.0)':
+    dependencies:
+      '@react-three/fiber': 8.18.0(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(three@0.170.0)
+      react: 18.3.1
+      three: 0.170.0
 
   '@remix-run/router@1.23.4': {}
 

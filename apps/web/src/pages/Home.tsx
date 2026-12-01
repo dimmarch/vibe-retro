@@ -7,6 +7,8 @@ import { Button } from '../ui/Button';
 import { IntroModal } from '../ui/IntroModal';
 import { Panel } from '../ui/Panel';
 import { RecentRooms } from './RecentRooms';
+import { SceneCanvas } from '../scene/SceneCanvas';
+import { World } from '../scene/World';
 
 const ROOM_ID_RE = /([0-9A-Za-z]{8})\/?(?:[?#].*)?$/;
 
@@ -49,76 +51,81 @@ export function Home() {
   };
 
   return (
-    <main className="screen night">
-      <Panel className="menu">
-        <h1>Campfire Retro</h1>
-        {mode === 'menu' && (
-          <div className="stack">
-            <Button onClick={() => setMode('create')}>Создать комнату</Button>
-            <Button onClick={() => setMode('join')}>Войти в комнату</Button>
-          </div>
-        )}
-        {mode === 'create' && (
-          <form
-            className="stack"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (roomName.trim() && !busy) void create();
-            }}
-          >
-            <label htmlFor="room-name">Название комнаты</label>
-            <input
-              id="room-name"
-              className="input"
-              autoFocus
-              maxLength={LIMITS.roomName}
-              value={roomName}
-              onChange={(e) => setRoomName(e.target.value)}
-            />
-            <div className="row">
-              <Button type="submit" disabled={!roomName.trim() || busy}>
-                К костру
-              </Button>
-              <Button onClick={() => setMode('menu')}>Назад</Button>
+    <>
+      <SceneCanvas>
+        <World idle />
+      </SceneCanvas>
+      <main className="screen over-scene">
+        <Panel className="menu">
+          <h1>Campfire Retro</h1>
+          {mode === 'menu' && (
+            <div className="stack">
+              <Button onClick={() => setMode('create')}>Создать комнату</Button>
+              <Button onClick={() => setMode('join')}>Войти в комнату</Button>
             </div>
-          </form>
-        )}
-        {mode === 'join' && (
-          <form
-            className="stack"
-            onSubmit={(e) => {
-              e.preventDefault();
-              join();
-            }}
-          >
-            <label htmlFor="join-input">Ссылка или код комнаты</label>
-            <input
-              id="join-input"
-              className="input"
-              autoFocus
-              value={joinValue}
-              onChange={(e) => setJoinValue(e.target.value)}
-            />
-            <div className="row">
-              <Button type="submit" disabled={!joinId}>
-                Войти
-              </Button>
-              <Button onClick={() => setMode('menu')}>Назад</Button>
-            </div>
-          </form>
-        )}
-        {error && <p className="error">{error}</p>}
-      </Panel>
-      {status === 'ready' && userId && <RecentRooms userId={userId} />}
-      <IntroModal
-        open={introOpen}
-        mode="create"
-        onDone={() => {
-          setIntroOpen(false);
-          void create();
-        }}
-        onClose={() => setIntroOpen(false)}
-      />
-    </main>
+          )}
+          {mode === 'create' && (
+            <form
+              className="stack"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (roomName.trim() && !busy) void create();
+              }}
+            >
+              <label htmlFor="room-name">Название комнаты</label>
+              <input
+                id="room-name"
+                className="input"
+                autoFocus
+                maxLength={LIMITS.roomName}
+                value={roomName}
+                onChange={(e) => setRoomName(e.target.value)}
+              />
+              <div className="row">
+                <Button type="submit" disabled={!roomName.trim() || busy}>
+                  К костру
+                </Button>
+                <Button onClick={() => setMode('menu')}>Назад</Button>
+              </div>
+            </form>
+          )}
+          {mode === 'join' && (
+            <form
+              className="stack"
+              onSubmit={(e) => {
+                e.preventDefault();
+                join();
+              }}
+            >
+              <label htmlFor="join-input">Ссылка или код комнаты</label>
+              <input
+                id="join-input"
+                className="input"
+                autoFocus
+                value={joinValue}
+                onChange={(e) => setJoinValue(e.target.value)}
+              />
+              <div className="row">
+                <Button type="submit" disabled={!joinId}>
+                  Войти
+                </Button>
+                <Button onClick={() => setMode('menu')}>Назад</Button>
+              </div>
+            </form>
+          )}
+          {error && <p className="error">{error}</p>}
+        </Panel>
+        {status === 'ready' && userId && <RecentRooms userId={userId} />}
+        <IntroModal
+          open={introOpen}
+          mode="create"
+          onDone={() => {
+            setIntroOpen(false);
+            void create();
+          }}
+          onClose={() => setIntroOpen(false)}
+        />
+      </main>
+    </>
   );
 }
