@@ -24,8 +24,9 @@ describe('unexpected errors', () => {
   it('returns 500 without leaking details and logs the error', async () => {
     const lines: string[] = [];
     const stream = { write: (l: string) => void lines.push(l) };
+    const { db, close: closeDb } = await createMemoryDb();
     const app = await buildApp(
-      { config: loadConfig({}), db: await createMemoryDb(), broadcaster: { broadcast() {} } },
+      { config: loadConfig({}), db, broadcaster: { broadcast() {} } },
       { logger: { level: 'error', stream } },
     );
     app.get('/api/boom', async () => {
@@ -37,6 +38,7 @@ describe('unexpected errors', () => {
     expect(res.body).not.toContain('secret');
     expect(lines.some((l) => l.includes('secret db password'))).toBe(true);
     await app.close();
+    await closeDb();
   });
 });
 

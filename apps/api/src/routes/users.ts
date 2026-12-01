@@ -10,7 +10,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 type UserRow = typeof users.$inferSelect;
 
-const toDto = (row: UserRow): UserDto => ({
+export const toUserDto = (row: UserRow): UserDto => ({
   id: row.id,
   name: row.name,
   avatar: { kind: row.avatarKind, ref: row.avatarRef },
@@ -32,7 +32,7 @@ export async function userRoutes(api: FastifyInstance): Promise<void> {
         outfit: body.outfit,
       })
       .returning();
-    return reply.status(201).send(toDto(row!));
+    return reply.status(201).send(toUserDto(row!));
   });
 
   api.get<{ Params: { id: string } }>('/users/:id', async (req) => {
@@ -40,7 +40,7 @@ export async function userRoutes(api: FastifyInstance): Promise<void> {
     if (!UUID_RE.test(id)) throw new HttpError(404, 'Пользователь не найден');
     const [row] = await db.select().from(users).where(eq(users.id, id)).limit(1);
     if (!row) throw new HttpError(404, 'Пользователь не найден');
-    return toDto(row);
+    return toUserDto(row);
   });
 
   api.patch<{ Params: { id: string } }>('/users/:id', async (req) => {
@@ -58,7 +58,7 @@ export async function userRoutes(api: FastifyInstance): Promise<void> {
       })
       .where(eq(users.id, id))
       .returning();
-    const dto = toDto(row!);
+    const dto = toUserDto(row!);
     api.deps.onUserUpdated?.(dto);
     return dto;
   });

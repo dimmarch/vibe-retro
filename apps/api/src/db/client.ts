@@ -13,15 +13,23 @@ export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
 
 const migrationsFolder = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../drizzle');
 
-export async function createPgDb(url: string): Promise<Db> {
+export type DbHandle = { db: Db; close: () => Promise<void> };
+
+export async function createPgDb(
+  url: string,
+  onPoolError: (err: Error) => void = (err) => console.error('pg pool error', err),
+): Promise<DbHandle> {
   const pool = new pg.Pool({ connectionString: url });
+  // An idle client losing its connection emits 'error' on the pool; unhandled, it would crash the process.
+  pool.on('error', onPoolError);
   const db = drizzlePg(pool, { schema });
   await migratePg(db, { migrationsFolder });
-  return db;
+  return { db, close: () => pool.end() };
 }
 
-export async function createMemoryDb(): Promise<Db> {
-  const db = drizzlePglite(new PGlite(), { schema });
+export async function createMemoryDb(): Promise<DbHandle> {
+  const pglite = new PGlite();
+  const db = drizzlePglite(pglite, { schema });
   await migratePglite(db, { migrationsFolder });
-  return db;
+  return { db, close: () => pglite.close() };
 }
