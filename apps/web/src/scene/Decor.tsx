@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import {
   BoxGeometry,
+  CircleGeometry,
   CylinderGeometry,
   Euler,
   ExtrudeGeometry,
@@ -41,6 +42,14 @@ const cylGeo = (r: number, h: number, seg: number) => {
   const k = `${r}|${h}|${seg}`;
   let g = cylinders.get(k);
   if (!g) cylinders.set(k, (g = new CylinderGeometry(r, r, h, seg)));
+  return g;
+};
+const discs = new Map<string, CircleGeometry>();
+/** Flat cut face (faces +z): no side band, so the rings texture never smears into a light rim. */
+const discGeo = (r: number, seg: number) => {
+  const k = `${r}|${seg}`;
+  let g = discs.get(k);
+  if (!g) discs.set(k, (g = new CircleGeometry(r, seg)));
   return g;
 };
 const prisms = new Map<string, ExtrudeGeometry>();
@@ -282,10 +291,11 @@ const pileLogs = lazy(() =>
   merge(
     PILE_LOGS.flatMap((l) => {
       const at = xform(l.p, [0, l.ry, l.tilt]);
-      const grain = cylGeo(l.R * 0.9, 0.02, 8);
+      // Inside the log's octagon (edge midpoints at R·cos 22.5° ≈ 0.92 R), just off its end caps.
+      const grain = discGeo(l.R * 0.9, 8);
       return [
         { g: cylGeo(l.R, l.len, 8), m: mat(l.col, 'bark'), at: xform([0, 0, 0], ALONG_Z, at) },
-        ...[-1, 1].map((s) => ({ g: grain, m: rings(), at: xform([0, 0, s * (l.len / 2 + 0.005)], ALONG_Z, at) })),
+        ...[-1, 1].map((s) => ({ g: grain, m: rings(), at: xform([0, 0, s * (l.len / 2 + 0.002)], [0, s > 0 ? 0 : Math.PI, 0], at) })),
       ];
     }),
   ),
@@ -308,7 +318,7 @@ function Woodpile() {
       </group>
       {/* chopping block with a big axe driven into it */}
       <Cy radius={0.32} h={top} p={[bx, top / 2, bz]} m={mat('#7a5030', 'bark')} seg={10} />
-      <Cy radius={0.3} h={0.02} p={[bx, top + 0.005, bz]} m={ringsUp()} seg={12} />
+      <mesh geometry={discGeo(0.3, 12)} material={ringsUp()} position={[bx, top + 0.002, bz]} rotation-x={-Math.PI / 2} />
       <group position={[bx - 0.08, top + 0.155, bz]} rotation={[0, 0.5, 0.32]}>
         <B s={[0.11, 0.1, 0.08]} p={[0, 0, 0]} m={mat('#4a4f58', 'stone')} />
         <B s={[0.08, 0.06, 0.07]} p={[0, 0.07, 0]} m={mat('#3e434c', 'stone')} />

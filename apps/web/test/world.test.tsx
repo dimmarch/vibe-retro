@@ -181,6 +181,30 @@ describe('World', () => {
     await r.unmount();
   });
 
+  it('draws cut wood as flat discs only: no thin side band that shows a light rim', async () => {
+    const r = await ReactThreeTestRenderer.create(<World />);
+    let checked = 0;
+    r.scene.instance.getObjectByName('decor-woodpile')!.traverse((o) => {
+      const m = o as Mesh;
+      if (!m.isMesh || Array.isArray(m.material)) return;
+      if ((m.material as { map?: unknown }).map !== makeLogEndTexture()) return;
+      const n = m.geometry.getAttribute('normal');
+      const idx = m.geometry.getIndex();
+      const tri = idx ? idx.count / 3 : n.count / 3;
+      const at = (k: number) => (idx ? idx.getX(k) : k);
+      for (let t = 0; t < tri; t++) {
+        const [a, b, c] = [at(3 * t), at(3 * t + 1), at(3 * t + 2)];
+        for (const v of [b, c]) {
+          // A flat disc has one normal per face; a cylinder side bends its normals around the rim.
+          expect(n.getX(v) * n.getX(a) + n.getY(v) * n.getY(a) + n.getZ(v) * n.getZ(a)).toBeGreaterThan(0.999);
+        }
+      }
+      checked++;
+    });
+    expect(checked).toBeGreaterThanOrEqual(2); // pile log ends, stump top
+    await r.unmount();
+  });
+
   it('merges the canoe hull slices into a few meshes', async () => {
     const r = await ReactThreeTestRenderer.create(<World />);
     let meshes = 0;
