@@ -12,10 +12,12 @@ const mkCard = (id: string, type: CardDto['type'], text: string, author: string,
   author: { id: `u-${author}`, name: author, avatar: { kind: 'preset', ref: 'bottts-1' } },
   createdAt,
   updatedAt: createdAt,
+  stackId: null,
+  stackPos: null,
 });
 
 const fixture = (cards: CardDto[], tz = 'Europe/Moscow'): ExportData => ({
-  room: { id: 'room0001', name: 'Ретро спринта', createdAt: '2026-12-01T09:00:00.000Z' },
+  room: { id: 'room0001', name: 'Ретро спринта', adminId: 'u-admin', createdAt: '2026-12-01T09:00:00.000Z' },
   cards,
   exportedAt: new Date('2026-12-01T10:30:00Z'),
   tz,
