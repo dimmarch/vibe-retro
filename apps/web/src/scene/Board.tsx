@@ -6,6 +6,7 @@ import {
   MeshLambertMaterial,
   PlaneGeometry,
   SRGBColorSpace,
+  type Texture,
 } from 'three';
 import { BOARD, CARD_TYPES, CARD_TYPE_COLORS, CARD_TYPE_LABELS } from '@campfire/shared';
 import { glowSpriteMaterial } from './Campfire';
@@ -32,6 +33,13 @@ const FRONT_Z = THICK / 2;
  * columns (`columnWidth`) whose centres are `columnX[type]` (good | bad | idea, left to right).
  * Column dividers protrude to z = +0.01, so keep cards inside their column (or at z ≥ 0.012).
  */
+/**
+ * Unlit material for the board's text (header, cards): no fog, so the cards stay readable from the far seats
+ * now that the night fog starts at 4 m.
+ */
+export const boardTextMaterial = (map: Texture, color = '#ffffff') =>
+  new MeshBasicMaterial({ map, color, toneMapped: false, fog: false });
+
 export const BOARD_SURFACE = (() => {
   const width = W - 2 * MARGIN;
   const height = H - HEADER_H - 3 * MARGIN;
@@ -145,7 +153,7 @@ type BoardProps = {
 /** Vertical wooden board on two posts at `BOARD`, facing the fire. */
 export function Board({ interact, children }: BoardProps) {
   const headerTex = useHeaderTexture();
-  const headerMat = useMemo(() => new MeshBasicMaterial({ map: headerTex, toneMapped: false }), [headerTex]);
+  const headerMat = useMemo(() => boardTextMaterial(headerTex), [headerTex]);
   useEffect(() => () => headerMat.dispose(), [headerMat]);
 
   const panelY = LIFT + H / 2;

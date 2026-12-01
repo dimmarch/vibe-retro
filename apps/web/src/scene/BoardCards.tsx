@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CanvasTexture, MeshBasicMaterial, NearestFilter, PlaneGeometry, SRGBColorSpace } from 'three';
 import { CARD_TYPE_COLORS, type CardDto } from '@campfire/shared';
 import { useRoom } from '../state/room';
-import { BOARD_SURFACE } from './Board';
+import { BOARD_SURFACE, boardTextMaterial } from './Board';
 import { layoutBoard } from './boardLayout';
 
 const TEX_W = 256;
@@ -92,7 +92,7 @@ function makeEntry(card: CardDto): Entry {
   texture.generateMipmaps = false;
   texture.colorSpace = SRGBColorSpace;
   // Slightly dimmed so the cards sit in the night scene instead of glowing.
-  const material = new MeshBasicMaterial({ map: texture, color: '#d9d2c4', toneMapped: false });
+  const material = boardTextMaterial(texture, '#d9d2c4');
   return { key: cacheKey(card), card, texture, material };
 }
 

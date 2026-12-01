@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import { Vector3, type Mesh, type Object3D } from 'three';
+import { MeshBasicMaterial, Texture, Vector3, type Mesh, type Object3D } from 'three';
 import { BOARD, CARD_TYPES, SEATS, TABLE } from '@campfire/shared';
 
 // drei's <Stars> builds a ShaderMaterial; keep it out of the headless renderer.
 vi.mock('@react-three/drei', () => ({ Stars: () => null }));
 
 import { INTERACTABLE_NAMES, World } from '../src/scene/World';
+import { boardTextMaterial } from '../src/scene/Board';
 import { decorLayout, LOG_CENTRE_Y } from '../src/scene/layout';
 import { makeLogEndTexture } from '../src/scene/textures';
 import { FIRE_LIGHT } from '../src/scene/Campfire';
@@ -255,5 +256,27 @@ describe('night lighting', () => {
   it('pins fire and fog constants', () => {
     expect(FIRE_LIGHT).toMatchObject({ base: 6, flicker: 1.6, distance: 10, decay: 2 });
     expect([FOG_NEAR, FOG_FAR]).toEqual([4, 20]);
+  });
+});
+
+describe('board text at night', () => {
+  it('keeps board text materials out of the fog, so far seats can still read the cards', () => {
+    const m = boardTextMaterial(new Texture(), '#d9d2c4');
+    expect(m.fog).toBe(false);
+    expect(m.toneMapped).toBe(false);
+    expect(m.color.getHexString()).toBe('d9d2c4');
+  });
+
+  it('renders the board header without fog', async () => {
+    const r = await ReactThreeTestRenderer.create(<World />);
+    const board = collectInteract(r.scene.instance).get('board')!.parent!;
+    const textured: MeshBasicMaterial[] = [];
+    board.traverse((o) => {
+      const m = (o as Mesh).material;
+      if (m instanceof MeshBasicMaterial && m.map) textured.push(m);
+    });
+    expect(textured.length).toBeGreaterThan(0);
+    for (const m of textured) expect(m.fog).toBe(false);
+    await r.unmount();
   });
 });
