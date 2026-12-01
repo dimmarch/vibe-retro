@@ -1,0 +1,60 @@
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import { ZodError } from 'zod';
+import { eq } from 'drizzle-orm';
+import type { ServerMessage } from '@campfire/shared';
+import type { Config } from './config';
+import type { Db } from './db/client';
+import { users } from './db/schema';
+import { HttpError } from './errors';
+
+export interface Broadcaster {
+  broadcast(roomId: string, msg: ServerMessage): void;
+}
+
+export type AppDeps = { config: Config; db: Db; broadcaster: Broadcaster };
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function requireUserId(req: FastifyRequest): Promise<string> {
+  const header = req.headers['x-user-id'];
+  const id = Array.isArray(header) ? header[0] : header;
+  if (!id || !UUID_RE.test(id)) throw new HttpError(401, 'unauthorized');
+  const rows = await req.server.deps.db.select({ id: users.id }).from(users).where(eq(users.id, id)).limit(1);
+  if (rows.length === 0) throw new HttpError(401, 'unauthorized');
+  return id;
+}
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    deps: AppDeps;
+  }
+}
+
+export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
+  const app = Fastify({ logger: false });
+  app.decorate('deps', deps);
+
+  app.setErrorHandler((err, _req, reply) => {
+    if (err instanceof ZodError) {
+      return reply.status(400).send({ error: 'validation', details: err.issues });
+    }
+    if (err instanceof HttpError) {
+      return reply.status(err.status).send({ error: err.message });
+    }
+    const status = (err as { statusCode?: number }).statusCode;
+    if (status && status >= 400 && status < 500) {
+      return reply.status(status).send({ error: (err as Error).message });
+    }
+    app.log.error(err);
+    return reply.status(500).send({ error: 'internal' });
+  });
+
+  await app.register(
+    async (api) => {
+      api.get('/health', async () => ({ ok: true }));
+    },
+    { prefix: '/api' },
+  );
+
+  return app;
+}
