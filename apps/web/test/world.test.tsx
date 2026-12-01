@@ -8,7 +8,7 @@ vi.mock('@react-three/drei', () => ({ Stars: () => null }));
 
 import { INTERACTABLE_NAMES, World } from '../src/scene/World';
 import { decorLayout, LOG_CENTRE_Y } from '../src/scene/layout';
-import { makeLogEndTexture } from '../src/scene/textures';
+import { makeCutWoodTexture } from '../src/scene/textures';
 
 function collectInteract(root: Object3D): Map<string, Object3D> {
   const found = new Map<string, Object3D>();
@@ -164,20 +164,20 @@ describe('World', () => {
       const m = o as Mesh;
       if (!m.isMesh) return;
       const mats = Array.isArray(m.material) ? m.material : [m.material];
-      if (mats.some((x) => (x as { map?: unknown }).map === makeLogEndTexture())) ringed.push(m); // ends and stump top
+      if (mats.some((x) => (x as { map?: unknown }).map === makeCutWoodTexture())) ringed.push(m); // ends and stump top
     });
     expect(ringed.length).toBeGreaterThanOrEqual(3); // pile log ends, rolled-off log, chopping block
     await r.unmount();
   });
 
-  it('the rest spot has no fire: the only glowing thing is the lantern on the cooler', async () => {
+  it('the kitchen keeps its fire: lantern plus glowing embers', async () => {
     const r = await ReactThreeTestRenderer.create(<World />);
     const glowing: Mesh[] = [];
-    r.scene.instance.getObjectByName('decor-rest')!.traverse((o) => {
+    r.scene.instance.getObjectByName('decor-kitchen')!.traverse((o) => {
       const m = o as Mesh;
       if (m.isMesh && (m.material as { type: string }).type === 'MeshBasicMaterial') glowing.push(m);
     });
-    expect(glowing).toHaveLength(1);
+    expect(glowing.length).toBeGreaterThan(1);
     await r.unmount();
   });
 

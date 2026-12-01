@@ -74,7 +74,16 @@ export type ForestLayout = {
   silhouettes: LayoutBox[];
 };
 
-export type DecorKind = 'camp' | 'woodpile' | 'rest' | 'canoe' | 'clothesline';
+/** Kitchen local layout: the fire with the pot sits in front of the chair, towards the camp's backpacks (+x); the chair faces it. */
+export const KITCHEN_FIRE: [number, number] = [0.9, 1.5];
+const CHAIR_POS: [number, number] = [0.1, 0.6];
+export const KITCHEN_CHAIR = {
+  x: CHAIR_POS[0],
+  z: CHAIR_POS[1],
+  yaw: Math.atan2(KITCHEN_FIRE[0] - CHAIR_POS[0], KITCHEN_FIRE[1] - CHAIR_POS[1]),
+};
+
+export type DecorKind = 'camp' | 'woodpile' | 'kitchen' | 'canoe' | 'clothesline';
 /** `solids` are in world coordinates. */
 export type DecorPlacement = { kind: DecorKind; x: number; z: number; yaw: number; solids: LayoutBox[] };
 
@@ -106,13 +115,15 @@ const DECOR_DEFS: { kind: DecorKind; deg: number; dist: number; boxes: LocalBox[
     ],
   },
   {
-    // Rest spot between the camp's backpacks and the clothesline: a cooler with a lantern and a folding chair.
-    kind: 'rest',
+    // Camp kitchen between the camp's backpacks and the clothesline: cooler with a lantern, folding chair,
+    // tripod with a pot over a ring of embers.
+    kind: 'kitchen',
     deg: 72,
     dist: 9.8,
     boxes: [
-      { x: -0.5, z: 0, w: 0.7, d: 0.42 }, // cooler
-      { x: 0.55, z: 0.45, w: 0.5, d: 0.45, yaw: -0.4 }, // chair
+      { x: -1.05, z: 0, w: 0.7, d: 0.42 }, // cooler
+      { x: KITCHEN_CHAIR.x, z: KITCHEN_CHAIR.z, w: 0.5, d: 0.45, yaw: KITCHEN_CHAIR.yaw }, // chair
+      { x: KITCHEN_FIRE[0], z: KITCHEN_FIRE[1], w: 1.0, d: 1.0 }, // tripod ring r 0.5
     ],
   },
   { kind: 'canoe', deg: 288, dist: 9.9, boxes: [{ x: 0, z: 0, w: 3.8, d: 0.9 }] }, // long axis = tangent

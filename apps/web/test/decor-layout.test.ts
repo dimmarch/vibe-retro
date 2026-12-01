@@ -16,13 +16,13 @@ const corners = (b: LayoutBox) =>
 
 describe('decorLayout', () => {
   it('has exactly the five kinds', () => {
-    expect(decorLayout().map((p) => p.kind).sort()).toEqual(['camp', 'canoe', 'clothesline', 'rest', 'woodpile']);
+    expect(decorLayout().map((p) => p.kind).sort()).toEqual(['camp', 'canoe', 'clothesline', 'kitchen', 'woodpile']);
   });
 
-  it('puts the rest spot (cooler + chair) between the camp and the clothesline, clear of both', () => {
+  it('puts the kitchen (cooler, chair, fire) between the camp and the clothesline, clear of both', () => {
     const angle = (x: number, z: number) => ((Math.atan2(x, z) * 180) / Math.PI + 360) % 360;
     const by = (k: string) => decorLayout().find((p) => p.kind === k)!;
-    const rest = by('rest');
+    const rest = by('kitchen');
     const a = angle(rest.x, rest.z);
     const campMax = Math.max(...by('camp').solids.map((b) => angle(b.x, b.z)));
     const lineMin = Math.min(...by('clothesline').solids.map((b) => angle(b.x, b.z)));
