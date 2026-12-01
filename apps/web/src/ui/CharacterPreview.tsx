@@ -12,20 +12,21 @@ function Spinner({ children }: { children: ReactNode }) {
   return <group ref={ref}>{children}</group>;
 }
 
-type Props = { outfit: Outfit; avatarUrl: string | null };
+/** `gearSeed`: seed of the random accessory mix; none = no accessories. */
+type Props = { outfit: Outfit; avatarUrl: string | null; gearSeed?: string | null };
 
-export function CharacterPreview({ outfit, avatarUrl }: Props) {
+export function CharacterPreview({ outfit, avatarUrl, gearSeed = null }: Props) {
   return (
     <div className="character-preview">
       <Canvas
         gl={{ antialias: false }}
-        camera={{ position: [0, 1.1, 3.5], fov: 35 }}
-        onCreated={({ camera }) => camera.lookAt(0, 0.9, 0)}
+        camera={{ position: [0, 1.2, 4], fov: 35 }}
+        onCreated={({ camera }) => camera.lookAt(0, 1.0, 0)}
       >
         <ambientLight intensity={1.4} />
         <directionalLight position={[2, 3, 4]} intensity={1.6} />
         <Spinner>
-          <Character outfit={outfit} avatarUrl={avatarUrl} showName={false} />
+          <Character outfit={outfit} avatarUrl={avatarUrl} gearSeed={gearSeed} showName={false} />
         </Spinner>
       </Canvas>
     </div>

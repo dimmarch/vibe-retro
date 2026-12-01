@@ -10,6 +10,7 @@ import {
   TABLE,
   UpdateCardBody,
   photoUrl,
+  newGearSeed,
   randomOutfit,
 } from '../src/index';
 
@@ -45,15 +46,32 @@ describe('scene', () => {
   test('table and board are inside walk radius and not overlapping logs', () => {
     for (const obj of [TABLE, BOARD]) {
       const d = Math.hypot(...obj.pos);
-      expect(d).toBeGreaterThan(7);
+      expect(d).toBeGreaterThan(5);
       expect(d).toBeLessThan(SCENE.walkRadius);
       for (const s of SEATS) {
         expect(Math.hypot(obj.pos[0] - s.pos[0], obj.pos[1] - s.pos[1])).toBeGreaterThan(2);
       }
       expect(angleDiff(obj.yaw, Math.atan2(-obj.pos[0], -obj.pos[1]))).toBeLessThan(0.01);
     }
+    expect(Math.hypot(...BOARD.pos)).toBeCloseTo(6, 5); // close to the fire
     expect(BOARD.width).toBe(4);
     expect(BOARD.height).toBe(2.5);
+    // The table stands beside the board: 2–3 m from the board's side post to the nearest table corner.
+    const toBoardLocal = ([x, z]: [number, number]): [number, number] => {
+      const dx = x - BOARD.pos[0];
+      const dz = z - BOARD.pos[1];
+      return [dx * Math.cos(BOARD.yaw) - dz * Math.sin(BOARD.yaw), dx * Math.sin(BOARD.yaw) + dz * Math.cos(BOARD.yaw)];
+    };
+    const postOuterX = BOARD.width / 2 + 0.16 + 0.08; // board frame + post (Board.tsx POST_X + POST_W / 2)
+    const corners = [-1, 1].flatMap((sx) =>
+      [-1, 1].map((sz): [number, number] => [
+        TABLE.pos[0] + sx * 0.8 * Math.cos(TABLE.yaw) + sz * 0.4 * Math.sin(TABLE.yaw),
+        TABLE.pos[1] - sx * 0.8 * Math.sin(TABLE.yaw) + sz * 0.4 * Math.cos(TABLE.yaw),
+      ]),
+    );
+    const gap = Math.min(...corners.map((c) => toBoardLocal(c)[0])) - postOuterX;
+    expect(gap).toBeGreaterThan(2);
+    expect(gap).toBeLessThan(3);
   });
 });
 
@@ -62,6 +80,20 @@ describe('outfit', () => {
     const rng = seq(0.1, 0.5, 0.9, 0.3);
     expect(OutfitSchema.parse(randomOutfit(rng))).toEqual(randomOutfit(seq(0.1, 0.5, 0.9, 0.3)));
     for (let i = 0; i < 50; i++) expect(OutfitSchema.safeParse(randomOutfit()).success).toBe(true);
+  });
+
+  test('gearSeed is optional, 1..64 chars, and kept by the schema', () => {
+    const base = randomOutfit(seq(0.1, 0.5, 0.9, 0.3));
+    expect(OutfitSchema.parse(base)).not.toHaveProperty('gearSeed');
+    expect(OutfitSchema.parse({ ...base, gearSeed: 'abc' }).gearSeed).toBe('abc');
+    expect(OutfitSchema.safeParse({ ...base, gearSeed: '' }).success).toBe(false);
+    expect(OutfitSchema.safeParse({ ...base, gearSeed: 'x'.repeat(65) }).success).toBe(false);
+  });
+
+  test('newGearSeed gives a fresh valid seed every time', () => {
+    const seeds = Array.from({ length: 20 }, () => newGearSeed());
+    expect(new Set(seeds).size).toBe(20);
+    for (const s of seeds) expect(OutfitSchema.shape.gearSeed.safeParse(s).success).toBe(true);
   });
 });
 

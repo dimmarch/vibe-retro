@@ -1,4 +1,4 @@
-import { SEATS } from '@campfire/shared';
+import { BOARD, SEATS, TABLE } from '@campfire/shared';
 
 /**
  * Deterministic scene layout (pure data, no three.js): the single source of truth for both the
@@ -6,10 +6,15 @@ import { SEATS } from '@campfire/shared';
  */
 
 export const LOG_TOP = 0.26; // seat height: top surface of the logs
-export const LOG = { length: 1.8, depth: 0.36 };
+/** Round log lying along its local X, sunk into the ground so its top is at LOG_TOP. */
+export const LOG = { length: 1.8, radius: 0.18, depth: 2 * 0.18 };
+export const LOG_CENTRE_Y = LOG_TOP - LOG.radius;
 /** Table top footprint (local X × Z); also the table's collision box. */
 export const TABLE_TOP_SIZE = { w: 1.6, d: 0.8 } as const;
-const TREE = { count: 52, inner: 13, outer: 25, seed: 1337 };
+// Trees stop short of the backdrop silhouettes (from 34.5 m in): nothing is drawn behind them.
+const TREE = { count: 230, inner: 13, outer: 33, seed: 1337 };
+/** Dark backdrop ring behind the forest (fog-coloured): no sky shows through between the far trees. */
+export const FOREST_WALL = { radius: 36, height: 9 };
 
 /** Axis-aligned box rotated by `yaw` around Y; `tint` = base colour × brightness k. */
 export type LayoutBox = {
@@ -54,11 +59,16 @@ export type ForestLayout = {
   rocks: LayoutBox[];
   /** Flat trampled-dirt tiles around the fire. */
   dirt: LayoutBox[];
+  /** Jagged crown silhouettes on top of the backdrop ring. */
+  silhouettes: LayoutBox[];
 };
 
 let cached: ForestLayout | null = null;
 
-/** Deterministic forest: trees in a 13–25 m ring, bushes and rocks at the clearing edge, dirt patch. */
+/**
+ * Deterministic forest: trees in a 13–33 m ring (denser inside), backdrop silhouettes at 34.5 m,
+ * bushes and rocks at the clearing edge, dirt patch.
+ */
 export function forestLayout(): ForestLayout {
   if (cached) return cached;
   const r = rng(TREE.seed);
@@ -69,7 +79,8 @@ export function forestLayout(): ForestLayout {
   const tint = (base: string, spread = 0.18) => ({ base, k: 1 - spread / 2 + r() * spread });
   for (let i = 0; i < TREE.count; i++) {
     const a = (i / TREE.count) * Math.PI * 2 + (r() - 0.5) * 0.25;
-    const d = TREE.inner + r() * (TREE.outer - TREE.inner);
+    // Denser near the clearing: the first row reads as a wall of trunks.
+    const d = TREE.inner + r() ** 1.6 * (TREE.outer - TREE.inner);
     const x = Math.sin(a) * d;
     const z = Math.cos(a) * d;
     const yaw = (r() - 0.5) * 0.4;
@@ -110,7 +121,7 @@ export function forestLayout(): ForestLayout {
       });
     }
   }
-  for (let i = 0; i < 22; i++) {
+  for (let i = 0; i < 40; i++) {
     const a = r() * Math.PI * 2;
     const d = 11.5 + r() * 2;
     const s = 0.6 + r() * 0.6;
@@ -129,21 +140,38 @@ export function forestLayout(): ForestLayout {
     const a = r() * Math.PI * 2;
     const d = 6 + r() * 6;
     const s = 0.2 + r() * 0.35;
-    rocks.push({ x: Math.sin(a) * d, y: s * 0.3, z: Math.cos(a) * d, w: s * 1.2, h: s * 0.6, d: s, yaw: r() * 3 });
+    const x = Math.sin(a) * d;
+    const z = Math.cos(a) * d;
+    const yaw = r() * 3;
+    // Keep the table and the board (with room in front of it) clear.
+    const nearTable = Math.hypot(x - TABLE.pos[0], z - TABLE.pos[1]) < 2;
+    const nearBoard = Math.hypot(x - BOARD.pos[0], z - BOARD.pos[1]) < BOARD.width / 2 + 1;
+    const nearProp = nearTable || nearBoard;
+    if (nearProp) continue;
+    rocks.push({ x, y: s * 0.3, z, w: s * 1.2, h: s * 0.6, d: s, yaw });
   }
   // Trampled dirt around the fire: a ragged disc of half-metre tiles.
   const dirt: LayoutBox[] = [];
   const cell = 0.5;
-  for (let gx = -6; gx < 6; gx++) {
-    for (let gz = -6; gz < 6; gz++) {
+  for (let gx = -8; gx < 8; gx++) {
+    for (let gz = -8; gz < 8; gz++) {
       const cx = (gx + 0.5) * cell;
       const cz = (gz + 0.5) * cell;
-      if (Math.hypot(cx, cz) > 2.1 + r() * 0.6) continue;
+      if (Math.hypot(cx, cz) > 3.2 + r() * 0.6) continue;
       const k = 0.85 + r() * 0.25;
       dirt.push({ x: cx, y: 0.004, z: cz, w: cell, h: 0.006, d: cell, yaw: 0, tint: { base: '#ffffff', k } });
     }
   }
-  cached = { trunks, crowns, bushes, rocks, dirt };
+  const silhouettes: LayoutBox[] = [];
+  const n = 90;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const w = 2.5 + r() * 2.5;
+    const h = FOREST_WALL.height + 1 + r() * 5;
+    const d = FOREST_WALL.radius - 1.5;
+    silhouettes.push({ x: Math.sin(a) * d, y: h / 2, z: Math.cos(a) * d, w, h, d: w, yaw: a });
+  }
+  cached = { trunks, crowns, bushes, rocks, dirt, silhouettes };
   return cached;
 }
 

@@ -21,8 +21,13 @@ vi.mock('../src/api/client', () => {
 
 // WebGL is not available in jsdom: replace the 3D preview with a probe exposing its props.
 vi.mock('../src/ui/CharacterPreview', () => ({
-  CharacterPreview: ({ outfit, avatarUrl }: { outfit: Outfit; avatarUrl: string | null }) => (
-    <div data-testid="preview" data-outfit={JSON.stringify(outfit)} data-avatar={avatarUrl ?? ''} />
+  CharacterPreview: ({ outfit, avatarUrl, gearSeed }: { outfit: Outfit; avatarUrl: string | null; gearSeed?: string | null }) => (
+    <div
+      data-testid="preview"
+      data-outfit={JSON.stringify(outfit)}
+      data-avatar={avatarUrl ?? ''}
+      data-gear={gearSeed ?? ''}
+    />
   ),
 }));
 
@@ -30,6 +35,7 @@ import { api, ApiError } from '../src/api/client';
 import { IntroModal } from '../src/ui/IntroModal';
 import { useIdentity } from '../src/state/identity';
 
+const previewGear = () => screen.getByTestId('preview').dataset.gear!;
 const previewOutfit = () => JSON.parse(screen.getByTestId('preview').dataset.outfit!) as Outfit;
 
 beforeEach(() => {
@@ -152,7 +158,7 @@ describe('IntroModal', () => {
     expect(api.createUser).toHaveBeenCalledWith({
       name: 'Дима',
       avatar: { kind: 'preset', ref: 'p1' },
-      outfit: previewOutfit(),
+      outfit: { ...previewOutfit(), gearSeed: previewGear() },
     });
     expect(localStorage.getItem('campfire.userId')).toBe('u42');
     expect(useIdentity.getState().userId).toBe('u42');
@@ -179,5 +185,59 @@ describe('IntroModal', () => {
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(api.updateUser).toHaveBeenCalledWith('u7', { name: 'Анна', avatar: me.avatar, outfit: me.outfit });
     expect(api.createUser).not.toHaveBeenCalled();
+  });
+
+  it('a new character shows accessories at once and «Обновить аксессуары» re-rolls them', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.createUser).mockResolvedValue({ id: 'u1', name: 'A', avatar: { kind: 'preset', ref: 'p1' }, outfit: {} as Outfit });
+    render(<IntroModal open mode="create" onDone={vi.fn()} />);
+    const first = previewGear();
+    expect(first).not.toBe('');
+    await user.click(screen.getByRole('button', { name: 'Обновить аксессуары' }));
+    const second = previewGear();
+    expect(second).not.toBe('');
+    expect(second).not.toBe(first);
+    await user.type(screen.getByLabelText('Имя'), 'A');
+    await user.click(await screen.findByRole('button', { name: 'Фото 1' }));
+    await user.click(screen.getByRole('button', { name: 'К костру' }));
+    await waitFor(() => expect(api.createUser).toHaveBeenCalled());
+    expect(vi.mocked(api.createUser).mock.calls[0]![0].outfit.gearSeed).toBe(second);
+  });
+
+  it('edit mode: a user without a gear seed keeps the id-seeded accessories until re-rolled', async () => {
+    const user = userEvent.setup();
+    const me = {
+      id: 'u7',
+      name: 'Аня',
+      avatar: { kind: 'upload' as const, ref: 'ph7' },
+      outfit: { top: 'hoodie', topColor: 'teal', bottom: 'shorts', bottomColor: 'pink' } as Outfit,
+    };
+    useIdentity.setState({ userId: 'u7', user: me, status: 'ready' });
+    vi.mocked(api.updateUser).mockResolvedValue(me);
+    render(<IntroModal open mode="edit" onDone={vi.fn()} />);
+    expect(previewGear()).toBe('u7');
+    await user.click(screen.getByRole('button', { name: 'Обновить аксессуары' }));
+    const seed = previewGear();
+    expect(seed).not.toBe('u7');
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => expect(api.updateUser).toHaveBeenCalled());
+    expect(vi.mocked(api.updateUser).mock.calls[0]![1].outfit).toEqual({ ...me.outfit, gearSeed: seed });
+  });
+
+  it('edit mode keeps a stored gear seed', async () => {
+    const user = userEvent.setup();
+    const me = {
+      id: 'u7',
+      name: 'Аня',
+      avatar: { kind: 'upload' as const, ref: 'ph7' },
+      outfit: { top: 'hoodie', topColor: 'teal', bottom: 'shorts', bottomColor: 'pink', gearSeed: 's1' } as Outfit,
+    };
+    useIdentity.setState({ userId: 'u7', user: me, status: 'ready' });
+    vi.mocked(api.updateUser).mockResolvedValue(me);
+    render(<IntroModal open mode="edit" onDone={vi.fn()} />);
+    expect(previewGear()).toBe('s1');
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => expect(api.updateUser).toHaveBeenCalled());
+    expect(vi.mocked(api.updateUser).mock.calls[0]![1].outfit).toEqual(me.outfit);
   });
 });

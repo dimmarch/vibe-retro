@@ -30,9 +30,9 @@ describe('resolveMove', () => {
   });
 
   it('cannot walk through a log (rotated box)', () => {
-    // Log 0 lies at (0, 4) along the X axis, 0.36 m deep.
-    const p = resolveMove([0, 5.5], [0, 3]);
-    expect(p[1]).toBeGreaterThanOrEqual(4 + 0.18 + 0.3 - 1e-6);
+    // Log 0 lies at (0, logRadius) along the X axis, 0.36 m deep.
+    const p = resolveMove([0, SCENE.logRadius + 1.5], [0, SCENE.logRadius - 0.6]);
+    expect(p[1]).toBeGreaterThanOrEqual(SCENE.logRadius + 0.18 + 0.3 - 1e-6);
   });
 
   it('moves freely in open space', () => {

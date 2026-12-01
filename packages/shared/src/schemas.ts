@@ -9,6 +9,8 @@ export const OutfitSchema = z.object({
   topColor: z.enum(colorIds),
   bottom: z.enum(BOTTOM_KINDS),
   bottomColor: z.enum(colorIds),
+  /** Seed of the random accessory mix; absent = seeded by the user id. */
+  gearSeed: z.string().min(1).max(64).optional(),
 });
 
 export const AvatarSchema = z.object({

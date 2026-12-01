@@ -14,9 +14,10 @@ import {
 } from 'three';
 import { PALETTE, type ColorId, type Outfit } from '@campfire/shared';
 import { makeNameTexture, makePixelTexture, nameFontReady, shadeHex, type PixelKind } from './textures';
+import { ARM, HAIR_HEX, HEAD, LEG, NECK_Y, SKIN_HEX, TORSO } from './body';
+import { BodyGear, HandGear, HeadGear } from './Gear';
+import { gearFor, HAT_HEIGHT, HOLD_PITCH, NO_GEAR } from './gearMix';
 
-export const SKIN_HEX = '#e0a878';
-export const HAIR_HEX = '#4a2f1b';
 const SHIRT_HEX = '#ece6d6';
 const SECONDARY_SHADE = 0.25;
 // Seated: thighs lie on the log top (LOG_TOP 0.26 + half a leg), shins hang down from the knee.
@@ -24,12 +25,6 @@ const SEAT_DROP = 0.32;
 const SWING = Math.PI / 6;
 const STEP_RATE = 8;
 
-// Layout in metres, origin at the feet, facing +Z. Total height 1.8 m.
-const LEG = { w: 0.24, seg: 0.35, hipY: 0.7, x: 0.125 };
-const TORSO = { w: 0.5, h: 0.6, d: 0.26, y: 1.0 };
-const ARM = { w: 0.2, upper: 0.3, fore: 0.2, hand: 0.1, shoulderY: 1.3, x: 0.35 };
-const HEAD = 0.5;
-const NECK_Y = 1.3;
 const FRONT_Z = TORSO.d / 2 + 0.01;
 
 // Geometries are shared by every character instance.
@@ -136,6 +131,8 @@ export type CharacterProps = Omit<ThreeElements['group'], 'children'> & {
   showName?: boolean;
   /** When given, overrides headYaw / headPitch / walking every frame. */
   pose?: MutableRefObject<CharacterPose>;
+  /** Seed of the random accessory mix (see gearSeedOf); no accessories without it. */
+  gearSeed?: string | null;
 };
 
 export function Character({
@@ -148,6 +145,7 @@ export function Character({
   seated = false,
   showName = true,
   pose,
+  gearSeed = null,
   ...groupProps
 }: CharacterProps) {
   const head = useRef<Group>(null);
@@ -157,7 +155,10 @@ export function Character({
   const legR = useRef<Group>(null);
   const kneeL = useRef<Group>(null);
   const kneeR = useRef<Group>(null);
+  const held = useRef<Group>(null);
   const anim = useRef({ phase: 0, amp: 0 });
+  const gear = useMemo(() => (gearSeed ? gearFor(gearSeed) : NO_GEAR), [gearSeed]);
+  const hold = HOLD_PITCH[gear.hand];
 
   const skin = lambert('skin', SKIN_HEX);
   const hair = lambert('hair', HAIR_HEX);
@@ -223,7 +224,13 @@ export function Character({
     }
     if (armL.current && armR.current) {
       armL.current.rotation.x = seated ? -0.35 : -swing;
-      armR.current.rotation.x = seated ? -0.35 : swing;
+      // Holding something: the right arm stays raised (a lantern still swings a little on the walk).
+      armR.current.rotation.x = hold
+        ? hold[seated ? 1 : 0] + (gear.hand === 'lantern' ? swing * 0.4 : 0)
+        : seated
+          ? -0.35
+          : swing;
+      if (held.current) held.current.rotation.x = -armR.current.rotation.x;
     }
     if (head.current) {
       head.current.rotation.y = p.headYaw;
@@ -259,15 +266,19 @@ export function Character({
             <mesh geometry={geo.armUpper} material={look.armUpper} position-y={-ARM.upper / 2} />
             <mesh geometry={geo.armFore} material={look.armFore} position-y={-ARM.upper - ARM.fore / 2} />
             <mesh geometry={geo.hand} material={skin} position-y={-ARM.upper - ARM.fore - ARM.hand / 2} />
+            {side > 0 && <HandGear gear={gear} upright={held} />}
           </group>
         ))}
 
         <group ref={head} position-y={NECK_Y} rotation-order="YXZ">
           <mesh geometry={geo.head} material={headMaterials} position-y={HEAD / 2} />
+          <HeadGear gear={gear} />
         </group>
 
+        <BodyGear gear={gear} />
+
         {plate && (
-          <sprite position-y={NECK_Y + HEAD + 0.25} scale={[0.22 * plate.aspect, 0.22, 1]}>
+          <sprite position-y={NECK_Y + HEAD + 0.23 + HAT_HEIGHT[gear.hat]} scale={[0.22 * plate.aspect, 0.22, 1]}>
             <spriteMaterial map={plate.texture} transparent depthWrite={false} />
           </sprite>
         )}

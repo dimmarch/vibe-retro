@@ -26,12 +26,21 @@ export const SEATS: Seat[] = Array.from({ length: SCENE.logCount }, (_, log) => 
   });
 }).flat();
 
-// Props stand on an 8 m circle, in the gaps between logs (half a step off a log).
-const PROP_RADIUS = 8;
+// The board stands on a 6 m circle, in a gap between logs (half a step off a log); the table is placed from it.
+const PROP_RADIUS = 6;
 const propAt = (gap: number) => {
   const pos = polar(PROP_RADIUS, (gap + 0.5) * LOG_STEP);
   return { pos, yaw: facingFire(pos) };
 };
 
-export const TABLE = propAt(0);
 export const BOARD = { ...propAt(2), width: 4, height: 2.5 };
+
+// The card table stands beside the board, to its right for a viewer facing the board: ~2.2 m from the
+// board's post to the nearest table corner, pulled 1 m towards the fire, turned to face the fire.
+const TABLE_SIDE = BOARD.width / 2 + 0.16 + 2.2 + 0.8;
+const TABLE_FORWARD = 1;
+const tablePos: [number, number] = [
+  BOARD.pos[0] + Math.cos(BOARD.yaw) * TABLE_SIDE + Math.sin(BOARD.yaw) * TABLE_FORWARD,
+  BOARD.pos[1] - Math.sin(BOARD.yaw) * TABLE_SIDE + Math.cos(BOARD.yaw) * TABLE_FORWARD,
+];
+export const TABLE = { pos: tablePos, yaw: facingFire(tablePos) };

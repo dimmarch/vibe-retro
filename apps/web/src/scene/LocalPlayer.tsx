@@ -71,7 +71,10 @@ export function LocalPlayer({ self, seats, onSit, onStand, onTransform }: Props)
   const interactables = useRef<{ list: Object3D[]; at: number }>({ list: [], at: -Infinity });
   const highlight = useRef<LineSegments>(null);
   const raycaster = useMemo(() => new Raycaster(), []);
-  const tmp = useMemo(() => ({ m: new Matrix4(), v: new Vector3(), s: new Vector3(), q: new Quaternion() }), []);
+  const tmp = useMemo(
+    () => ({ m: new Matrix4(), v: new Vector3(), s: new Vector3(), q: new Quaternion() }),
+    [],
+  );
 
   // Sitting snaps to the seat; standing up steps 0.9 m away from the fire.
   useLayoutEffect(() => {
@@ -98,10 +101,10 @@ export function LocalPlayer({ self, seats, onSit, onStand, onTransform }: Props)
   const keys = useKeys((code) => {
     if (code === 'Space') {
       if (seatRef.current) props.current.onStand();
-      return;
+      return false;
     }
-    if (code !== 'KeyF') return;
-    runInteraction(target.current?.interaction ?? null, cursorVisible(useUi.getState()), {
+    if (code !== 'KeyF') return false;
+    return runInteraction(target.current?.interaction ?? null, cursorVisible(useUi.getState()), {
       sit: (seatId) => props.current.onSit(seatId),
       openCard: (type) => useUi.getState().openModal('card', { type }),
       openBoard: () => useUi.getState().openModal('board'),
@@ -169,13 +172,13 @@ export function LocalPlayer({ self, seats, onSit, onStand, onTransform }: Props)
     target.current = interaction && hit ? { interaction, object: hit.object } : null;
     ui.setAim(interaction);
 
-    // ---- highlight: a thin outline around the target's geometry bounds
+    // ---- highlight: a box slightly larger than the target's bounds
     const line = highlight.current;
     if (line) {
       const obj = target.current?.object as Mesh | undefined;
-      line.visible = !!obj?.geometry;
-      if (obj?.geometry) {
-        const geo = obj.geometry;
+      const geo = obj?.geometry;
+      line.visible = !!geo;
+      if (obj && geo) {
         if (!geo.boundingBox) geo.computeBoundingBox();
         const box = geo.boundingBox!;
         box.getCenter(tmp.v);
@@ -200,13 +203,15 @@ export function LocalPlayer({ self, seats, onSit, onStand, onTransform }: Props)
   });
 
   return (
-    <lineSegments
-      ref={highlight}
-      geometry={highlightGeo}
-      material={highlightMat}
-      matrixAutoUpdate={false}
-      visible={false}
-      renderOrder={10}
-    />
+    <>
+      <lineSegments
+        ref={highlight}
+        geometry={highlightGeo}
+        material={highlightMat}
+        matrixAutoUpdate={false}
+        visible={false}
+        renderOrder={10}
+      />
+    </>
   );
 }

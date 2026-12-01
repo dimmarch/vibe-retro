@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import type { Object3D } from 'three';
+import { Vector3, type Mesh, type Object3D } from 'three';
 import { BOARD, CARD_TYPES, SEATS, TABLE } from '@campfire/shared';
 
 // drei's <Stars> builds a ShaderMaterial; keep it out of the headless renderer.
 vi.mock('@react-three/drei', () => ({ Stars: () => null }));
 
 import { INTERACTABLE_NAMES, World } from '../src/scene/World';
+import { LOG_CENTRE_Y } from '../src/scene/layout';
 
 function collectInteract(root: Object3D): Map<string, Object3D> {
   const found = new Map<string, Object3D>();
@@ -39,7 +40,7 @@ describe('World', () => {
     await r.unmount();
   });
 
-  it('places seat hitboxes invisibly above their seats, stacks at the table, board at BOARD', async () => {
+  it('places seat hitboxes invisibly on their half of the log, stacks at the table, board at BOARD', async () => {
     const r = await ReactThreeTestRenderer.create(<World />);
     const found = collectInteract(r.scene.instance);
     r.scene.instance.updateMatrixWorld(true);
@@ -47,9 +48,10 @@ describe('World', () => {
     for (const s of SEATS) {
       const hit = found.get(`seat:${s.id}`)!;
       const p = hit.getWorldPosition(hit.position.clone());
-      expect(p.x).toBeCloseTo(s.pos[0], 3);
-      expect(p.z).toBeCloseTo(s.pos[1], 3);
-      expect(p.y).toBeGreaterThan(0.3);
+      // Centre of the seat's half of the log: within 5 cm of the seat, on the log's axis.
+      expect(Math.hypot(p.x - s.pos[0], p.z - s.pos[1])).toBeLessThan(0.06);
+      expect(p.y).toBeCloseTo(LOG_CENTRE_Y, 3);
+      expect(hit.userData.outline).toBeUndefined(); // box outline, like the cards
       expect(hit.visible).toBe(true); // raycastable…
       expect((hit as unknown as { material: { visible: boolean } }).material.visible).toBe(false); // …but not drawn
     }
@@ -58,9 +60,48 @@ describe('World', () => {
       const p = stack.getWorldPosition(stack.position.clone());
       expect(Math.hypot(p.x - TABLE.pos[0], p.z - TABLE.pos[1])).toBeLessThan(1);
     }
+    // One card of each colour lies on the table, each at its own angle.
+    const table = r.scene.instance.children.find((o) => o.name === 'table')!;
+    const cards: Object3D[] = [];
+    table.traverse((o) => {
+      if (o.name.startsWith('table-card:')) cards.push(o);
+    });
+    expect(cards.map((c) => c.name).sort()).toEqual(CARD_TYPES.map((t) => `table-card:${t}`).sort());
+    expect(new Set(cards.map((c) => c.rotation.y.toFixed(3))).size).toBe(CARD_TYPES.length);
     const board = found.get('board')!;
     const bp = board.getWorldPosition(board.position.clone());
     expect(Math.hypot(bp.x - BOARD.pos[0], bp.z - BOARD.pos[1])).toBeLessThan(0.5);
+    await r.unmount();
+  });
+
+  it('lays big square cards on the table without overlaps, each covered by its aim hitbox', async () => {
+    const r = await ReactThreeTestRenderer.create(<World />);
+    const table = r.scene.instance.children.find((o) => o.name === 'table')!;
+    const size = new Vector3();
+    const cards: Mesh[] = [];
+    table.traverse((o) => {
+      if (o.name.startsWith('table-card:')) cards.push(o as Mesh);
+    });
+    const reach = Math.SQRT2 * 0.13; // half-diagonal: the farthest a rotated card reaches from its centre
+    for (const c of cards) {
+      c.geometry.computeBoundingBox();
+      c.geometry.boundingBox!.getSize(size);
+      expect(size.x).toBeCloseTo(0.26, 5);
+      expect(size.z).toBeCloseTo(0.26, 5);
+      expect(size.y).toBeCloseTo(0.02, 5);
+      const x = c.parent!.position.x;
+      const z = c.parent!.position.z;
+      expect(Math.abs(x) + reach).toBeLessThanOrEqual(0.8);
+      expect(Math.abs(z) + reach).toBeLessThanOrEqual(0.4);
+      const hit = c.parent!.children.find((o) => o.userData.interact) as Mesh;
+      hit.geometry.computeBoundingBox();
+      hit.geometry.boundingBox!.getSize(size);
+      expect(size.x / 2).toBeGreaterThanOrEqual(reach);
+      expect(size.z / 2).toBeGreaterThanOrEqual(reach);
+    }
+    for (let i = 0; i < cards.length; i++)
+      for (let j = i + 1; j < cards.length; j++)
+        expect(Math.abs(cards[i]!.parent!.position.x - cards[j]!.parent!.position.x)).toBeGreaterThanOrEqual(2 * reach);
     await r.unmount();
   });
 

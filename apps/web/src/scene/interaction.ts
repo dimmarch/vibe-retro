@@ -50,11 +50,13 @@ export type InteractionHandlers = { sit(seatId: string): void; openCard(type: Ca
 
 /**
  * F pressed with `target` under the crosshair. Ignored while the cursor is visible (Shift held, menu
- * open): the prompt is hidden then, so F must not act on an invisible target.
+ * open): the prompt is hidden then, so F must not act on an invisible target. Returns whether anything
+ * happened, so the caller can swallow the keystroke.
  */
-export function runInteraction(target: Interaction | null, cursorShown: boolean, h: InteractionHandlers): void {
-  if (!target || cursorShown) return;
+export function runInteraction(target: Interaction | null, cursorShown: boolean, h: InteractionHandlers): boolean {
+  if (!target || cursorShown) return false;
   if (target.kind === 'seat') h.sit(target.seatId);
   else if (target.kind === 'table') h.openCard(target.cardType);
   else h.openBoard();
+  return true;
 }

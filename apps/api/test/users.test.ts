@@ -70,6 +70,23 @@ describe('users', () => {
     expect(got.json<UserDto>().name).toBe('Петя');
   });
 
+  it('stores and returns the accessory seed on POST, GET and PATCH', async () => {
+    const outfit = { top: 'hoodie', topColor: 'red', bottom: 'jeans', bottomColor: 'blue', gearSeed: 'seed-1' };
+    const { res, payload } = await create({ outfit });
+    expect(res.statusCode).toBe(201);
+    expect(res.json<UserDto>().outfit.gearSeed).toBe('seed-1');
+    const got = await app.inject({ method: 'GET', url: `/api/users/${payload.id}` });
+    expect(got.json<UserDto>().outfit.gearSeed).toBe('seed-1');
+    const patched = await app.inject({
+      method: 'PATCH',
+      url: `/api/users/${payload.id}`,
+      headers: { 'x-user-id': payload.id },
+      payload: { outfit: { ...outfit, gearSeed: 'seed-2' } },
+    });
+    expect(patched.statusCode).toBe(200);
+    expect(patched.json<UserDto>().outfit.gearSeed).toBe('seed-2');
+  });
+
   it("PATCH someone else's profile is 403", async () => {
     const a = (await create()).payload;
     const b = (await create()).payload;

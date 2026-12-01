@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { LIMITS, photoUrl, randomOutfit, type Avatar, type Outfit, type UserDto } from '@campfire/shared';
+import { LIMITS, newGearSeed, photoUrl, randomOutfit, type Avatar, type Outfit, type UserDto } from '@campfire/shared';
 import { api, ApiError } from '../api/client';
 import { useIdentity } from '../state/identity';
 import { Button } from './Button';
@@ -32,7 +32,15 @@ function IntroForm({ mode, onDone }: { mode: Mode; onDone(user: UserDto): void }
   const current = mode === 'edit' ? useIdentity.getState().user : null;
   const [name, setName] = useState(current?.name ?? '');
   const [avatar, setAvatar] = useState<Avatar | null>(current?.avatar ?? null);
-  const [outfit, setOutfit] = useState<Outfit>(() => current?.outfit ?? randomOutfit());
+  // The accessory seed lives apart from the outfit, so "Случайно" (a fresh outfit) keeps the accessories.
+  const [outfit, setOutfit] = useState<Outfit>(() => {
+    if (!current) return randomOutfit();
+    const { gearSeed: _seed, ...clothes } = current.outfit;
+    return clothes;
+  });
+  const [gearSeed, setGearSeed] = useState<string | null>(() =>
+    current ? (current.outfit.gearSeed ?? null) : newGearSeed(),
+  );
   const [presets, setPresets] = useState<string[]>([]);
   const [localPreview, setLocalPreview] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -93,7 +101,7 @@ function IntroForm({ mode, onDone }: { mode: Mode; onDone(user: UserDto): void }
     setBusy(true);
     setError(null);
     try {
-      const body = { name: trimmed, avatar, outfit };
+      const body = { name: trimmed, avatar, outfit: gearSeed ? { ...outfit, gearSeed } : outfit };
       const userId = useIdentity.getState().userId;
       const user = mode === 'edit' && userId ? await api.updateUser(userId, body) : await api.createUser(body);
       useIdentity.getState().setUser(user);
@@ -137,7 +145,9 @@ function IntroForm({ mode, onDone }: { mode: Mode; onDone(user: UserDto): void }
         />
       </div>
       <div className="stack">
-        <CharacterPreview outfit={outfit} avatarUrl={faceUrl} />
+        {/* Without a stored seed the accessories are seeded by the user id, as everyone else sees them. */}
+        <CharacterPreview outfit={outfit} avatarUrl={faceUrl} gearSeed={gearSeed ?? current?.id ?? null} />
+        <Button onClick={() => setGearSeed(newGearSeed())}>Обновить аксессуары</Button>
         <OutfitPicker outfit={outfit} onChange={setOutfit} />
       </div>
       <div className="intro-footer">

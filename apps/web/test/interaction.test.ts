@@ -62,3 +62,12 @@ describe('runInteraction (F)', () => {
     expect(h.openBoard).not.toHaveBeenCalled();
   });
 });
+
+describe('runInteraction result', () => {
+  const h = () => ({ sit: vi.fn(), openCard: vi.fn(), openBoard: vi.fn() });
+  it('reports whether F did something (so its keystroke can be swallowed)', () => {
+    expect(runInteraction({ kind: 'table', cardType: 'good' }, false, h())).toBe(true);
+    expect(runInteraction({ kind: 'board' }, true, h())).toBe(false);
+    expect(runInteraction(null, false, h())).toBe(false);
+  });
+});

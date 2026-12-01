@@ -70,8 +70,8 @@ const geo = {
 };
 
 const mat = {
-  panel: new MeshLambertMaterial({ map: makeTiledTexture('planks', '#9a6a3c', 4, 2.5) }),
-  frame: new MeshLambertMaterial({ map: makeTiledTexture('planks', '#5c3a1e', 4, 0.25, 3) }),
+  panel: new MeshLambertMaterial({ map: makeTiledTexture('planks', '#9a6a3c', W, H) }),
+  frame: new MeshLambertMaterial({ map: makeTiledTexture('planks', '#5c3a1e', W, 0.25, 3) }),
   post: new MeshLambertMaterial({ map: makePixelTexture('bark', '#4a3220', 5) }),
   divider: new MeshLambertMaterial({ color: '#3b2412' }),
   lantern: new MeshBasicMaterial({ color: '#ffd27a', toneMapped: false }),
@@ -105,8 +105,9 @@ function drawHeaders(canvas: HTMLCanvasElement) {
 function useHeaderTexture(): CanvasTexture {
   const texture = useMemo(() => {
     const canvas = document.createElement('canvas');
-    canvas.width = 1024;
+    // Canvas aspect = header plane aspect, so the labels are not stretched.
     canvas.height = 96;
+    canvas.width = Math.round((canvas.height * (W - 2 * MARGIN)) / HEADER_H);
     drawHeaders(canvas);
     const tex = new CanvasTexture(canvas);
     tex.colorSpace = SRGBColorSpace;

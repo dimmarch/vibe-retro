@@ -5,9 +5,12 @@ import type { Group } from 'three';
 import { photoUrl, SEATS } from '@campfire/shared';
 import { useRoom } from '../state/room';
 import { Character, type CharacterPose } from './Character';
+import { HEAD_YAW_LIMIT, stepBodyYaw } from './bodyYaw';
+import { gearSeedOf } from './gearMix';
 import { Interpolator } from './interp';
 
-export const HEAD_YAW_LIMIT = 1.396; // ±80° between head and body
+export { HEAD_YAW_LIMIT };
+
 const WALK_SPEED_MIN = 0.2; // m/s
 const SPEED_SMOOTHING = 10; // 1/s
 
@@ -73,19 +76,19 @@ function RemotePlayer({ userId }: { userId: string }) {
     m.speed += (speed - m.speed) * Math.min(1, dt * SPEED_SMOOTHING);
     m.last = s.pos;
 
+    const walking = !seat && m.speed > WALK_SPEED_MIN;
     if (seat) {
       m.bodyYaw = seat.yaw;
       g.position.set(seat.pos[0], 0, seat.pos[1]);
     } else {
-      // Standing: the body turns only when the head would go past ±80°.
-      const diff = wrapAngle(s.yaw - m.bodyYaw);
-      if (Math.abs(diff) > HEAD_YAW_LIMIT) m.bodyYaw = wrapAngle(s.yaw - Math.sign(diff) * HEAD_YAW_LIMIT);
+      // Walking: the body faces where you look; standing: the head turns alone up to 45°, then the body follows.
+      m.bodyYaw = stepBodyYaw(m.bodyYaw, s.yaw, walking, dt);
       g.position.set(s.pos[0], 0, s.pos[1]);
     }
     g.rotation.y = m.bodyYaw;
     pose.current.headYaw = clamp(wrapAngle(s.yaw - m.bodyYaw), -HEAD_YAW_LIMIT, HEAD_YAW_LIMIT);
     pose.current.headPitch = s.pitch;
-    pose.current.walking = !seat && m.speed > WALK_SPEED_MIN;
+    pose.current.walking = walking;
   });
 
   if (!user) return null;
@@ -95,6 +98,7 @@ function RemotePlayer({ userId }: { userId: string }) {
         outfit={user.outfit}
         avatarUrl={photoUrl(user.avatar)}
         name={user.name}
+        gearSeed={gearSeedOf(userId, user.outfit)}
         seated={!!seat}
         pose={pose}
       />

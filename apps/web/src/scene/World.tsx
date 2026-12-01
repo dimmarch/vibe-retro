@@ -2,9 +2,11 @@ import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Stars } from '@react-three/drei';
 import {
+  BackSide,
   BoxGeometry,
   CanvasTexture,
   Color,
+  CylinderGeometry,
   InstancedMesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
@@ -19,7 +21,18 @@ import {
 } from 'three';
 import { CARD_TYPES, CARD_TYPE_COLORS, SEATS, TABLE, type CardType } from '@campfire/shared';
 import { Board } from './Board';
-import { forestLayout, LOG, LOG_TOP, logLayout, rng, TABLE_TOP_SIZE, type LayoutBox } from './layout';
+import {
+  FOREST_WALL,
+  forestLayout,
+  LOG,
+  LOG_CENTRE_Y,
+  LOG_TOP,
+  logLayout,
+  rng,
+  TABLE_TOP_SIZE,
+  type LayoutBox,
+} from './layout';
+import { FOG_COLOR } from './SceneCanvas';
 import { Campfire, glowSpriteMaterial } from './Campfire';
 import { makePixelTexture, makeTiledTexture } from './textures';
 
@@ -32,21 +45,50 @@ export const INTERACTABLE_NAMES = {
 
 // ---- layout constants (metres) --------------------------------------------------------------
 export { LOG_TOP };
-const SEAT_HITBOX = { w: 0.5, h: 0.6, d: 0.5 };
+const LOG_SEGMENTS = 10;
 const GROUND_SIZE = 140;
 const TABLE_TOP_Y = 0.86;
 
 // ---- shared geometry & materials ------------------------------------------------------------
 const unitBox = new BoxGeometry(1, 1, 1);
 const geo = {
-  log: new BoxGeometry(LOG.length, LOG_TOP, LOG.depth),
-  seat: new BoxGeometry(SEAT_HITBOX.w, SEAT_HITBOX.h, SEAT_HITBOX.d),
+  // Long axis along local X (cut ends on ±X).
+  log: new CylinderGeometry(LOG.radius, LOG.radius, LOG.length, LOG_SEGMENTS).rotateZ(Math.PI / 2),
+  /** One seat = one half of a log: the raycast target; its bounds give the highlight box. */
+  seat: new CylinderGeometry(LOG.radius, LOG.radius, LOG.length / 2, LOG_SEGMENTS).rotateZ(Math.PI / 2),
   ground: new PlaneGeometry(GROUND_SIZE, GROUND_SIZE),
   tableTop: new BoxGeometry(TABLE_TOP_SIZE.w, 0.08, TABLE_TOP_SIZE.d),
   tableLeg: new BoxGeometry(0.1, TABLE_TOP_Y - 0.04, 0.1),
-  stack: new BoxGeometry(0.3, 0.1, 0.22),
+  /** Invisible aim target over a stack of cards. */
+  stack: new BoxGeometry(0.38, 0.06, 0.38),
+  card: new BoxGeometry(0.26, 0.02, 0.26),
+  wall: new CylinderGeometry(FOREST_WALL.radius, FOREST_WALL.radius, FOREST_WALL.height, 48, 1, true),
   lantern: new BoxGeometry(0.12, 0.16, 0.12),
 };
+
+/** Cut end of a log: pixel growth rings. */
+function logEndTexture(): CanvasTexture {
+  const size = 16;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const d = Math.hypot(x - 7.5, y - 7.5);
+        ctx.fillStyle = d > 6.6 ? '#5a3a20' : Math.round(d) % 3 === 0 ? '#9c7244' : '#c49a64';
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+  }
+  const tex = new CanvasTexture(canvas);
+  tex.magFilter = NearestFilter;
+  tex.minFilter = NearestFilter;
+  tex.generateMipmaps = false;
+  tex.colorSpace = SRGBColorSpace;
+  return tex;
+}
 
 function groundTexture(): CanvasTexture {
   // Own clone with mipmaps: crisp pixels up close, no shimmer towards the horizon.
@@ -66,7 +108,7 @@ const mat = {
   ground: new MeshLambertMaterial({ map: groundTexture() }),
   clearing: new MeshLambertMaterial({ map: makePixelTexture('stone', '#6e5a44', 2) }),
   bark: new MeshLambertMaterial({ map: makePixelTexture('bark', '#6b4628', 3) }),
-  logEnd: new MeshLambertMaterial({ map: makePixelTexture('planks', '#b58a58', 4) }),
+  logEnd: new MeshLambertMaterial({ map: logEndTexture() }),
   hitbox: new MeshBasicMaterial({ visible: false }),
   trunk: new MeshLambertMaterial({ map: makeTiledTexture('bark', '#5a3c22', 1, 3, 9) }),
   leaves: new MeshLambertMaterial({ map: makeTiledTexture('leaves', '#ffffff', 2, 2, 11) }),
@@ -75,9 +117,12 @@ const mat = {
   tableLeg: new MeshLambertMaterial({ map: makePixelTexture('planks', '#6e4626', 8) }),
   lantern: new MeshBasicMaterial({ color: '#ffd27a', toneMapped: false }),
   firefly: new MeshBasicMaterial({ color: '#d9ff7a', toneMapped: false, fog: false }),
+  // Same colour as the fog: the backdrop merges with the fully fogged far forest.
+  backdrop: new MeshBasicMaterial({ color: FOG_COLOR, fog: false, side: BackSide }),
+  silhouette: new MeshBasicMaterial({ color: FOG_COLOR, fog: false }),
 };
-// BoxGeometry face order: +X, -X, +Y, -Y, +Z, -Z — cut ends on ±X.
-const logMaterials: Material[] = [mat.logEnd, mat.logEnd, mat.bark, mat.bark, mat.bark, mat.bark];
+// CylinderGeometry groups: side, top cap, bottom cap (the caps are the cut ends on ±X).
+const logMaterials: Material[] = [mat.bark, mat.logEnd, mat.logEnd];
 const stackMaterials = Object.fromEntries(
   CARD_TYPES.map((t) => [
     t,
@@ -96,27 +141,29 @@ function Logs() {
   return (
     <>
       {logs.map((l) => (
-        <mesh
-          key={l.log}
-          geometry={geo.log}
-          material={logMaterials}
-          position={[l.x, LOG_TOP / 2, l.z]}
-          rotation-y={l.yaw}
-        />
-      ))}
-      {SEATS.map((s) => (
-        <mesh
-          key={s.id}
-          geometry={geo.seat}
-          material={mat.hitbox}
-          position={[s.pos[0], LOG_TOP + SEAT_HITBOX.h / 2, s.pos[1]]}
-          rotation-y={s.yaw}
-          userData={{ interact: INTERACTABLE_NAMES.seat(s.id) }}
-        />
+        <group key={l.log} position={[l.x, LOG_CENTRE_Y, l.z]} rotation-y={l.yaw}>
+          <mesh geometry={geo.log} material={logMaterials} />
+          {SEATS.filter((s) => s.log === l.log).map((s) => {
+            // Which half of the log: the seat's side along local X, i.e. world (cos yaw, −sin yaw).
+            const lx = (s.pos[0] - l.x) * Math.cos(l.yaw) - (s.pos[1] - l.z) * Math.sin(l.yaw);
+            return (
+              <mesh
+                key={s.id}
+                geometry={geo.seat}
+                material={mat.hitbox}
+                position-x={(Math.sign(lx) * LOG.length) / 4}
+                userData={{ interact: INTERACTABLE_NAMES.seat(s.id) }}
+              />
+            );
+          })}
+        </group>
       ))}
     </>
   );
 }
+
+/** Yaw of each type's card on the table: every card lies at its own angle. */
+const CARD_YAW: Record<CardType, number> = { good: -0.35, bad: 0.12, idea: 0.5 };
 
 function Table() {
   const legX = 0.7;
@@ -138,14 +185,21 @@ function Table() {
         />
       ))}
       {CARD_TYPES.map((t, i) => (
-        <mesh
-          key={t}
-          geometry={geo.stack}
-          material={stackMaterials[t]}
-          position={[(i - 1) * 0.45, TABLE_TOP_Y + 0.04 + 0.05, 0.08]}
-          rotation-y={(i - 1) * 0.08}
-          userData={{ interact: INTERACTABLE_NAMES.table(t) }}
-        />
+        <group key={t} position={[(i - 1) * 0.5, TABLE_TOP_Y + 0.04, 0.08]}>
+          <mesh
+            name={`table-card:${t}`}
+            geometry={geo.card}
+            material={stackMaterials[t]}
+            position-y={0.01}
+            rotation-y={CARD_YAW[t]}
+          />
+          <mesh
+            geometry={geo.stack}
+            material={mat.hitbox}
+            position-y={0.03}
+            userData={{ interact: INTERACTABLE_NAMES.table(t) }}
+          />
+        </group>
       ))}
       <group position={[0, TABLE_TOP_Y + 0.04 + 0.08, -0.27]}>
         <mesh geometry={geo.lantern} material={mat.lantern} />
@@ -166,6 +220,7 @@ function useForest() {
     const f = forestLayout();
     return {
       trunks: f.trunks,
+      silhouettes: f.silhouettes,
       leaves: withColor([...f.crowns, ...f.bushes]),
       rocks: f.rocks,
       dirt: withColor(f.dirt),
@@ -195,9 +250,11 @@ function Boxes({ boxes, material }: { boxes: Box[]; material: Material }) {
 }
 
 function Forest() {
-  const { trunks, leaves, rocks, dirt } = useForest();
+  const { trunks, silhouettes, leaves, rocks, dirt } = useForest();
   return (
     <group name="forest">
+      <mesh geometry={geo.wall} material={mat.backdrop} position-y={FOREST_WALL.height / 2} />
+      <Boxes boxes={silhouettes} material={mat.silhouette} />
       <Boxes boxes={trunks} material={mat.trunk} />
       <Boxes boxes={leaves} material={mat.leaves} />
       <Boxes boxes={rocks} material={mat.rock} />
