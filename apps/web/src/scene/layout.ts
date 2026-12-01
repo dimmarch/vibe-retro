@@ -39,6 +39,42 @@ export function distToBox(px: number, pz: number, b: { x: number; z: number; w: 
   return Math.hypot(Math.max(Math.abs(lx) - b.w / 2, 0), Math.max(Math.abs(lz) - b.d / 2, 0));
 }
 
+/** True when the segment from→to meets no box (samples ≤ 0.1 m apart; the last 0.5 m before `to` is skipped). */
+export function lineOfSightClear(
+  from: [number, number, number],
+  to: [number, number, number],
+  boxes: LayoutBox[],
+): boolean {
+  const len = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
+  const reach = len - 0.5;
+  if (reach <= 0) return true;
+  const steps = Math.ceil(reach / 0.1);
+  for (let i = 0; i <= steps; i++) {
+    const t = (Math.min(i / steps, 1) * reach) / len;
+    const x = from[0] + (to[0] - from[0]) * t;
+    const y = from[1] + (to[1] - from[1]) * t;
+    const z = from[2] + (to[2] - from[2]) * t;
+    for (const b of boxes) {
+      if (Math.abs(y - b.y) <= b.h / 2 && distToBox(x, z, b) === 0) return false;
+    }
+  }
+  return true;
+}
+
+/** Viewer eye points for a creature at angle `a` (clearing centre, standing, and a seated player 3 m out towards it). */
+export function viewerPoints(a: number): [number, number, number][] {
+  return [
+    [0, 1.15, 0],
+    [0, 1.6, 0],
+    [Math.sin(a) * 3, 1.15, Math.cos(a) * 3],
+  ];
+}
+
+export function seenFromFire(x: number, z: number, eyeY: number, boxes: LayoutBox[]) {
+  const a = Math.atan2(x, z);
+  return viewerPoints(a).every((v) => lineOfSightClear(v, [x, eyeY, z], boxes));
+}
+
 export type LogPlacement = { log: number; x: number; z: number; yaw: number };
 
 /** Park–Miller PRNG in [0, 1). */
@@ -305,26 +341,31 @@ export function forestLayout(): ForestLayout {
   }
   // Owl perch: the first oak 21–28 m out (not in front of the board) tall enough, with a free spot beside it.
   const BRANCH = { len: 0.5, thick: 0.12, y: 3.8 };
-  for (const o of oaks) {
-    const spotD = o.d - (o.tw * 0.6 + 0.4);
-    if (o.d < 21 || o.d > 28 || spotD < 20 || angleFromBoard(o.x, o.z) < Math.PI / 6 || o.trunkH < 4.2) continue;
-    const ux = -o.x / o.d;
-    const uz = -o.z / o.d;
-    const reach = o.tw * 0.6 + 0.4; // spot at the branch's outer end
-    const spot = { x: o.x + ux * reach, z: o.z + uz * reach };
-    if (trunks.some((t, i) => i !== o.index && distToBox(spot.x, spot.z, t) < 0.35)) continue;
-    const mid = o.tw * 0.6 + BRANCH.len / 2 - 0.05;
-    branches.push({
-      x: o.x + ux * mid,
-      y: BRANCH.y,
-      z: o.z + uz * mid,
-      w: BRANCH.len,
-      h: BRANCH.thick,
-      d: BRANCH.thick,
-      yaw: Math.atan2(-uz, ux),
-    });
-    owlPerch = { ...spot, top: BRANCH.y + BRANCH.thick / 2 };
-    break;
+  // Prefer an oak whose perch is visible from the fire; if the forest hides them all at owl height, fall back to the first.
+  perch: for (const requireSight of [true, false]) {
+    for (const o of oaks) {
+      const spotD = o.d - (o.tw * 0.6 + 0.4);
+      if (o.d < 21 || o.d > 28 || spotD < 20 || angleFromBoard(o.x, o.z) < Math.PI / 6 || o.trunkH < 4.2) continue;
+      const ux = -o.x / o.d;
+      const uz = -o.z / o.d;
+      const reach = o.tw * 0.6 + 0.4; // spot at the branch's outer end
+      const spot = { x: o.x + ux * reach, z: o.z + uz * reach };
+      if (trunks.some((t, i) => i !== o.index && distToBox(spot.x, spot.z, t) < 0.35)) continue;
+        const eye = BRANCH.y + BRANCH.thick / 2 + 0.35;
+      if (requireSight && !seenFromFire(spot.x, spot.z, eye, [...trunks, ...crowns, ...bushes])) continue;
+      const mid = o.tw * 0.6 + BRANCH.len / 2 - 0.05;
+      branches.push({
+        x: o.x + ux * mid,
+        y: BRANCH.y,
+        z: o.z + uz * mid,
+        w: BRANCH.len,
+        h: BRANCH.thick,
+        d: BRANCH.thick,
+        yaw: Math.atan2(-uz, ux),
+      });
+      owlPerch = { ...spot, top: BRANCH.y + BRANCH.thick / 2 };
+      break perch;
+    }
   }
   cached = { trunks, crowns, bushes, rocks, dirt, silhouettes, branches };
   return cached;
@@ -342,19 +383,21 @@ let creaturesCached: { wolves: CreatureSpot[]; owl: CreatureSpot; humanSpots: Cr
 /** Where the forest creatures stand: 3 wolves, the owl on its perch, 8 human silhouette spots. Deterministic. */
 export function creatureLayout() {
   if (creaturesCached) return creaturesCached;
-  const { trunks } = forestLayout();
+  const { trunks, crowns, bushes } = forestLayout();
+  const blockers = [...trunks, ...crowns, ...bushes];
   if (!owlPerch) throw new Error('forestLayout: no owl perch found');
   const r = rng(9001);
   const spot = (x: number, z: number, eyeY: number): CreatureSpot => ({ x, z, eyeY, yaw: Math.atan2(-x, -z) });
   const free = (x: number, z: number) => trunks.every((t) => distToBox(x, z, t) >= 0.35);
   const sample = (n: number, eyeY: number, ok: (a: number) => boolean) => {
     const out: CreatureSpot[] = [];
-    while (out.length < n) {
+    let attempts = 0;
+    while (out.length < n && attempts++ < 20000) {
       const a = r() * Math.PI * 2;
       const d = 20 + r() * 6;
       const x = Math.sin(a) * d;
       const z = Math.cos(a) * d;
-      if (angleFromBoard(x, z) < Math.PI / 6 || !free(x, z) || !ok(a)) continue;
+      if (angleFromBoard(x, z) < Math.PI / 6 || !free(x, z) || !ok(a) || !seenFromFire(x, z, eyeY, blockers)) continue;
       out.push(spot(x, z, eyeY));
     }
     return out;

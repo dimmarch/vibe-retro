@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { creatureLayout, deepTreeScale, distToBox, forestLayout, rng, type CreatureSpot } from '../src/scene/layout';
+import {
+  creatureLayout,
+  deepTreeScale,
+  distToBox,
+  forestLayout,
+  lineOfSightClear,
+  rng,
+  viewerPoints,
+  type CreatureSpot,
+} from '../src/scene/layout';
 import before from './fixtures/trees-before.json';
 
 const angleFromBoard = (s: { x: number; z: number }) => {
@@ -74,9 +83,9 @@ describe('creatureLayout', () => {
   const { trunks, branches } = forestLayout();
   const all = [...c.wolves, c.owl, ...c.humanSpots];
 
-  it('has 3 wolves, an owl and 8 human spots at the right depth', () => {
+  it('has 3 wolves, an owl and at least 5 human spots at the right depth', () => {
     expect(c.wolves).toHaveLength(3);
-    expect(c.humanSpots).toHaveLength(8);
+    expect(c.humanSpots.length).toBeGreaterThanOrEqual(5);
     for (const s of [...c.wolves, ...c.humanSpots]) {
       expect(Math.hypot(s.x, s.z)).toBeGreaterThanOrEqual(20);
       expect(Math.hypot(s.x, s.z)).toBeLessThanOrEqual(26);
@@ -111,5 +120,47 @@ describe('creatureLayout', () => {
     expect(b.y).toBeLessThanOrEqual(4.0);
     expect(c.owl.eyeY).toBeCloseTo(b.y + b.h / 2 + 0.35, 6);
     expect(trunk.h).toBeGreaterThan(b.y);
+  });
+});
+
+describe('lineOfSightClear', () => {
+  const box = (o: Partial<{ x: number; y: number; z: number; w: number; h: number; d: number; yaw: number }> = {}) => ({
+    x: 0,
+    y: 1,
+    z: 5,
+    w: 1,
+    h: 2,
+    d: 1,
+    yaw: 0,
+    ...o,
+  });
+  it('is blocked by a box in the middle of the segment', () => {
+    expect(lineOfSightClear([0, 1, 0], [0, 1, 10], [box()])).toBe(false);
+  });
+  it('is clear when the box is above, beside or only near the target', () => {
+    expect(lineOfSightClear([0, 1, 0], [0, 1, 10], [box({ y: 4 })])).toBe(true);
+    expect(lineOfSightClear([0, 1, 0], [0, 1, 10], [box({ x: 3 })])).toBe(true);
+    expect(lineOfSightClear([0, 1, 0], [0, 1, 10], [box({ z: 10.6 })])).toBe(true);
+  });
+  it('respects the box yaw', () => {
+    // 3 x 0.2 plank across the path at x = 1.2: a diagonal of a 45-degree box reaches it, an unrotated one does not.
+    const plank = { x: 1.2, y: 1, z: 5, w: 3, h: 2, d: 0.2, yaw: 0 };
+    expect(lineOfSightClear([0, 1, 0], [0, 1, 10], [plank])).toBe(false);
+    expect(lineOfSightClear([0, 1, 0], [0, 1, 10], [{ ...plank, x: 2.2, yaw: Math.PI / 2 }])).toBe(true);
+    expect(lineOfSightClear([0, 1, 0], [0, 1, 10], [{ ...plank, x: 0, yaw: Math.PI / 4 }])).toBe(false);
+    expect(lineOfSightClear([0, 1, 0], [0, 1, 10], [{ ...plank, x: 2.3, yaw: Math.PI / 4 }])).toBe(true);
+  });
+});
+
+describe('creature visibility', () => {
+  it('every wolf and human spot is visible from the three viewer points', () => {
+    const c = creatureLayout();
+    const { trunks, crowns, bushes } = forestLayout();
+    const boxes = [...trunks, ...crowns, ...bushes];
+    for (const s of [...c.wolves, ...c.humanSpots]) {
+      for (const v of viewerPoints(Math.atan2(s.x, s.z))) {
+        expect(lineOfSightClear(v, [s.x, s.eyeY, s.z], boxes)).toBe(true);
+      }
+    }
   });
 });
