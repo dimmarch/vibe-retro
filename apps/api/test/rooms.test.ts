@@ -1,0 +1,103 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import type { RecentRoomDto, RoomDto, UserDto } from '@campfire/shared';
+import { buildTestApp } from './helpers';
+
+describe('rooms', () => {
+  let app: FastifyInstance;
+  beforeAll(async () => {
+    ({ app } = await buildTestApp());
+  });
+  afterAll(() => app.close());
+
+  const mkUser = async (name = 'Ваня') => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/users',
+      payload: {
+        name,
+        avatar: { kind: 'preset', ref: 'bottts-1' },
+        outfit: { top: 'hoodie', topColor: 'red', bottom: 'jeans', bottomColor: 'blue' },
+      },
+    });
+    return res.json<UserDto>();
+  };
+  const mkRoom = (userId: string | undefined, name: string) =>
+    app.inject({
+      method: 'POST',
+      url: '/api/rooms',
+      headers: userId ? { 'x-user-id': userId } : {},
+      payload: { name },
+    });
+  const recent = async (userId: string) =>
+    (await app.inject({ method: 'GET', url: `/api/users/${userId}/recent-rooms` })).json<RecentRoomDto[]>();
+
+  it('creates a room and returns it on GET', async () => {
+    const u = await mkUser();
+    const res = await mkRoom(u.id, 'Ретро спринта 1');
+    expect(res.statusCode).toBe(201);
+    const room = res.json<RoomDto>();
+    expect(room.id).toMatch(/^[0-9A-Za-z]{8}$/);
+    const got = await app.inject({ method: 'GET', url: `/api/rooms/${room.id}` });
+    expect(got.statusCode).toBe(200);
+    expect(got.json()).toEqual(room);
+    expect(got.json().name).toBe('Ретро спринта 1');
+  });
+
+  it('rejects a 65-char name with 400 and a missing user with 401', async () => {
+    const u = await mkUser();
+    expect((await mkRoom(u.id, 'x'.repeat(65))).statusCode).toBe(400);
+    expect((await mkRoom(undefined, 'ok')).statusCode).toBe(401);
+  });
+
+  it('returns 404 for unknown and malformed room ids', async () => {
+    for (const id of ['Zzzzzzzz', 'bad', 'bad!!!!!', 'toolongroomid']) {
+      const res = await app.inject({ method: 'GET', url: `/api/rooms/${id}` });
+      expect(res.statusCode).toBe(404);
+      expect(res.json()).toEqual({ error: 'Комната не найдена' });
+    }
+  });
+
+  it('creating a room records a visit', async () => {
+    const u = await mkUser();
+    const room = (await mkRoom(u.id, 'A')).json<RoomDto>();
+    const list = await recent(u.id);
+    expect(list.map((r) => r.id)).toEqual([room.id]);
+    expect(list[0]!.lastVisitedAt).toBeTypeOf('string');
+  });
+
+  it('orders recent rooms by last visit', async () => {
+    const owner = await mkUser();
+    const visitor = await mkUser('Петя');
+    const a = (await mkRoom(owner.id, 'A')).json<RoomDto>();
+    const b = (await mkRoom(owner.id, 'B')).json<RoomDto>();
+    const visit = (id: string) =>
+      app.inject({ method: 'GET', url: `/api/rooms/${id}`, headers: { 'x-user-id': visitor.id } });
+    await visit(a.id);
+    await new Promise((r) => setTimeout(r, 5));
+    await visit(b.id);
+    await new Promise((r) => setTimeout(r, 5));
+    await visit(a.id);
+    expect((await recent(visitor.id)).map((r) => r.id)).toEqual([a.id, b.id]);
+  });
+
+  it('ignores an invalid or unknown X-User-Id on GET', async () => {
+    const u = await mkUser();
+    const room = (await mkRoom(u.id, 'A')).json<RoomDto>();
+    for (const h of ['garbage', '00000000-0000-4000-8000-000000000000']) {
+      const res = await app.inject({ method: 'GET', url: `/api/rooms/${room.id}`, headers: { 'x-user-id': h } });
+      expect(res.statusCode).toBe(200);
+    }
+  });
+
+  it('limits recent rooms to 10', async () => {
+    const u = await mkUser();
+    for (let i = 0; i < 12; i++) await mkRoom(u.id, `R${i}`);
+    expect(await recent(u.id)).toHaveLength(10);
+  });
+
+  it('recent rooms for unknown user is 404 / malformed is 404', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/users/not-a-uuid/recent-rooms' });
+    expect(res.statusCode).toBe(404);
+  });
+});

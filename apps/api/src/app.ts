@@ -6,8 +6,10 @@ import type { Config } from './config';
 import type { Db } from './db/client';
 import { users } from './db/schema';
 import { HttpError } from './errors';
+import { cardRoutes } from './routes/cards';
 import { photoRoutes } from './routes/photos';
 import { presetRoutes } from './routes/presets';
+import { roomRoutes } from './routes/rooms';
 import { userRoutes } from './routes/users';
 
 export interface Broadcaster {
@@ -65,6 +67,8 @@ export async function buildApp(deps: AppDeps, opts: BuildAppOptions = {}): Promi
       await api.register(userRoutes);
       await api.register(photoRoutes);
       await api.register(presetRoutes);
+      await api.register(roomRoutes);
+      await api.register(cardRoutes);
     },
     { prefix: '/api' },
   );
