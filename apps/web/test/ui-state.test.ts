@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cursorVisible, HINTS_KEY, useUi } from '../src/state/ui';
+import { cursorVisible, HINTS_KEY, SOUND_KEY, useUi } from '../src/state/ui';
 
 const initial = useUi.getState();
 beforeEach(() => useUi.setState(initial, true));
@@ -46,5 +46,33 @@ describe('useUi', () => {
     });
     expect(() => useUi.getState().toggleHints()).not.toThrow();
     expect(useUi.getState().hintsHidden).toBe(true);
+  });
+
+  it('sound is on by default and the toggle persists in localStorage', () => {
+    expect(useUi.getState().soundOn).toBe(true);
+    useUi.getState().toggleSound();
+    expect(useUi.getState().soundOn).toBe(false);
+    expect(localStorage.getItem(SOUND_KEY)).toBe('0');
+    useUi.getState().toggleSound();
+    expect(useUi.getState().soundOn).toBe(true);
+    expect(localStorage.getItem(SOUND_KEY)).toBe('1');
+  });
+
+  it('reads a stored "off", and keeps sound on (toggling in memory) when storage throws', async () => {
+    localStorage.setItem(SOUND_KEY, '0');
+    vi.resetModules();
+    expect((await import('../src/state/ui')).useUi.getState().soundOn).toBe(false);
+
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    vi.resetModules();
+    const fresh = (await import('../src/state/ui')).useUi;
+    expect(fresh.getState().soundOn).toBe(true);
+    expect(() => fresh.getState().toggleSound()).not.toThrow();
+    expect(fresh.getState().soundOn).toBe(false);
   });
 });

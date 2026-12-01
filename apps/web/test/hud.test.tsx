@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SEATS } from '@campfire/shared';
 import { Hud } from '../src/ui/Hud';
@@ -60,5 +60,18 @@ describe('Hud seat button', () => {
     setup({ [SEATS[0]!.id]: 'me' }, SEATS[0]!.id);
     expect(screen.getByRole('button', { name: 'Встать' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Сесть' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Hud sound toggle', () => {
+  it('"Звук" reflects soundOn via aria-pressed and toggles the store', async () => {
+    setup({});
+    const btn = screen.getByRole('button', { name: 'Звук' });
+    expect(btn).toHaveAttribute('aria-pressed', 'true');
+    expect(btn).toHaveAttribute('title', 'Выключить звук');
+    act(() => btn.click());
+    expect(useUi.getState().soundOn).toBe(false);
+    expect(btn).toHaveAttribute('aria-pressed', 'false');
+    expect(btn).toHaveAttribute('title', 'Включить звук');
   });
 });

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import type { RoomDto } from '@campfire/shared';
 import { api } from '../api/client';
+import { Ambience } from '../audio/Ambience';
 import { usePointerLockSync } from '../input/pointerLock';
 import { RoomSession } from '../net/session';
 import { LocalPlayer, type LocalSelf } from '../scene/LocalPlayer';
@@ -88,6 +89,7 @@ function RoomScene({ room, onRoomGone }: { room: RoomDto; onRoomGone(): void }) 
   const status = useIdentity((s) => s.status);
   const userId = useIdentity((s) => s.userId);
   const modal = useUi((s) => s.modal);
+  const soundOn = useUi((s) => s.soundOn);
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
   const ready = status === 'ready';
   const { lockFailed } = usePointerLockSync(ready ? canvas : null);
@@ -119,6 +121,7 @@ function RoomScene({ room, onRoomGone }: { room: RoomDto; onRoomGone(): void }) 
           />
         )}
         {ready && <RemotePlayers />}
+        {ready && <Ambience enabled={soundOn} />}
       </SceneCanvas>
       {ready ? (
         <Hud onSitAuto={rt.onSitAuto} onStand={rt.onStand} onReconnect={rt.onReconnect} />

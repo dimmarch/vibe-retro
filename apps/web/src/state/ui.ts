@@ -14,6 +14,16 @@ function readHintsHidden(): boolean {
   }
 }
 
+export const SOUND_KEY = 'campfire.soundOn';
+
+function readSoundOn(): boolean {
+  try {
+    return localStorage.getItem(SOUND_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
 type UiState = {
   modal: ModalKind | null;
   cardDraftType: CardType | null;
@@ -21,6 +31,8 @@ type UiState = {
   /** A HUD dropdown (export) is open: it needs the cursor until it closes, without holding Shift. */
   menuOpen: boolean;
   hintsHidden: boolean;
+  /** Night ambience in the Room (HUD toggle, remembered; default on). */
+  soundOn: boolean;
   /** Current F target under the crosshair (set by LocalPlayer). */
   aim: Interaction | null;
   /** Short message at the bottom of the screen; `id` changes on every show to restart its timer. */
@@ -30,6 +42,7 @@ type UiState = {
   setShift(held: boolean): void;
   setMenuOpen(open: boolean): void;
   toggleHints(): void;
+  toggleSound(): void;
   setAim(aim: Interaction | null): void;
   showToast(text: string): void;
   hideToast(): void;
@@ -41,6 +54,7 @@ export const useUi = create<UiState>((set, get) => ({
   shiftHeld: false,
   menuOpen: false,
   hintsHidden: readHintsHidden(),
+  soundOn: readSoundOn(),
   aim: null,
   toast: null,
   openModal(modal, opts) {
@@ -62,6 +76,15 @@ export const useUi = create<UiState>((set, get) => ({
       localStorage.setItem(HINTS_KEY, hintsHidden ? '1' : '0');
     } catch {
       // Storage blocked (private mode, quota): the toggle still works for this session.
+    }
+  },
+  toggleSound() {
+    const soundOn = !get().soundOn;
+    set({ soundOn });
+    try {
+      localStorage.setItem(SOUND_KEY, soundOn ? '1' : '0');
+    } catch {
+      // Storage blocked: the toggle still works for this session.
     }
   },
   setAim(aim) {

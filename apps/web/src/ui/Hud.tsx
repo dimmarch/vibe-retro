@@ -33,6 +33,7 @@ export function Hud({ onSitAuto, onStand, onReconnect }: Props) {
   const replaced = useRoom((s) => s.connection === 'replaced');
   const modal = useUi((s) => s.modal);
   const openModal = useUi((s) => s.openModal);
+  const soundOn = useUi((s) => s.soundOn);
 
   useEffect(() => {
     if (replaced) useUi.getState().openModal('replaced');
@@ -89,6 +90,14 @@ export function Hud({ onSitAuto, onStand, onReconnect }: Props) {
         <ExportMenu />
         <Button onMouseDown={noFocus} onClick={() => openModal('intro')}>
           Изменить себя
+        </Button>
+        <Button
+          onMouseDown={noFocus}
+          aria-pressed={soundOn}
+          title={soundOn ? 'Выключить звук' : 'Включить звук'}
+          onClick={() => useUi.getState().toggleSound()}
+        >
+          Звук
         </Button>
       </div>
 
