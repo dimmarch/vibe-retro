@@ -72,7 +72,27 @@ export type ForestLayout = {
   dirt: LayoutBox[];
   /** Jagged crown silhouettes on top of the backdrop ring. */
   silhouettes: LayoutBox[];
+  /** Perch branches (rendered with the trunk material); currently the owl's only. */
+  branches: LayoutBox[];
 };
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/**
+ * Extra size for trees deep in the forest (`d` = distance from the centre): height factor `h` in [1, 2]
+ * and trunk-thickness factor `t` in [1, 1.8], both 1 up to 16 m. Always draws twice from `r`.
+ */
+export function deepTreeScale(d: number, r: () => number): { h: number; t: number } {
+  const a = r();
+  const b = r();
+  if (d <= 16) return { h: 1, t: 1 };
+  const k = clamp((d - 16) / 14, 0, 1);
+  const mean = 1 + 0.5 * k;
+  return { h: clamp(mean + (a - 0.5) * 0.6 * (mean - 1 + 0.3), 1, 2), t: 1 + 0.8 * k * b };
+}
+
+/** Owl perch: the branch's outer end, where the owl sits (set by forestLayout). */
+let owlPerch: { x: number; z: number; top: number } | null = null;
 
 /** Backpacks group in the camp's local frame: beside the tent, set back away from the fire (local −z). */
 export const CAMP_PACKS = { x: -1.7, z: -0.5, yaw: 0.5 };
@@ -182,6 +202,9 @@ export function forestLayout(): ForestLayout {
   const crowns: LayoutBox[] = [];
   const bushes: LayoutBox[] = [];
   const rocks: LayoutBox[] = [];
+  const rs = rng(4242);
+  const oaks: { x: number; z: number; d: number; tw: number; trunkH: number; index: number }[] = [];
+  const branches: LayoutBox[] = [];
   const tint = (base: string, spread = 0.18) => ({ base, k: 1 - spread / 2 + r() * spread });
   for (let i = 0; i < TREE.count; i++) {
     const a = (i / TREE.count) * Math.PI * 2 + (r() - 0.5) * 0.25;
@@ -190,10 +213,11 @@ export function forestLayout(): ForestLayout {
     const x = Math.sin(a) * d;
     const z = Math.cos(a) * d;
     const yaw = (r() - 0.5) * 0.4;
+    const { h: hs, t: ts } = deepTreeScale(d, rs);
     if (r() < 0.55) {
       // Pine: thin trunk, stacked shrinking leaf layers.
-      const trunkH = 1.4 + r() * 0.8;
-      const tw = 0.45 + r() * 0.15;
+      const trunkH = (1.4 + r() * 0.8) * hs;
+      const tw = (0.45 + r() * 0.15) * ts;
       trunks.push({ x, y: trunkH / 2, z, w: tw, h: trunkH, d: tw, yaw });
       let y = trunkH;
       const t = tint('#2f6a3c');
@@ -203,16 +227,17 @@ export function forestLayout(): ForestLayout {
         [1.4, 0.9],
         [0.7, 0.7],
       ] as const) {
-        const s = 0.85 + r() * 0.3;
+        const s = (0.85 + r() * 0.3) * hs;
         crowns.push({ x, y: y + (h * s) / 2, z, w: w * s, h: h * s, d: w * s, yaw, tint: t });
         y += h * s;
       }
     } else {
       // Oak: taller trunk with a big blocky crown.
-      const trunkH = 2.4 + r() * 1.6;
-      const tw = 0.55 + r() * 0.2;
+      const trunkH = (2.4 + r() * 1.6) * hs;
+      const tw = (0.55 + r() * 0.2) * ts;
       trunks.push({ x, y: trunkH / 2, z, w: tw, h: trunkH, d: tw, yaw });
-      const s = 2.4 + r() * 1.0;
+      oaks.push({ x, z, d, tw, trunkH, index: trunks.length - 1 });
+      const s = (2.4 + r() * 1.0) * hs;
       const t = tint('#4a8a3a');
       crowns.push({ x, y: trunkH + s * 0.35, z, w: s, h: s * 0.9, d: s, yaw, tint: t });
       crowns.push({
@@ -278,8 +303,72 @@ export function forestLayout(): ForestLayout {
     const d = FOREST_WALL.radius - 1.5;
     silhouettes.push({ x: Math.sin(a) * d, y: h / 2, z: Math.cos(a) * d, w, h, d: w, yaw: a });
   }
-  cached = { trunks, crowns, bushes, rocks, dirt, silhouettes };
+  // Owl perch: the first oak 21–28 m out (not in front of the board) tall enough, with a free spot beside it.
+  const BRANCH = { len: 0.5, thick: 0.12, y: 3.8 };
+  for (const o of oaks) {
+    const spotD = o.d - (o.tw * 0.6 + 0.4);
+    if (o.d < 21 || o.d > 28 || spotD < 20 || angleFromBoard(o.x, o.z) < Math.PI / 6 || o.trunkH < 4.2) continue;
+    const ux = -o.x / o.d;
+    const uz = -o.z / o.d;
+    const reach = o.tw * 0.6 + 0.4; // spot at the branch's outer end
+    const spot = { x: o.x + ux * reach, z: o.z + uz * reach };
+    if (trunks.some((t, i) => i !== o.index && distToBox(spot.x, spot.z, t) < 0.35)) continue;
+    const mid = o.tw * 0.6 + BRANCH.len / 2 - 0.05;
+    branches.push({
+      x: o.x + ux * mid,
+      y: BRANCH.y,
+      z: o.z + uz * mid,
+      w: BRANCH.len,
+      h: BRANCH.thick,
+      d: BRANCH.thick,
+      yaw: Math.atan2(-uz, ux),
+    });
+    owlPerch = { ...spot, top: BRANCH.y + BRANCH.thick / 2 };
+    break;
+  }
+  cached = { trunks, crowns, bushes, rocks, dirt, silhouettes, branches };
   return cached;
+}
+
+/** Angular distance of a ground point from the board's direction (π in the x = sin a, z = cos a convention). */
+function angleFromBoard(x: number, z: number) {
+  return Math.abs(Math.abs(Math.atan2(x, z)) - Math.PI);
+}
+
+export type CreatureSpot = { x: number; z: number; eyeY: number; yaw: number };
+
+let creaturesCached: { wolves: CreatureSpot[]; owl: CreatureSpot; humanSpots: CreatureSpot[] } | null = null;
+
+/** Where the forest creatures stand: 3 wolves, the owl on its perch, 8 human silhouette spots. Deterministic. */
+export function creatureLayout() {
+  if (creaturesCached) return creaturesCached;
+  const { trunks } = forestLayout();
+  if (!owlPerch) throw new Error('forestLayout: no owl perch found');
+  const r = rng(9001);
+  const spot = (x: number, z: number, eyeY: number): CreatureSpot => ({ x, z, eyeY, yaw: Math.atan2(-x, -z) });
+  const free = (x: number, z: number) => trunks.every((t) => distToBox(x, z, t) >= 0.35);
+  const sample = (n: number, eyeY: number, ok: (a: number) => boolean) => {
+    const out: CreatureSpot[] = [];
+    while (out.length < n) {
+      const a = r() * Math.PI * 2;
+      const d = 20 + r() * 6;
+      const x = Math.sin(a) * d;
+      const z = Math.cos(a) * d;
+      if (angleFromBoard(x, z) < Math.PI / 6 || !free(x, z) || !ok(a)) continue;
+      out.push(spot(x, z, eyeY));
+    }
+    return out;
+  };
+  const apart = (p: CreatureSpot[], a: number) =>
+    p.every((q) => {
+      const d = Math.abs(Math.atan2(q.x, q.z) - Math.atan2(Math.sin(a), Math.cos(a)));
+      return Math.min(d, 2 * Math.PI - d) >= Math.PI / 3;
+    });
+  const wolves: CreatureSpot[] = [];
+  while (wolves.length < 3) wolves.push(...sample(1, 0.6, (a) => apart(wolves, a)));
+  const humanSpots = sample(8, 1.7, () => true);
+  creaturesCached = { wolves, owl: spot(owlPerch.x, owlPerch.z, owlPerch.top + 0.35), humanSpots };
+  return creaturesCached;
 }
 
 export const trunkLayout = (): LayoutBox[] => forestLayout().trunks;

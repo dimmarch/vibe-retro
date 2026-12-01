@@ -197,6 +197,7 @@ function useForest() {
     const f = forestLayout();
     return {
       trunks: f.trunks,
+      branches: f.branches,
       silhouettes: f.silhouettes,
       leaves: withColor([...f.crowns, ...f.bushes]),
       rocks: f.rocks,
@@ -227,12 +228,13 @@ function Boxes({ boxes, material }: { boxes: Box[]; material: Material }) {
 }
 
 function Forest() {
-  const { trunks, silhouettes, leaves, rocks, dirt } = useForest();
+  const { trunks, branches, silhouettes, leaves, rocks, dirt } = useForest();
   return (
     <group name="forest">
       <mesh geometry={geo.wall} material={mat.backdrop} position-y={FOREST_WALL.height / 2} />
       <Boxes boxes={silhouettes} material={mat.silhouette} />
       <Boxes boxes={trunks} material={mat.trunk} />
+      <Boxes boxes={branches} material={mat.trunk} />
       <Boxes boxes={leaves} material={mat.leaves} />
       <Boxes boxes={rocks} material={mat.rock} />
       <Boxes boxes={dirt} material={mat.clearing} />
