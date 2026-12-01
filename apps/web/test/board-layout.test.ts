@@ -65,4 +65,33 @@ describe('layoutBoard', () => {
     expect(x(2)).toBeLessThan(x(3)); // good < bad
     expect(x(3)).toBeLessThan(x(1)); // bad < idea
   });
+
+  it('a stack takes one slot and reports its size', () => {
+    const a = card('good', 1);
+    const b = card('good', 2);
+    const c = card('good', 3);
+    const stacked = [
+      { ...a, stackId: 's1', stackPos: 1 },
+      { ...b, stackId: 's1', stackPos: 0 },
+    ];
+    const items = layoutBoard([...stacked, c], BOARD);
+    expect(items).toHaveLength(2);
+    expect(items[0]).toMatchObject({ id: b.id, stackSize: 2 });
+    expect(items[1]).toMatchObject({ id: c.id, stackSize: 1 });
+  });
+
+  it("stack order follows the top card's createdAt", () => {
+    const old = card('bad', 1);
+    const mid = card('bad', 5);
+    const topNew = card('bad', 9);
+    const items = layoutBoard(
+      [
+        { ...old, stackId: 's1', stackPos: 1 },
+        { ...topNew, stackId: 's1', stackPos: 0 },
+        mid,
+      ],
+      BOARD,
+    );
+    expect(items.map((i) => i.id)).toEqual([mid.id, topNew.id]);
+  });
 });

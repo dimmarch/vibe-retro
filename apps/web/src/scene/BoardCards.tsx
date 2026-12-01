@@ -3,7 +3,7 @@ import { CanvasTexture, MeshBasicMaterial, NearestFilter, PlaneGeometry, SRGBCol
 import { CARD_TYPE_COLORS, type CardDto } from '@campfire/shared';
 import { useRoom } from '../state/room';
 import { BOARD_SURFACE, boardTextMaterial } from './Board';
-import { layoutBoard } from './boardLayout';
+import { layoutBoard, type BoardItem } from './boardLayout';
 
 const TEX_W = 256;
 const TEX_H = 160;
@@ -16,6 +16,9 @@ const PAD = 12;
 // Above the column dividers (z = +0.01, see BOARD_SURFACE); later cards slightly in front when overlapping.
 const CARD_Z = 0.012;
 const OVERLAP_DZ = 0.0004;
+const MAX_UNDERLAYS = 2;
+const UNDERLAY_OFFSET = 0.02;
+const BADGE_FONT = 'bold 16px "JetBrains Mono", monospace';
 
 const plane = new PlaneGeometry(1, 1);
 
@@ -51,7 +54,7 @@ export function wrapText(measure: (s: string) => number, text: string, maxWidth:
   return lines;
 }
 
-function drawCard(canvas: HTMLCanvasElement, card: CardDto) {
+function drawCard(canvas: HTMLCanvasElement, card: CardDto, stackSize: number) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   ctx.clearRect(0, 0, TEX_W, TEX_H);
@@ -75,17 +78,32 @@ function drawCard(canvas: HTMLCanvasElement, card: CardDto) {
   ctx.textBaseline = 'bottom';
   ctx.fillStyle = 'rgba(20, 11, 4, 0.75)';
   ctx.fillText(`— ${card.author.name}`, TEX_W - PAD, TEX_H - 8, TEX_W - 2 * PAD);
+
+  if (stackSize > 1) {
+    const label = `×${stackSize}`;
+    ctx.font = BADGE_FONT;
+    const bw = Math.ceil(ctx.measureText(label).width) + 12;
+    const bh = 24;
+    const bx = TEX_W - 8 - bw;
+    const by = 8;
+    ctx.fillStyle = '#1a1008';
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#f2e6c9';
+    ctx.fillText(label, bx + bw / 2, by + bh / 2 + 1);
+  }
 }
 
-type Entry = { key: string; card: CardDto; texture: CanvasTexture; material: MeshBasicMaterial };
+type Entry = { key: string; card: CardDto; stackSize: number; texture: CanvasTexture; material: MeshBasicMaterial };
 
-const cacheKey = (c: CardDto) => `${c.id}@${c.updatedAt}`;
+const cacheKey = (c: CardDto, stackSize: number) => `${c.id}@${c.updatedAt}#${stackSize}`;
 
-function makeEntry(card: CardDto): Entry {
+function makeEntry(card: CardDto, stackSize: number): Entry {
   const canvas = document.createElement('canvas');
   canvas.width = TEX_W;
   canvas.height = TEX_H;
-  drawCard(canvas, card);
+  drawCard(canvas, card, stackSize);
   const texture = new CanvasTexture(canvas);
   texture.magFilter = NearestFilter;
   texture.minFilter = NearestFilter;
@@ -93,7 +111,7 @@ function makeEntry(card: CardDto): Entry {
   texture.colorSpace = SRGBColorSpace;
   // Slightly dimmed so the cards sit in the night scene instead of glowing.
   const material = boardTextMaterial(texture, '#d9d2c4');
-  return { key: cacheKey(card), card, texture, material };
+  return { key: cacheKey(card, stackSize), card, stackSize, texture, material };
 }
 
 function disposeEntry(e: Entry) {
@@ -102,30 +120,35 @@ function disposeEntry(e: Entry) {
 }
 
 /**
- * One canvas texture per card, cached by id + updatedAt: only new or changed cards are redrawn,
- * removed/replaced ones are disposed. Everything is redrawn once when the card font has loaded.
+ * One canvas texture per board unit (its top card), cached by id + updatedAt + stack size: only new or
+ * changed units are redrawn, removed/replaced ones are disposed. Everything is redrawn once when the card font has loaded.
  */
-function useCardMaterials(cards: Record<string, CardDto>): Map<string, Entry> {
+function useCardMaterials(cards: Record<string, CardDto>, items: BoardItem[]): Map<string, Entry> {
   const cache = useRef(new Map<string, Entry>());
   const [fontEpoch, setFontEpoch] = useState(0);
 
   const entries = useMemo(() => {
     const map = cache.current;
+    const sizes = new Map(items.map((it) => [it.id, it.stackSize]));
     for (const [id, e] of map) {
       const c = cards[id];
-      if (!c || cacheKey(c) !== e.key) {
+      const size = sizes.get(id);
+      if (!c || size === undefined || cacheKey(c, size) !== e.key) {
         disposeEntry(e);
         map.delete(id);
       }
     }
-    for (const c of Object.values(cards)) if (!map.has(c.id)) map.set(c.id, makeEntry(c));
+    for (const [id, size] of sizes) {
+      const c = cards[id];
+      if (c && !map.has(id)) map.set(id, makeEntry(c, size));
+    }
     return new Map(map);
-  }, [cards]);
+  }, [cards, items]);
 
   useEffect(() => {
     if (fontEpoch === 0) return;
     for (const e of cache.current.values()) {
-      drawCard(e.texture.image as HTMLCanvasElement, e.card);
+      drawCard(e.texture.image as HTMLCanvasElement, e.card, e.stackSize);
       e.texture.needsUpdate = true;
     }
   }, [fontEpoch]);
@@ -152,8 +175,8 @@ function useCardMaterials(cards: Record<string, CardDto>): Map<string, Entry> {
 /** The room's cards as small plates on the 3D board; rendered inside the board-surface group. */
 export function BoardCards() {
   const cards = useRoom((s) => s.cards);
-  const entries = useCardMaterials(cards);
   const items = useMemo(() => layoutBoard(Object.values(cards), BOARD_SURFACE), [cards]);
+  const entries = useCardMaterials(cards, items);
   const { width, height } = BOARD_SURFACE;
 
   return (
@@ -161,14 +184,27 @@ export function BoardCards() {
       {items.map((it, i) => {
         const e = entries.get(it.id);
         if (!e) return null;
+        const cx = -width / 2 + it.x + it.w / 2;
+        const cy = height / 2 - it.y - it.h / 2;
+        const z = CARD_Z + i * OVERLAP_DZ;
+        const underlays = Math.min(it.stackSize - 1, MAX_UNDERLAYS);
         return (
-          <mesh
-            key={it.id}
-            geometry={plane}
-            material={e.material}
-            position={[-width / 2 + it.x + it.w / 2, height / 2 - it.y - it.h / 2, CARD_Z + i * OVERLAP_DZ]}
-            scale={[it.w, it.h, 1]}
-          />
+          <group key={it.id}>
+            {Array.from({ length: underlays }, (_, u) => {
+              const k = underlays - u; // deepest plate first
+              const d = UNDERLAY_OFFSET * it.scale * k;
+              return (
+                <mesh
+                  key={k}
+                  geometry={plane}
+                  material={e.material}
+                  position={[cx + d, cy - d, z - OVERLAP_DZ * k]}
+                  scale={[it.w, it.h, 1]}
+                />
+              );
+            })}
+            <mesh geometry={plane} material={e.material} position={[cx, cy, z]} scale={[it.w, it.h, 1]} />
+          </group>
         );
       })}
     </group>
