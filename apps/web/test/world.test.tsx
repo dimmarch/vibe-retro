@@ -134,6 +134,38 @@ describe('World', () => {
     await r.unmount();
   });
 
+  it('maps the tent prisms\' UVs to [0,1] per face (pixel noise, no clamped streaks)', async () => {
+    const r = await ReactThreeTestRenderer.create(<World />);
+    const camp = r.scene.instance.getObjectByName('decor-camp')!;
+    const prisms: Mesh[] = [];
+    camp.traverse((o) => {
+      if ((o as Mesh).isMesh && (o as Mesh).geometry.type === 'ExtrudeGeometry') prisms.push(o as Mesh);
+    });
+    expect(prisms.length).toBeGreaterThanOrEqual(2); // tent body + doorway
+    for (const m of prisms) {
+      const uv = m.geometry.getAttribute('uv');
+      let min = Infinity;
+      let max = -Infinity;
+      for (let i = 0; i < uv.count * 2; i++) {
+        min = Math.min(min, uv.array[i]!);
+        max = Math.max(max, uv.array[i]!);
+      }
+      expect(min).toBeCloseTo(0, 5);
+      expect(max).toBeCloseTo(1, 5);
+    }
+    await r.unmount();
+  });
+
+  it('merges the canoe hull slices into a few meshes', async () => {
+    const r = await ReactThreeTestRenderer.create(<World />);
+    let meshes = 0;
+    r.scene.instance.getObjectByName('decor-canoe')!.traverse((o) => {
+      if ((o as Mesh).isMesh) meshes++;
+    });
+    expect(meshes).toBeLessThan(60); // 34 slices × 8 boxes would be 272 alone
+    await r.unmount();
+  });
+
   it('renders in idle mode', async () => {
     const r = await ReactThreeTestRenderer.create(<World idle />);
     await r.advanceFrames(3, 0.016);

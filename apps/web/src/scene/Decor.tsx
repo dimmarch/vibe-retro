@@ -2,15 +2,20 @@ import type { ReactNode } from 'react';
 import {
   BoxGeometry,
   CylinderGeometry,
+  Euler,
   ExtrudeGeometry,
+  Matrix4,
   MeshBasicMaterial,
   MeshLambertMaterial,
   Quaternion,
   Shape,
   Vector2,
   Vector3,
+  type BufferGeometry,
   type Material,
+  type UVGenerator,
 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { decorLayout, type DecorKind } from './layout';
 import { makePixelTexture, type PixelKind } from './textures';
 
@@ -39,16 +44,70 @@ const cylGeo = (r: number, h: number, seg: number) => {
   return g;
 };
 const prisms = new Map<string, ExtrudeGeometry>();
+/**
+ * UVs in [0,1] per face, like a box: the pixel textures clamp to edge, so ExtrudeGeometry's default
+ * metre-based UVs would smear the edge texels. Caps span the shape's bounding box, each side wall
+ * spans its edge (u) and the depth (v).
+ */
+function unitUV(pts: [number, number][]): UVGenerator {
+  const xs = pts.map(([x]) => x);
+  const ys = pts.map(([, y]) => y);
+  const x0 = Math.min(...xs);
+  const y0 = Math.min(...ys);
+  const w = Math.max(...xs) - x0;
+  const h = Math.max(...ys) - y0;
+  const at = (v: number[], i: number) => new Vector2((v[i * 3]! - x0) / w, (v[i * 3 + 1]! - y0) / h);
+  return {
+    generateTopUV: (_g, v, a, b, c) => [at(v, a), at(v, b), at(v, c)],
+    generateSideWallUV: () => [new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1)],
+  };
+}
 /** Extruded 2D outline (x, y) along z, centred on z = 0. */
 const prismGeo = (pts: [number, number][], depth: number) => {
   const k = `${JSON.stringify(pts)}|${depth}`;
   let g = prisms.get(k);
   if (!g) {
-    g = new ExtrudeGeometry(new Shape(pts.map(([a, b]) => new Vector2(a, b))), { depth, bevelEnabled: false });
+    g = new ExtrudeGeometry(new Shape(pts.map(([a, b]) => new Vector2(a, b))), {
+      depth,
+      bevelEnabled: false,
+      UVGenerator: unitUV(pts),
+    });
     g.translate(0, 0, -depth / 2);
     prisms.set(k, g);
   }
   return g;
+};
+
+/** A static piece baked into a merged mesh: geometry, material and its transform in the prop frame. */
+type Part = { g: BufferGeometry; m: Material; at: Matrix4 };
+type Merged = { geometry: BufferGeometry; material: Material }[];
+const ONE = new Vector3(1, 1, 1);
+const xform = (p: V3, r: Rot = [0, 0, 0], parent?: Matrix4) => {
+  const local = new Matrix4().compose(new Vector3(...p), new Quaternion().setFromEuler(new Euler(r[0], r[1], r[2], r[3])), ONE);
+  return parent ? parent.clone().multiply(local) : local;
+};
+/** One geometry per material, with every part's transform baked in. */
+function merge(parts: Part[]): Merged {
+  const byMat = new Map<Material, BufferGeometry[]>();
+  for (const { g, m, at } of parts) {
+    const list = byMat.get(m) ?? [];
+    list.push(g.clone().applyMatrix4(at));
+    byMat.set(m, list);
+  }
+  return [...byMat].map(([material, geos]) => ({ geometry: mergeGeometries(geos)!, material }));
+}
+function MergedMeshes({ parts }: { parts: Merged }) {
+  return (
+    <>
+      {parts.map(({ geometry, material }, i) => (
+        <mesh key={i} geometry={geometry} material={material} />
+      ))}
+    </>
+  );
+}
+const lazy = <T,>(build: () => T) => {
+  let v: T | undefined;
+  return () => (v ??= build());
 };
 
 const mats = new Map<string, Material>();
@@ -213,6 +272,18 @@ const PILE_LOGS = (() => {
   return logs;
 })();
 const ALONG_Z: Rot = [Math.PI / 2, 0, 0];
+const pileLogs = lazy(() =>
+  merge(
+    PILE_LOGS.flatMap((l) => {
+      const at = xform(l.p, [0, l.ry, l.tilt]);
+      const grain = cylGeo(l.R * 0.8, 0.02, 8);
+      return [
+        { g: cylGeo(l.R, l.len, 8), m: mat(l.col, 'bark'), at: xform([0, 0, 0], ALONG_Z, at) },
+        ...[-1, 1].map((s) => ({ g: grain, m: mat('#d8b47a', 'planks'), at: xform([0, 0, s * (l.len / 2 + 0.005)], ALONG_Z, at) })),
+      ];
+    }),
+  ),
+);
 
 function Woodpile() {
   const grain = mat('#d8b47a', 'planks');
@@ -222,14 +293,7 @@ function Woodpile() {
   const top = 0.5;
   return (
     <>
-      {PILE_LOGS.map((l, i) => (
-        <group key={i} position={l.p} rotation={[0, l.ry, l.tilt]}>
-          <Cy radius={l.R} h={l.len} p={[0, 0, 0]} r={ALONG_Z} m={mat(l.col, 'bark')} />
-          {[-1, 1].map((s) => (
-            <Cy key={s} radius={l.R * 0.8} h={0.02} p={[0, 0, s * (l.len / 2 + 0.005)]} r={ALONG_Z} m={grain} />
-          ))}
-        </group>
-      ))}
+      <MergedMeshes parts={pileLogs()} />
       {/* left stake pushed outwards by the pile */}
       <Stick a={[PILE_LEFT, 0, 0]} b={[PILE_LEFT - 0.06, 1.15, 0]} t={0.08} m={stake} />
       <Stick a={[0.78, 0, 0]} b={[0.8, 0.85, 0]} t={0.07} m={stake} />
@@ -362,6 +426,27 @@ const HULL_SLICES = Array.from({ length: HULL.N }, (_, i) => {
   return { x: t * HULL.L, w, h, rim, keelY: rim + h, wb: w * 0.5, wt: w * 0.32 };
 });
 
+const hullMeshes = lazy(() => {
+  const dx = HULL.L / HULL.N + 0.005;
+  const hull = mat('#c8442f');
+  const parts: Part[] = [];
+  const box = (s: V3, p: V3, m: Material, r?: Rot) => parts.push({ g: boxGeo(...s), m, at: xform(p, r) });
+  for (const { x, h, rim, keelY, wb, wt } of HULL_SLICES) {
+    box([dx, 0.05, Math.max(2 * wt + 0.06, 0.06)], [x, keelY, 0], hull);
+    for (const s of [-1, 1]) {
+      const len = Math.hypot(h, wb - wt);
+      const th = Math.atan2(s * (wt - wb), h);
+      const f = Math.min(0.14 / h, 0.5);
+      const zs = s * (wb - (wb - wt) * f + 0.03);
+      box([dx, len + 0.04, 0.045], [x, rim + h / 2, (s * (wb + wt)) / 2], hull, [th, 0, 0]);
+      box([dx, 0.045, 0.02], [x, rim + h * f, zs], mat('#efe8d6'), [th, 0, 0]); // white stripe
+      box([dx, 0.05, 0.07], [x, rim, s * (wb + 0.02)], mat('#8a5a34', 'planks')); // gunwale
+    }
+    box([dx, 0.03, 0.06], [x, keelY + 0.035, 0], mat('#8a3020')); // keel strip
+  }
+  return merge(parts);
+});
+
 function Paddle({ len, p, r }: { len: number; p: V3; r: Rot }) {
   const wood = mat('#a87a48', 'planks');
   return (
@@ -375,10 +460,7 @@ function Paddle({ len, p, r }: { len: number; p: V3; r: Rot }) {
 }
 
 function Canoe() {
-  const { L, N, rest } = HULL;
-  const dx = L / N + 0.005;
-  const hull = mat('#c8442f');
-  const stripe = mat('#efe8d6');
+  const { L, rest } = HULL;
   const gunwale = mat('#8a5a34', 'planks');
   const keel = mat('#8a3020');
   const lean = 0.27;
@@ -397,25 +479,7 @@ function Canoe() {
           )}
         </group>
       ))}
-      {HULL_SLICES.map(({ x, h, rim, keelY, wb, wt }, i) => (
-        <group key={i}>
-          <B s={[dx, 0.05, Math.max(2 * wt + 0.06, 0.06)]} p={[x, keelY, 0]} m={hull} />
-          {[-1, 1].map((s) => {
-            const len = Math.hypot(h, wb - wt);
-            const th = Math.atan2(s * (wt - wb), h);
-            const f = Math.min(0.14 / h, 0.5);
-            const zs = s * (wb - (wb - wt) * f + 0.03);
-            return (
-              <group key={s}>
-                <B s={[dx, len + 0.04, 0.045]} p={[x, rim + h / 2, (s * (wb + wt)) / 2]} r={[th, 0, 0]} m={hull} />
-                <B s={[dx, 0.045, 0.02]} p={[x, rim + h * f, zs]} r={[th, 0, 0]} m={stripe} />
-                <B s={[dx, 0.05, 0.07]} p={[x, rim, s * (wb + 0.02)]} m={gunwale} />
-              </group>
-            );
-          })}
-          <B s={[dx, 0.03, 0.06]} p={[x, keelY + 0.035, 0]} m={keel} />
-        </group>
-      ))}
+      <MergedMeshes parts={hullMeshes()} />
       {[-1, 1].map((s) => (
         <group key={s}>
           {/* stems, deck plates and painted marks */}
