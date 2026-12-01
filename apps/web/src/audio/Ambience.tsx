@@ -115,9 +115,16 @@ export function Ambience({ enabled }: { enabled: boolean }): null {
       window.removeEventListener('keydown', onGesture, true);
       sync();
     };
+    // A context created after an earlier gesture may start 'suspended' and turn 'running' on its own
+    // (Firefox, per spec): count that as unlocked and re-apply the toggle/visibility.
+    const onState = () => {
+      if (ctx.state === 'running') unlocked = true;
+      sync();
+    };
     window.addEventListener('pointerdown', onGesture, true);
     window.addEventListener('keydown', onGesture, true);
     document.addEventListener('visibilitychange', sync);
+    ctx.addEventListener('statechange', onState);
     syncRef.current = sync;
 
     return () => {
@@ -126,6 +133,7 @@ export function Ambience({ enabled }: { enabled: boolean }): null {
       window.removeEventListener('pointerdown', onGesture, true);
       window.removeEventListener('keydown', onGesture, true);
       document.removeEventListener('visibilitychange', sync);
+      ctx.removeEventListener('statechange', onState);
       camera.remove(listener);
       ctx.close().catch(noop);
     };

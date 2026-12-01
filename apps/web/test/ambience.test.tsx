@@ -49,9 +49,10 @@ vi.mock('../src/audio/synth', () => ({
 
 import { Ambience } from '../src/audio/Ambience';
 
-class FakeContext {
+class FakeContext extends EventTarget {
   static last: FakeContext | null = null;
-  state: AudioContextState = 'suspended';
+  static initialState: AudioContextState = 'suspended';
+  state: AudioContextState = FakeContext.initialState;
   resume = vi.fn(() => {
     this.state = 'running';
     return Promise.resolve();
@@ -65,6 +66,7 @@ class FakeContext {
     return Promise.resolve();
   });
   constructor() {
+    super();
     FakeContext.last = this;
   }
 }
@@ -74,6 +76,7 @@ let hidden = false;
 
 beforeEach(() => {
   FakeContext.last = null;
+  FakeContext.initialState = 'suspended';
   hidden = false;
   Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
   win.AudioContext = FakeContext;
@@ -136,6 +139,20 @@ describe('Ambience', () => {
     hidden = false;
     document.dispatchEvent(new Event('visibilitychange'));
     expect(ctx().resume).not.toHaveBeenCalled();
+  });
+
+  it('suspends a context that starts running after an earlier gesture when disabled', async () => {
+    FakeContext.initialState = 'running';
+    await ReactThreeTestRenderer.create(<Ambience enabled={false} />);
+    expect(ctx().suspend).toHaveBeenCalled();
+  });
+
+  it('suspends when the context switches to running on its own while disabled', async () => {
+    await ReactThreeTestRenderer.create(<Ambience enabled={false} />);
+    expect(ctx().suspend).not.toHaveBeenCalled();
+    ctx().state = 'running';
+    ctx().dispatchEvent(new Event('statechange'));
+    expect(ctx().suspend).toHaveBeenCalled();
   });
 
   it('closes the context on unmount and stops listening', async () => {
