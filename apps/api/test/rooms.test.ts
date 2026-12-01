@@ -42,6 +42,8 @@ describe('rooms', () => {
     expect(got.statusCode).toBe(200);
     expect(got.json()).toEqual(room);
     expect(got.json().name).toBe('Ретро спринта 1');
+    expect(room.adminId).toBe(u.id);
+    expect(got.json().adminId).toBe(u.id);
   });
 
   it('rejects a 65-char name with 400 and a missing user with 401', async () => {

@@ -75,7 +75,7 @@ export function attachWs(app: FastifyInstance, hub: PresenceHub, db: Db): void {
       return;
     }
     const [[roomRow], [userRow]] = await Promise.all([
-      db.select({ id: rooms.id }).from(rooms).where(eq(rooms.id, roomId)).limit(1),
+      db.select({ id: rooms.id, adminId: rooms.adminId }).from(rooms).where(eq(rooms.id, roomId)).limit(1),
       db.select().from(users).where(eq(users.id, userId)).limit(1),
     ]);
     if (!roomRow || !userRow) {
@@ -104,7 +104,7 @@ export function attachWs(app: FastifyInstance, hub: PresenceHub, db: Db): void {
     }
     hub.addConn(roomId, { connId, userId, send, close: (code) => ws.close(code) });
 
-    send({ t: 'welcome', self: participant, ...presence.snapshot() });
+    send({ t: 'welcome', self: participant, adminId: roomRow.adminId, bans: [], ...presence.snapshot() });
     // participant_joined is an upsert on the client: on a rejoin within grace it flips the user back online.
     hub.broadcastOthers(roomId, userId, { t: 'participant_joined', participant });
     if (isNew && participant.seatId) {

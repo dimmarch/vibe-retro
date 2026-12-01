@@ -13,6 +13,7 @@ const RECENT_LIMIT = 10;
 const toRoomDto = (row: typeof rooms.$inferSelect): RoomDto => ({
   id: row.id,
   name: row.name,
+  adminId: row.adminId,
   createdAt: row.createdAt.toISOString(),
 });
 
@@ -31,7 +32,7 @@ export async function roomRoutes(api: FastifyInstance): Promise<void> {
   api.post('/rooms', async (req, reply) => {
     const userId = await requireUserId(req);
     const body = CreateRoomBody.parse(req.body);
-    const [row] = await db.insert(rooms).values({ id: newRoomId(), name: body.name, createdBy: userId }).returning();
+    const [row] = await db.insert(rooms).values({ id: newRoomId(), name: body.name, createdBy: userId, adminId: userId }).returning();
     await upsertVisit(userId, row!.id);
     return reply.status(201).send(toRoomDto(row!));
   });
