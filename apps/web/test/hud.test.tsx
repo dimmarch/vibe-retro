@@ -132,6 +132,21 @@ describe('Hud room admin', () => {
     expect(unban).toHaveBeenCalledWith('r', 'b');
   });
 
+  it('hides expired bans', () => {
+    setupAdmin('me', { bans: [{ userId: 'b', name: 'Боря', until: new Date(Date.now() - 1000).toISOString() }] });
+    expect(screen.queryByText('Удалённые')).toBeNull();
+  });
+
+  it('drops the open menu and releases the cursor when admin rights are lost', async () => {
+    setupAdmin('me');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Боря' }));
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    expect(useUi.getState().menuOpen).toBe(true);
+    act(() => useRoom.getState().apply({ t: 'admin_changed', adminId: 'b' }));
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(useUi.getState().menuOpen).toBe(false);
+  });
+
   it('banned status opens the ban modal; retry is disabled until the ban ends', () => {
     vi.useFakeTimers();
     try {

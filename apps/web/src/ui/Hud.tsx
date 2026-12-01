@@ -173,6 +173,7 @@ function Participants() {
   const [pending, setPending] = useState<Pending | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const now = useNow(bans.length > 0);
+  const liveBans = bans.filter((b) => Date.parse(b.until) > now);
 
   // An open menu or dialog keeps the cursor visible; the menu owns Esc and closes on an outside click.
   const active = menuFor !== null || pending !== null;
@@ -199,7 +200,18 @@ function Participants() {
     };
   }, [menuFor]);
 
+  // Drop a stale menu/dialog when admin rights are lost or its target leaves the room.
+  const targetGone = (id: string | undefined) => id !== undefined && !users.some((u) => u.id === id);
+  const stale = !isAdmin || targetGone(menuFor ?? undefined) || targetGone(pending?.userId);
+  useEffect(() => {
+    if (!stale) return;
+    setMenuFor(null);
+    setPending(null);
+  }, [stale]);
+
   if (users.length === 0) return null;
+  const showMenuFor = stale ? null : menuFor;
+  const showPending = stale ? null : pending;
   const confirm = () => {
     const p = pending;
     setPending(null);
@@ -237,7 +249,7 @@ function Participants() {
                   👑
                 </span>
               )}
-              {menuFor === u.id && (
+              {showMenuFor === u.id && (
                 <div className="participant-menu" role="menu">
                   {MENU_ITEMS.map(({ kind, label }) => (
                     <button
@@ -259,11 +271,11 @@ function Participants() {
             </li>
           ))}
         </ul>
-        {isAdmin && bans.length > 0 && (
+        {isAdmin && liveBans.length > 0 && (
           <section className="hud-bans" aria-label="Удалённые">
             <h3>Удалённые</h3>
             <ul>
-              {bans.map((b) => (
+              {liveBans.map((b) => (
                 <li key={b.userId}>
                   <span>{b.name}</span>
                   <small>осталось {minutesLeft(b.until, now)} мин</small>
@@ -277,11 +289,11 @@ function Participants() {
         )}
       </div>
       <ConfirmDialog
-        open={pending !== null}
+        open={showPending !== null}
         title={
-          pending?.kind === 'admin'
-            ? `Сделать ${pending.name} админом? Вы потеряете права админа.`
-            : `Удалить ${pending?.name ?? ''} из комнаты на 10 минут?`
+          showPending?.kind === 'admin'
+            ? `Сделать ${showPending.name} админом? Вы потеряете права админа.`
+            : `Удалить ${showPending?.name ?? ''} из комнаты на 10 минут?`
         }
         onConfirm={confirm}
         onCancel={() => setPending(null)}
