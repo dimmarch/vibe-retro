@@ -28,6 +28,17 @@ export type LayoutBox = {
   tint?: { base: string; k: number };
 };
 
+/** Distance from a ground point to a box footprint (0 inside); box rotated by `yaw` like three.js rotation.y. */
+export function distToBox(px: number, pz: number, b: { x: number; z: number; w: number; d: number; yaw: number }) {
+  const dx = px - b.x;
+  const dz = pz - b.z;
+  const cos = Math.cos(b.yaw);
+  const sin = Math.sin(b.yaw);
+  const lx = dx * cos - dz * sin;
+  const lz = dx * sin + dz * cos;
+  return Math.hypot(Math.max(Math.abs(lx) - b.w / 2, 0), Math.max(Math.abs(lz) - b.d / 2, 0));
+}
+
 export type LogPlacement = { log: number; x: number; z: number; yaw: number };
 
 /** Park–Miller PRNG in [0, 1). */
@@ -62,6 +73,87 @@ export type ForestLayout = {
   /** Jagged crown silhouettes on top of the backdrop ring. */
   silhouettes: LayoutBox[];
 };
+
+export type DecorKind = 'camp' | 'woodpile' | 'kitchen' | 'canoe' | 'clothesline';
+/** `solids` are in world coordinates. */
+export type DecorPlacement = { kind: DecorKind; x: number; z: number; yaw: number; solids: LayoutBox[] };
+
+/** Local footprint box (local coords, `yaw` relative to the prop). Circles are given as squares. */
+type LocalBox = { x: number; z: number; w: number; d: number; yaw?: number };
+
+/**
+ * Local frame of a decor prop: world = R_y(yaw) · local + (x, z), exactly like a three.js group with
+ * `position=[x,0,z] rotation-y={yaw}`. Local +z is the prop's front (towards the fire when yaw faces
+ * the fire), local +x is the group's x axis.
+ */
+const DECOR_DEFS: { kind: DecorKind; deg: number; dist: number; boxes: LocalBox[] }[] = [
+  {
+    kind: 'camp',
+    deg: 40,
+    dist: 9.6,
+    boxes: [
+      { x: 0, z: 0, w: 1.9, d: 2.3 }, // tent
+      { x: -1.7, z: 0.7, w: 1.6, d: 1.2, yaw: 0.5 }, // packs
+    ],
+  },
+  {
+    kind: 'woodpile',
+    deg: 324,
+    dist: 8.8,
+    boxes: [
+      { x: 0, z: 0, w: 1.8, d: 1.0 }, // pile
+      { x: 1.45, z: 0.7, w: 0.64, d: 0.64 }, // chopping block r 0.32
+    ],
+  },
+  {
+    kind: 'kitchen',
+    deg: 252,
+    dist: 8.8,
+    boxes: [
+      { x: -1.05, z: 0, w: 0.7, d: 0.42 }, // cooler
+      { x: 0.1, z: 0.7, w: 0.5, d: 0.45, yaw: -0.4 }, // chair
+      { x: 0.75, z: -0.45, w: 1.0, d: 1.0 }, // tripod ring r 0.5
+    ],
+  },
+  { kind: 'canoe', deg: 288, dist: 9.9, boxes: [{ x: 0, z: 0, w: 3.8, d: 0.9 }] }, // long axis = tangent
+  {
+    kind: 'clothesline',
+    deg: 100,
+    dist: 10,
+    boxes: [
+      { x: -1.3, z: 0, w: 0.1, d: 0.1 },
+      { x: 1.3, z: 0, w: 0.1, d: 0.1 },
+    ], // posts only; the rope runs along the tangent
+  },
+];
+
+let decorCached: DecorPlacement[] | null = null;
+
+/** Camp props around the clearing, placed polar like SEATS (angle 0 = +z towards +x), facing the fire. */
+export function decorLayout(): DecorPlacement[] {
+  if (decorCached) return decorCached;
+  decorCached = DECOR_DEFS.map(({ kind, deg, dist, boxes }) => {
+    const a = (deg * Math.PI) / 180;
+    const x = Math.sin(a) * dist;
+    const z = Math.cos(a) * dist;
+    const yaw = Math.atan2(-x, -z);
+    const cos = Math.cos(yaw);
+    const sin = Math.sin(yaw);
+    const solids = boxes.map(
+      (b): LayoutBox => ({
+        x: x + b.x * cos + b.z * sin,
+        z: z - b.x * sin + b.z * cos,
+        y: 0.5,
+        h: 1,
+        w: b.w,
+        d: b.d,
+        yaw: yaw + (b.yaw ?? 0),
+      }),
+    );
+    return { kind, x, z, yaw, solids };
+  });
+  return decorCached;
+}
 
 let cached: ForestLayout | null = null;
 
@@ -146,7 +238,8 @@ export function forestLayout(): ForestLayout {
     // Keep the table and the board (with room in front of it) clear.
     const nearTable = Math.hypot(x - TABLE.pos[0], z - TABLE.pos[1]) < 2;
     const nearBoard = Math.hypot(x - BOARD.pos[0], z - BOARD.pos[1]) < BOARD.width / 2 + 1;
-    const nearProp = nearTable || nearBoard;
+    const nearDecor = decorLayout().some((p) => p.solids.some((b) => distToBox(x, z, b) < 1));
+    const nearProp = nearTable || nearBoard || nearDecor;
     if (nearProp) continue;
     rocks.push({ x, y: s * 0.3, z, w: s * 1.2, h: s * 0.6, d: s, yaw });
   }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SCENE, TABLE } from '@campfire/shared';
 import { OBSTACLES, resolveMove, type Obstacle } from '../src/scene/collision';
-import { bushLayout, rockLayout } from '../src/scene/layout';
+import { bushLayout, decorLayout, distToBox, rockLayout } from '../src/scene/layout';
 
 const r = ([x, z]: [number, number]) => Math.hypot(x, z);
 
@@ -46,5 +46,23 @@ describe('resolveMove', () => {
     const insideBushes = bushLayout().filter((b) => Math.hypot(b.x, b.z) - Math.hypot(b.w, b.d) / 2 < SCENE.walkRadius);
     expect(insideBushes.length).toBeGreaterThan(0);
     for (const b of insideBushes) expect(near(b.x, b.z)).toBe(true);
+  });
+
+  it('includes decor solids', () => {
+    for (const p of decorLayout())
+      for (const b of p.solids)
+        expect(OBSTACLES.some((o: Obstacle) => Math.hypot(o.c[0] - b.x, o.c[1] - b.z) < 1e-9)).toBe(true);
+  });
+
+  it('cannot walk through the canoe', () => {
+    const canoe = decorLayout().find((p) => p.kind === 'canoe')!;
+    const k = 1 - 3 / Math.hypot(canoe.x, canoe.z); // start 3 m towards the fire
+    const p = resolveMove([canoe.x * k, canoe.z * k], [canoe.x, canoe.z]);
+    expect(Math.hypot(p[0] - canoe.x, p[1] - canoe.z)).toBeGreaterThan(0.4);
+  });
+
+  it('no rocks within 1 m of a decor solid', () => {
+    for (const rock of rockLayout())
+      for (const p of decorLayout()) for (const b of p.solids) expect(distToBox(rock.x, rock.z, b)).toBeGreaterThanOrEqual(1);
   });
 });

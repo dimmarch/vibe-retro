@@ -1,6 +1,6 @@
 import { BOARD, SCENE, TABLE } from '@campfire/shared';
 import { BOARD_FOOTPRINT } from './Board';
-import { forestLayout, LOG, logLayout, TABLE_TOP_SIZE, type LayoutBox } from './layout';
+import { decorLayout, forestLayout, LOG, logLayout, TABLE_TOP_SIZE, type LayoutBox } from './layout';
 
 type Vec2 = [number, number];
 
@@ -32,6 +32,7 @@ export const OBSTACLES: Obstacle[] = (() => {
     ),
     { kind: 'box', c: [...TABLE.pos], half: [TABLE_TOP_SIZE.w / 2, TABLE_TOP_SIZE.d / 2], yaw: TABLE.yaw },
     { kind: 'box', c: [...BOARD.pos], half: [BOARD_FOOTPRINT.hx, BOARD_FOOTPRINT.hz], yaw: BOARD.yaw },
+    ...decorLayout().flatMap((p) => p.solids.map(boxOf)),
     ...forest.rocks.map(boxOf),
     ...forest.bushes.map(boxOf),
     ...forest.trunks.map(boxOf),
