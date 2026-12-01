@@ -1,4 +1,4 @@
-import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyRequest, type FastifyServerOptions } from 'fastify';
 import { ZodError } from 'zod';
 import { eq } from 'drizzle-orm';
 import type { ServerMessage } from '@campfire/shared';
@@ -30,8 +30,10 @@ declare module 'fastify' {
   }
 }
 
-export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
-  const app = Fastify({ logger: false });
+export type BuildAppOptions = { logger?: FastifyServerOptions['logger'] };
+
+export async function buildApp(deps: AppDeps, opts: BuildAppOptions = {}): Promise<FastifyInstance> {
+  const app = Fastify({ logger: opts.logger ?? false });
   app.decorate('deps', deps);
 
   app.setErrorHandler((err, _req, reply) => {

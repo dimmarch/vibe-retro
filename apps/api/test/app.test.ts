@@ -2,6 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { loadConfig } from '../src/config';
 import { newRoomId } from '../src/services/ids';
+import { buildApp } from '../src/app';
+import { createMemoryDb } from '../src/db/client';
 import { buildTestApp } from './helpers';
 
 describe('app', () => {
@@ -15,6 +17,26 @@ describe('app', () => {
     const res = await app.inject({ method: 'GET', url: '/api/health' });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ ok: true });
+  });
+});
+
+describe('unexpected errors', () => {
+  it('returns 500 without leaking details and logs the error', async () => {
+    const lines: string[] = [];
+    const stream = { write: (l: string) => void lines.push(l) };
+    const app = await buildApp(
+      { config: loadConfig({}), db: await createMemoryDb(), broadcaster: { broadcast() {} } },
+      { logger: { level: 'error', stream } },
+    );
+    app.get('/api/boom', async () => {
+      throw new Error('secret db password');
+    });
+    const res = await app.inject({ method: 'GET', url: '/api/boom' });
+    expect(res.statusCode).toBe(500);
+    expect(res.json()).toEqual({ error: 'internal' });
+    expect(res.body).not.toContain('secret');
+    expect(lines.some((l) => l.includes('secret db password'))).toBe(true);
+    await app.close();
   });
 });
 
