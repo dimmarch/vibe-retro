@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LIMITS, randomOutfit } from '@campfire/shared';
+import { LIMITS } from '@campfire/shared';
 import { api, ApiError } from '../api/client';
 import { useIdentity } from '../state/identity';
 import { Button } from '../ui/Button';
+import { IntroModal } from '../ui/IntroModal';
 import { Panel } from '../ui/Panel';
 import { RecentRooms } from './RecentRooms';
 
@@ -14,18 +15,6 @@ export function parseRoomId(input: string): string | null {
   return m ? m[1]! : null;
 }
 
-// Temporary stand-in for the IntroModal (Task 9): anonymous users get a default guest.
-async function ensureUser(): Promise<void> {
-  if (useIdentity.getState().userId) return;
-  const { ids } = await api.presetPhotos(1);
-  const user = await api.createUser({
-    name: 'Гость',
-    avatar: { kind: 'preset', ref: ids[0]! },
-    outfit: randomOutfit(),
-  });
-  useIdentity.getState().setUser(user);
-}
-
 export function Home() {
   const navigate = useNavigate();
   const { status, userId } = useIdentity();
@@ -34,12 +23,17 @@ export function Home() {
   const [joinValue, setJoinValue] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [introOpen, setIntroOpen] = useState(false);
 
   const create = async () => {
+    // Anonymous users introduce themselves first; creation continues from the intro's onDone.
+    if (!useIdentity.getState().userId) {
+      setIntroOpen(true);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      await ensureUser();
       const room = await api.createRoom(roomName.trim());
       navigate(`/r/${room.id}`);
     } catch (e) {
@@ -116,6 +110,15 @@ export function Home() {
         {error && <p className="error">{error}</p>}
       </Panel>
       {status === 'ready' && userId && <RecentRooms userId={userId} />}
+      <IntroModal
+        open={introOpen}
+        mode="create"
+        onDone={() => {
+          setIntroOpen(false);
+          void create();
+        }}
+        onClose={() => setIntroOpen(false)}
+      />
     </main>
   );
 }

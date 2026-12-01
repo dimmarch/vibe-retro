@@ -14,6 +14,20 @@ vi.mock('../src/api/client', () => ({
   USER_ID_KEY: 'campfire.userId',
 }));
 
+vi.mock('../src/ui/IntroModal', () => ({
+  IntroModal: ({ open, onDone }: { open: boolean; onDone: (u: unknown) => void }) =>
+    open ? (
+      <button
+        onClick={() => {
+          useIdentity.getState().setUser({ id: 'u9', name: 'Дима', avatar: { kind: 'preset', ref: 'p1' }, outfit: {} as never });
+          onDone({ id: 'u9' });
+        }}
+      >
+        intro-done
+      </button>
+    ) : null,
+}));
+
 import { api } from '../src/api/client';
 import { Home } from '../src/pages/Home';
 import { useIdentity } from '../src/state/identity';
@@ -27,7 +41,8 @@ const renderHome = () =>
 
 beforeEach(() => {
   navigate.mockReset();
-  vi.mocked(api.recentRooms).mockReset();
+  vi.mocked(api.recentRooms).mockReset().mockResolvedValue([]);
+  vi.mocked(api.createRoom).mockReset();
   useIdentity.setState({ userId: null, user: null, status: 'anonymous' });
 });
 
@@ -74,5 +89,32 @@ describe('Home', () => {
     expect(go).toBeDisabled();
     await user.type(screen.getByLabelText('Название комнаты'), 'Ретро');
     expect(go).toBeEnabled();
+  });
+
+  it('asks an anonymous user to introduce themselves before creating a room', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.createRoom).mockResolvedValue({ id: 'Room0001', name: 'Ретро' } as never);
+    renderHome();
+    await user.click(screen.getByRole('button', { name: 'Создать комнату' }));
+    await user.type(screen.getByLabelText('Название комнаты'), ' Ретро ');
+    await user.click(screen.getByRole('button', { name: 'К костру' }));
+    expect(api.createRoom).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'intro-done' }));
+    expect(api.createRoom).toHaveBeenCalledWith('Ретро');
+    expect(navigate).toHaveBeenCalledWith('/r/Room0001');
+    expect(api.createUser).not.toHaveBeenCalled();
+  });
+
+  it('creates the room directly for a known user', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.createRoom).mockResolvedValue({ id: 'Room0002', name: 'Ретро' } as never);
+    useIdentity.setState({ userId: 'u1', status: 'ready', user: null });
+    renderHome();
+    await user.click(screen.getByRole('button', { name: 'Создать комнату' }));
+    await user.type(screen.getByLabelText('Название комнаты'), 'Ретро');
+    await user.click(screen.getByRole('button', { name: 'К костру' }));
+    expect(screen.queryByRole('button', { name: 'intro-done' })).not.toBeInTheDocument();
+    expect(api.createRoom).toHaveBeenCalledWith('Ретро');
+    expect(navigate).toHaveBeenCalledWith('/r/Room0002');
   });
 });

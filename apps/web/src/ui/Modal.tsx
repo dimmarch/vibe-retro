@@ -1,9 +1,9 @@
 import { useEffect, type KeyboardEvent, type ReactNode } from 'react';
 import { Panel } from './Panel';
 
-type Props = { open: boolean; onClose: () => void; title: string; children: ReactNode };
+type Props = { open: boolean; onClose: () => void; title: string; children: ReactNode; className?: string };
 
-export function Modal({ open, onClose, title, children }: Props) {
+export function Modal({ open, onClose, title, children, className = '' }: Props) {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
@@ -23,7 +23,7 @@ export function Modal({ open, onClose, title, children }: Props) {
   const stop = (e: KeyboardEvent) => e.stopPropagation();
   return (
     <div className="modal-backdrop" onKeyDown={onKeyDown} onKeyUp={stop}>
-      <Panel className="modal" role="dialog" aria-modal="true" aria-label={title}>
+      <Panel className={`modal ${className}`.trim()} role="dialog" aria-modal="true" aria-label={title}>
         <h2 className="modal-title">{title}</h2>
         {children}
       </Panel>

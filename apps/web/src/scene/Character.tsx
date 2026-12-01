@@ -1,0 +1,241 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useFrame, type ThreeElements } from '@react-three/fiber';
+import {
+  BoxGeometry,
+  CanvasTexture,
+  Color,
+  LinearFilter,
+  MeshLambertMaterial,
+  SRGBColorSpace,
+  TextureLoader,
+  type Group,
+  type Material,
+  type Texture,
+} from 'three';
+import { PALETTE, type ColorId, type Outfit } from '@campfire/shared';
+import { makeNameTexture, makePixelTexture, shadeHex, type PixelKind } from './textures';
+
+export const SKIN_HEX = '#e0a878';
+export const HAIR_HEX = '#4a2f1b';
+const SHIRT_HEX = '#ece6d6';
+const SECONDARY_SHADE = 0.25;
+const SEAT_DROP = 0.45;
+const SWING = Math.PI / 6;
+const STEP_RATE = 8;
+
+// Layout in metres, origin at the feet, facing +Z. Total height 1.8 m.
+const LEG = { w: 0.24, seg: 0.35, hipY: 0.7, x: 0.125 };
+const TORSO = { w: 0.5, h: 0.6, d: 0.26, y: 1.0 };
+const ARM = { w: 0.2, upper: 0.3, fore: 0.2, hand: 0.1, shoulderY: 1.3, x: 0.35 };
+const HEAD = 0.5;
+const NECK_Y = 1.3;
+const FRONT_Z = TORSO.d / 2 + 0.01;
+
+// Geometries are shared by every character instance.
+const geo = {
+  head: new BoxGeometry(HEAD, HEAD, HEAD),
+  torso: new BoxGeometry(TORSO.w, TORSO.h, TORSO.d),
+  legSeg: new BoxGeometry(LEG.w, LEG.seg, LEG.w),
+  armUpper: new BoxGeometry(ARM.w, ARM.upper, ARM.w),
+  armFore: new BoxGeometry(ARM.w, ARM.fore, ARM.w),
+  hand: new BoxGeometry(ARM.w, ARM.hand, ARM.w),
+  hood: new BoxGeometry(0.42, 0.22, 0.12),
+  pocket: new BoxGeometry(0.3, 0.1, 0.02),
+  band: new BoxGeometry(TORSO.w + 0.02, 0.08, TORSO.d + 0.02),
+  zipper: new BoxGeometry(0.04, TORSO.h, 0.02),
+  shirtStrip: new BoxGeometry(0.14, TORSO.h, 0.02),
+};
+
+// Materials are cached by texture kind + colour and shared across instances.
+const materials = new Map<string, MeshLambertMaterial>();
+function lambert(kind: PixelKind, hex: string): MeshLambertMaterial {
+  const key = `${kind}|${hex}`;
+  let m = materials.get(key);
+  if (!m) {
+    m = new MeshLambertMaterial({ map: makePixelTexture(kind, hex) });
+    materials.set(key, m);
+  }
+  return m;
+}
+
+const colorHex = (id: ColorId): string => PALETTE.find((c) => c.id === id)?.hex ?? '#888888';
+
+// Presets are transparent PNGs: flatten them onto skin so the face box stays opaque.
+function onSkin(raw: Texture): Texture {
+  const img = raw.image as HTMLImageElement;
+  const canvas = document.createElement('canvas');
+  canvas.width = img.naturalWidth || img.width;
+  canvas.height = img.naturalHeight || img.height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return raw;
+  ctx.fillStyle = SKIN_HEX;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0);
+  raw.dispose();
+  return new CanvasTexture(canvas);
+}
+
+function useFaceTexture(url: string | null): Texture | null {
+  const [texture, setTexture] = useState<Texture | null>(null);
+  useEffect(() => {
+    setTexture(null);
+    if (!url) return;
+    let cancelled = false;
+    let loaded: Texture | null = null;
+    new TextureLoader().load(url, (raw) => {
+      const t = onSkin(raw);
+      if (cancelled) {
+        t.dispose();
+        return;
+      }
+      t.minFilter = LinearFilter;
+      t.magFilter = LinearFilter;
+      t.generateMipmaps = false;
+      t.colorSpace = SRGBColorSpace;
+      t.needsUpdate = true;
+      loaded = t;
+      setTexture(t);
+    });
+    return () => {
+      cancelled = true;
+      loaded?.dispose();
+    };
+  }, [url]);
+  return texture;
+}
+
+export type CharacterProps = Omit<ThreeElements['group'], 'children'> & {
+  outfit: Outfit;
+  avatarUrl: string | null;
+  name?: string;
+  /** Head yaw relative to the body, radians (positive = turn left). */
+  headYaw?: number;
+  /** Head pitch, radians (positive = look up). */
+  headPitch?: number;
+  walking?: boolean;
+  seated?: boolean;
+  showName?: boolean;
+};
+
+export function Character({
+  outfit,
+  avatarUrl,
+  name,
+  headYaw = 0,
+  headPitch = 0,
+  walking = false,
+  seated = false,
+  showName = true,
+  ...groupProps
+}: CharacterProps) {
+  const head = useRef<Group>(null);
+  const armL = useRef<Group>(null);
+  const armR = useRef<Group>(null);
+  const legL = useRef<Group>(null);
+  const legR = useRef<Group>(null);
+  const anim = useRef({ phase: 0, amp: 0 });
+
+  const skin = lambert('skin', SKIN_HEX);
+  const hair = lambert('hair', HAIR_HEX);
+
+  const look = useMemo(() => {
+    const topHex = colorHex(outfit.topColor);
+    const bottomHex = colorHex(outfit.bottomColor);
+    const top = lambert('cloth', topHex);
+    const bottom = lambert(outfit.bottom === 'jeans' ? 'denim' : 'cloth', bottomHex);
+    const sleeveless = outfit.top === 'vest';
+    const longSleeves = outfit.top !== 'tshirt' && !sleeveless;
+    return {
+      top,
+      secondary: lambert('cloth', shadeHex(topHex, SECONDARY_SHADE)),
+      shirt: lambert('cloth', SHIRT_HEX),
+      bottom,
+      shin: outfit.bottom === 'shorts' ? skin : bottom,
+      armUpper: sleeveless ? skin : top,
+      armFore: longSleeves ? top : skin,
+    };
+  }, [outfit.top, outfit.topColor, outfit.bottom, outfit.bottomColor, skin]);
+
+  const faceTexture = useFaceTexture(avatarUrl);
+  const face = useMemo(
+    () =>
+      faceTexture
+        ? new MeshLambertMaterial({
+            map: faceTexture,
+            // A little self-illumination keeps faces readable in the dark scene.
+            emissive: new Color('#ffffff'),
+            emissiveMap: faceTexture,
+            emissiveIntensity: 0.3,
+          })
+        : null,
+    [faceTexture],
+  );
+  useEffect(() => () => face?.dispose(), [face]);
+
+  // BoxGeometry face order: +X, -X, +Y, -Y, +Z (front), -Z.
+  const headMaterials = useMemo<Material[]>(() => [hair, hair, hair, skin, face ?? skin, hair], [hair, skin, face]);
+
+  const plate = useMemo(() => (showName && name ? makeNameTexture(name) : null), [showName, name]);
+  useEffect(() => () => plate?.texture.dispose(), [plate]);
+
+  useFrame((_, delta) => {
+    const a = anim.current;
+    a.amp += ((walking && !seated ? 1 : 0) - a.amp) * Math.min(1, delta * 10);
+    if (a.amp > 0.001) a.phase += delta * STEP_RATE;
+    const swing = Math.sin(a.phase) * SWING * a.amp;
+    if (legL.current && legR.current) {
+      legL.current.rotation.x = seated ? -Math.PI / 2 : swing;
+      legR.current.rotation.x = seated ? -Math.PI / 2 : -swing;
+    }
+    if (armL.current && armR.current) {
+      armL.current.rotation.x = seated ? -0.35 : -swing;
+      armR.current.rotation.x = seated ? -0.35 : swing;
+    }
+    if (head.current) {
+      head.current.rotation.y = headYaw;
+      head.current.rotation.x = -headPitch;
+    }
+  });
+
+  return (
+    <group {...groupProps}>
+      <group position-y={seated ? -SEAT_DROP : 0}>
+        {([-1, 1] as const).map((side) => (
+          <group key={`leg${side}`} ref={side < 0 ? legL : legR} position={[side * LEG.x, LEG.hipY, 0]}>
+            <mesh geometry={geo.legSeg} material={look.bottom} position-y={-LEG.seg / 2} />
+            <mesh geometry={geo.legSeg} material={look.shin} position-y={-LEG.seg * 1.5} />
+          </group>
+        ))}
+
+        <mesh geometry={geo.torso} material={look.top} position-y={TORSO.y} />
+        {outfit.top === 'hoodie' && (
+          <>
+            <mesh geometry={geo.hood} material={look.top} position={[0, NECK_Y + 0.02, -(TORSO.d / 2 + 0.06)]} />
+            <mesh geometry={geo.pocket} material={look.secondary} position={[0, 0.85, FRONT_Z]} />
+          </>
+        )}
+        {outfit.top === 'sweater' && <mesh geometry={geo.band} material={look.secondary} position-y={1.1} />}
+        {outfit.top === 'jacket' && <mesh geometry={geo.zipper} material={look.secondary} position={[0, TORSO.y, FRONT_Z]} />}
+        {outfit.top === 'vest' && <mesh geometry={geo.shirtStrip} material={look.shirt} position={[0, TORSO.y, FRONT_Z]} />}
+
+        {([-1, 1] as const).map((side) => (
+          <group key={`arm${side}`} ref={side < 0 ? armL : armR} position={[side * ARM.x, ARM.shoulderY, 0]}>
+            <mesh geometry={geo.armUpper} material={look.armUpper} position-y={-ARM.upper / 2} />
+            <mesh geometry={geo.armFore} material={look.armFore} position-y={-ARM.upper - ARM.fore / 2} />
+            <mesh geometry={geo.hand} material={skin} position-y={-ARM.upper - ARM.fore - ARM.hand / 2} />
+          </group>
+        ))}
+
+        <group ref={head} position-y={NECK_Y} rotation-order="YXZ">
+          <mesh geometry={geo.head} material={headMaterials} position-y={HEAD / 2} />
+        </group>
+
+        {plate && (
+          <sprite position-y={NECK_Y + HEAD + 0.25} scale={[0.22 * plate.aspect, 0.22, 1]}>
+            <spriteMaterial map={plate.texture} transparent depthWrite={false} />
+          </sprite>
+        )}
+      </group>
+    </group>
+  );
+}
