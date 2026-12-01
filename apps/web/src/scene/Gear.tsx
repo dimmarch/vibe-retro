@@ -1,4 +1,3 @@
-import type { ReactNode, Ref } from 'react';
 import {
   BoxGeometry,
   CanvasTexture,
@@ -7,10 +6,9 @@ import {
   MeshLambertMaterial,
   NearestFilter,
   SRGBColorSpace,
-  type Group,
   type Material,
 } from 'three';
-import { HAIR_HEX, HAND_Y, HEAD, TORSO } from './body';
+import { HAIR_HEX, HEAD, TORSO } from './body';
 import { glowSpriteMaterial } from './Campfire';
 import type { Gear } from './gearMix';
 import { makePixelTexture, shadeHex, type PixelKind } from './textures';
@@ -19,7 +17,6 @@ import { makePixelTexture, shadeHex, type PixelKind } from './textures';
  * Accessory meshes in the Character's frames (metres, facing +Z):
  * - head parts: head group, origin at the neck, the head cube spans y 0..HEAD;
  * - body parts: body group, origin at the feet; torso centre y 1.0, front face z +0.13, back −0.13;
- * - hand parts: the right arm group (shoulder pivot), the hand's bottom at y HAND_Y.
  */
 const F = TORSO.d / 2;
 const BELT_Y = TORSO.y - TORSO.h / 2 + 0.035;
@@ -82,21 +79,7 @@ const plaid = () =>
         x.fillRect(i, j, 1, 1);
       }
   });
-const mapPaper = () =>
-  canvasMat('map', (x) => {
-    x.fillStyle = '#e9dcb4';
-    x.fillRect(0, 0, 16, 16);
-    x.fillStyle = '#7aa36a';
-    x.fillRect(2, 3, 6, 5);
-    x.fillRect(9, 9, 5, 4);
-    x.fillStyle = '#4f7fb8';
-    for (let i = 0; i < 16; i++) x.fillRect(i, 10 + Math.round(Math.sin(i / 2) * 1.5), 1, 1);
-    x.fillStyle = '#c8442f';
-    x.fillRect(11, 4, 2, 2);
-  });
-
 const lampGlow = glowSpriteMaterial('#fff1c8', 0.55);
-const lanternGlow = glowSpriteMaterial('#ffb35a', 0.7);
 
 const DARK = '#2e2a22';
 /** Cylinder rotations: axis along Z (pointing forward) / along X (lying sideways). */
@@ -428,76 +411,4 @@ export function BodyGear({ gear }: { gear: Gear }) {
       {gear.shoulders === 'blanket' && <Blanket />}
     </>
   );
-}
-
-// ---- right hand --------------------------------------------------------------------------------
-/**
- * Item in the right arm group. `upright` receives a group kept level by the Character (counter-rotated
- * against the arm), for things that hang or stand: mugs, a lantern.
- */
-export function HandGear({ gear, upright }: { gear: Gear; upright: Ref<Group> }) {
-  const level = (children: ReactNode) => (
-    <group ref={upright} position-y={HAND_Y}>
-      {children}
-    </group>
-  );
-  switch (gear.hand) {
-    case 'mug': {
-      const m = mat('#e8eef2', 'stone');
-      return level(
-        <>
-          <Cy radius={0.06} h={0.12} p={[0, -0.01, 0.1]} m={m} />
-          <Cy radius={0.062} h={0.015} p={[0, 0.05, 0.1]} m={mat('#2a4a6a')} />
-          <B s={[0.02, 0.07, 0.045]} p={[0.07, -0.01, 0.1]} m={m} />
-        </>,
-      );
-    }
-    case 'thermos':
-      return level(
-        <>
-          <Cy radius={0.05} h={0.26} p={[0, 0.02, 0.06]} m={mat(METAL, 'stone')} />
-          <Cy radius={0.055} h={0.06} p={[0, 0.17, 0.06]} m={mat('#c8442f')} />
-        </>,
-      );
-    case 'map':
-      return level(<B s={[0.32, 0.23, 0.01]} p={[-0.1, 0.06, 0.14]} r={[-0.5, 0, 0]} m={mapPaper()} />);
-    case 'notebook':
-      return level(
-        <>
-          <B s={[0.16, 0.22, 0.03]} p={[0, 0.05, 0.1]} r={[-0.3, 0, 0]} m={mat(gear.gearColor)} />
-          <B s={[0.15, 0.21, 0.005]} p={[0, 0.05, 0.12]} r={[-0.3, 0, 0]} m={mat('#f4ead2', 'skin')} />
-        </>,
-      );
-    case 'lantern':
-      return level(
-        <>
-          <B s={[0.02, 0.06, 0.02]} p={[0, -0.03, 0]} m={mat(DARK)} />
-          <B s={[0.14, 0.03, 0.14]} p={[0, -0.07, 0]} m={mat('#3a3a3a', 'stone')} />
-          <B s={[0.11, 0.13, 0.11]} p={[0, -0.15, 0]} m={glow('#ffc46a')} />
-          <B s={[0.14, 0.03, 0.14]} p={[0, -0.23, 0]} m={mat('#3a3a3a', 'stone')} />
-          <sprite material={lanternGlow} position={[0, -0.15, 0]} scale={[0.8, 0.8, 1]} />
-        </>,
-      );
-    case 'flashlight':
-      // Along the arm: with the arm raised forward it points ahead and slightly down.
-      return (
-        <>
-          <Cy radius={0.03} h={0.2} p={[0, HAND_Y - 0.06, 0]} m={mat('#3a3a3a', 'stone')} />
-          <Cy radius={0.04} h={0.04} p={[0, HAND_Y - 0.16, 0]} m={mat('#3a3a3a', 'stone')} />
-          <Cy radius={0.032} h={0.01} p={[0, HAND_Y - 0.185, 0]} m={glow('#fff6c8')} />
-          <sprite material={lampGlow} position={[0, HAND_Y - 0.25, 0]} scale={[0.5, 0.5, 1]} />
-        </>
-      );
-    case 'marshmallow':
-      // The stick rises from the hand towards whatever is in front (the fire, when seated).
-      return (
-        <group position-y={HAND_Y + 0.03}>
-          <Cy radius={0.012} h={1.0} p={[0, -0.26, 0.43]} r={[2.12, 0, 0]} m={mat('#7a5a34', 'bark')} seg={5} />
-          <B s={[0.07, 0.07, 0.07]} p={[0, -0.53, 0.87]} m={mat('#f4ead2', 'skin')} />
-          <B s={[0.05, 0.02, 0.05]} p={[0, -0.5, 0.89]} m={mat('#c08a4a')} />
-        </group>
-      );
-    default:
-      return null;
-  }
 }

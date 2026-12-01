@@ -15,8 +15,8 @@ import {
 import { PALETTE, type ColorId, type Outfit } from '@campfire/shared';
 import { makeNameTexture, makePixelTexture, nameFontReady, shadeHex, type PixelKind } from './textures';
 import { ARM, HAIR_HEX, HEAD, LEG, NECK_Y, SKIN_HEX, TORSO } from './body';
-import { BodyGear, HandGear, HeadGear } from './Gear';
-import { gearFor, HAT_HEIGHT, HOLD_PITCH, NO_GEAR } from './gearMix';
+import { BodyGear, HeadGear } from './Gear';
+import { gearFor, HAT_HEIGHT, NO_GEAR } from './gearMix';
 
 const SHIRT_HEX = '#ece6d6';
 const SECONDARY_SHADE = 0.25;
@@ -155,10 +155,8 @@ export function Character({
   const legR = useRef<Group>(null);
   const kneeL = useRef<Group>(null);
   const kneeR = useRef<Group>(null);
-  const held = useRef<Group>(null);
   const anim = useRef({ phase: 0, amp: 0 });
   const gear = useMemo(() => (gearSeed ? gearFor(gearSeed) : NO_GEAR), [gearSeed]);
-  const hold = HOLD_PITCH[gear.hand];
 
   const skin = lambert('skin', SKIN_HEX);
   const hair = lambert('hair', HAIR_HEX);
@@ -224,13 +222,7 @@ export function Character({
     }
     if (armL.current && armR.current) {
       armL.current.rotation.x = seated ? -0.35 : -swing;
-      // Holding something: the right arm stays raised (a lantern still swings a little on the walk).
-      armR.current.rotation.x = hold
-        ? hold[seated ? 1 : 0] + (gear.hand === 'lantern' ? swing * 0.4 : 0)
-        : seated
-          ? -0.35
-          : swing;
-      if (held.current) held.current.rotation.x = -armR.current.rotation.x;
+      armR.current.rotation.x = seated ? -0.35 : swing;
     }
     if (head.current) {
       head.current.rotation.y = p.headYaw;
@@ -266,7 +258,6 @@ export function Character({
             <mesh geometry={geo.armUpper} material={look.armUpper} position-y={-ARM.upper / 2} />
             <mesh geometry={geo.armFore} material={look.armFore} position-y={-ARM.upper - ARM.fore / 2} />
             <mesh geometry={geo.hand} material={skin} position-y={-ARM.upper - ARM.fore - ARM.hand / 2} />
-            {side > 0 && <HandGear gear={gear} upright={held} />}
           </group>
         ))}
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BACKS, gearFor, gearSeedOf, HAND_ITEMS, HATS, NECK_ITEMS, WAIST_ITEMS } from '../src/scene/gearMix';
+import { BACKS, gearFor, gearSeedOf, HATS, NECK_ITEMS, WAIST_ITEMS } from '../src/scene/gearMix';
 
 const ids = Array.from({ length: 400 }, (_, i) => `user-${i}`);
 
@@ -19,12 +19,27 @@ describe('gearFor', () => {
     const all = ids.map(gearFor);
     for (const h of HATS) expect(all.some((g) => g.hat === h)).toBe(true);
     for (const b of BACKS) expect(all.some((g) => g.back === b)).toBe(true);
-    for (const h of HAND_ITEMS) expect(all.some((g) => g.hand === h)).toBe(true);
     for (const n of NECK_ITEMS) expect(all.some((g) => g.neck === n)).toBe(true);
     for (const w of WAIST_ITEMS) expect(all.some((g) => g.waist === w)).toBe(true);
     expect(all.some((g) => g.back === 'none')).toBe(true);
     expect(all.some((g) => g.shoulders === 'blanket')).toBe(true);
     expect(all.some((g) => g.face === 'glasses')).toBe(true);
+  });
+});
+
+describe('hand slot removal', () => {
+  it('has no hand slot', () => {
+    expect('hand' in gearFor('x')).toBe(false);
+  });
+
+  it('removing the hand slot keeps every other slot for existing seeds', () => {
+    const golden: Record<string, object> = {
+      '7f3a': { hat: 'bandana', back: 'guitar', neck: 'scarf', waist: 'pouch', face: 'none', shoulders: 'none', hatColor: '#8a55c4', gearColor: '#6b4a8a' },
+      'user-1': { hat: 'headlamp', back: 'hiking', neck: 'none', waist: 'canteen', face: 'glasses', shoulders: 'none', hatColor: '#b9a274', gearColor: '#e8832a' },
+      'user-42': { hat: 'ranger', back: 'day', neck: 'none', waist: 'pouch', face: 'none', shoulders: 'none', hatColor: '#b9a274', gearColor: '#3d6fd1' },
+      a1b2c3: { hat: 'ranger', back: 'day', neck: 'kerchief', waist: 'none', face: 'none', shoulders: 'none', hatColor: '#8a55c4', gearColor: '#e8832a' },
+    };
+    for (const [seed, g] of Object.entries(golden)) expect(gearFor(seed)).toEqual(g);
   });
 });
 
