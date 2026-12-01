@@ -1,4 +1,5 @@
-import { index, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import type { CardType, Outfit } from '@campfire/shared';
 
 export const users = pgTable('users', {
@@ -60,5 +61,9 @@ export const cards = pgTable(
     stackId: uuid('stack_id'),
     stackPos: integer('stack_pos'),
   },
-  (t) => [index('cards_room_id_idx').on(t.roomId), index('cards_room_stack_idx').on(t.roomId, t.stackId)],
+  (t) => [
+    index('cards_room_id_idx').on(t.roomId),
+    index('cards_room_stack_idx').on(t.roomId, t.stackId),
+    check('cards_stack_fields_check', sql`(${t.stackId} is null) = (${t.stackPos} is null)`),
+  ],
 );

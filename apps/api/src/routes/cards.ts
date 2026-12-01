@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { eq } from 'drizzle-orm';
-import { CreateCardBody, UpdateCardBody } from '@campfire/shared';
+import { CreateCardBody, MergeStacksBody, UpdateCardBody } from '@campfire/shared';
 import { requireUserId } from '../app';
 import { cards, rooms } from '../db/schema';
 import { HttpError } from '../errors';
-import { getCardWithAuthor, listRoomCards } from '../services/cards';
-import { assertNotBanned } from './admin';
+import { getCardWithAuthor, getCardsWithAuthor, listRoomCards } from '../services/cards';
+import { detachCard, mergeStacks, moveToTop, unstackCard } from '../services/stacks';
+import { assertNotBanned, requireRoomAdmin } from './admin';
 import { ROOM_ID_RE } from './rooms';
 
 export { toCardDto, listRoomCards } from '../services/cards';
@@ -53,22 +54,37 @@ export async function cardRoutes(api: FastifyInstance): Promise<void> {
     const { id } = req.params;
     if (!UUID_RE.test(id)) throw new HttpError(404, NO_CARD);
     const body = UpdateCardBody.parse(req.body);
-    const [existing] = await db.select({ roomId: cards.roomId }).from(cards).where(eq(cards.id, id)).limit(1);
+    const [existing] = await db
+      .select({ roomId: cards.roomId, type: cards.type, stackId: cards.stackId })
+      .from(cards)
+      .where(eq(cards.id, id))
+      .limit(1);
     if (!existing) throw new HttpError(404, NO_CARD);
     assertNotBanned(moderator, existing.roomId, userId);
-    const updated = await db
-      .update(cards)
-      .set({
-        ...(body.text !== undefined && { text: body.text }),
-        ...(body.type !== undefined && { type: body.type }),
-        updatedAt: new Date(),
-        updatedBy: userId,
-      })
-      .where(eq(cards.id, id))
-      .returning({ id: cards.id });
-    if (updated.length === 0) throw new HttpError(404, NO_CARD);
+    const leavesStack = existing.stackId !== null && body.type !== undefined && body.type !== existing.type;
+    const detached = await db.transaction(async (tx) => {
+      // A card that changes type leaves its stack: stacks hold one type only.
+      const ids = leavesStack ? await detachCard(tx, userId, id) : [];
+      const updated = await tx
+        .update(cards)
+        .set({
+          ...(body.text !== undefined && { text: body.text }),
+          ...(body.type !== undefined && { type: body.type }),
+          updatedAt: new Date(),
+          updatedBy: userId,
+        })
+        .where(eq(cards.id, id))
+        .returning({ id: cards.id });
+      if (updated.length === 0) throw new HttpError(404, NO_CARD);
+      return ids;
+    });
     const card = (await getCardWithAuthor(db, id))!;
-    broadcaster.broadcast(card.roomId, { t: 'card_updated', card });
+    if (detached.length > 0) {
+      const changed = await getCardsWithAuthor(db, [...new Set([id, ...detached])]);
+      broadcaster.broadcast(card.roomId, { t: 'cards_updated', cards: changed });
+    } else {
+      broadcaster.broadcast(card.roomId, { t: 'card_updated', card });
+    }
     return card;
   });
 
@@ -79,9 +95,56 @@ export async function cardRoutes(api: FastifyInstance): Promise<void> {
     const [existing] = await db.select({ roomId: cards.roomId }).from(cards).where(eq(cards.id, id)).limit(1);
     if (!existing) throw new HttpError(404, NO_CARD);
     assertNotBanned(moderator, existing.roomId, userId);
-    const [row] = await db.delete(cards).where(eq(cards.id, id)).returning({ roomId: cards.roomId });
-    if (!row) throw new HttpError(404, NO_CARD);
-    broadcaster.broadcast(row.roomId, { t: 'card_deleted', cardId: id });
+    const { roomId, collapsed } = await db.transaction(async (tx) => {
+      // Detaching first dissolves a stack that would be left with a single card.
+      const ids = await detachCard(tx, userId, id);
+      const [row] = await tx.delete(cards).where(eq(cards.id, id)).returning({ roomId: cards.roomId });
+      if (!row) throw new HttpError(404, NO_CARD);
+      return { roomId: row.roomId, collapsed: ids.filter((x) => x !== id) };
+    });
+    broadcaster.broadcast(roomId, { t: 'card_deleted', cardId: id });
+    if (collapsed.length > 0) {
+      broadcaster.broadcast(roomId, { t: 'cards_updated', cards: await getCardsWithAuthor(db, collapsed) });
+    }
     return reply.status(204).send();
+  });
+
+  const sendStackChange = async (roomId: string, ids: string[]) => {
+    const changed = await getCardsWithAuthor(db, ids);
+    if (changed.length > 0) broadcaster.broadcast(roomId, { t: 'cards_updated', cards: changed });
+    return changed;
+  };
+
+  /** Resolves the card's room and requires the caller to be its admin and not banned. */
+  const requireCardAdmin = async (req: FastifyRequest<{ Params: { id: string } }>) => {
+    const { id } = req.params;
+    await requireUserId(req);
+    if (!UUID_RE.test(id)) throw new HttpError(404, NO_CARD);
+    const [card] = await db.select({ roomId: cards.roomId }).from(cards).where(eq(cards.id, id)).limit(1);
+    if (!card) throw new HttpError(404, NO_CARD);
+    const userId = await requireRoomAdmin(req, card.roomId);
+    assertNotBanned(moderator, card.roomId, userId);
+    return userId;
+  };
+
+  api.post<{ Params: { id: string } }>('/rooms/:id/stacks/merge', async (req) => {
+    const roomId = req.params.id;
+    const userId = await requireRoomAdmin(req, roomId);
+    assertNotBanned(moderator, roomId, userId);
+    const body = MergeStacksBody.parse(req.body);
+    const ids = await mergeStacks(db, roomId, userId, body);
+    return sendStackChange(roomId, ids);
+  });
+
+  api.post<{ Params: { id: string } }>('/cards/:id/unstack', async (req) => {
+    const userId = await requireCardAdmin(req);
+    const { roomId, ids } = await unstackCard(db, userId, req.params.id);
+    return sendStackChange(roomId, ids);
+  });
+
+  api.post<{ Params: { id: string } }>('/cards/:id/stack-top', async (req) => {
+    const userId = await requireCardAdmin(req);
+    const { roomId, ids } = await moveToTop(db, userId, req.params.id);
+    return sendStackChange(roomId, ids);
   });
 }
