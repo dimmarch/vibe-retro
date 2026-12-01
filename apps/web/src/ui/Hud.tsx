@@ -25,7 +25,10 @@ const noFocus = (e: MouseEvent) => e.preventDefault();
 export function Hud({ onSitAuto, onStand, onReconnect }: Props) {
   const roomName = useRoom((s) => s.room?.name ?? '');
   const seated = useRoom((s) => (s.selfId ? s.participants[s.selfId]?.seatId != null : false));
-  const anyFree = useRoom((s) => Object.values(s.seats).some((v) => !v));
+  const anyFree = useRoom((s) => {
+    const v = Object.values(s.seats);
+    return v.length === 0 || v.some((x) => !x); // empty map: welcome not received yet
+  });
   const reconnecting = useRoom((s) => s.connection === 'connecting' && s.selfId !== null);
   const replaced = useRoom((s) => s.connection === 'replaced');
   const modal = useUi((s) => s.modal);

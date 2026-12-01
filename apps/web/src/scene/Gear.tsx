@@ -469,8 +469,10 @@ function Blanket() {
   );
 }
 
-/** Groups are named `gear:<slot>` so the dev gallery can tell accessories from the body. */
-/** `hood`: whether the body shows a hoodie hood (Character decides; it is tucked away under a blanket). */
+/**
+ * Groups are named `gear:<slot>` so the dev gallery can tell accessories from the body.
+ * `hood`: whether the body shows a hoodie hood (Character decides; it is tucked away under a blanket).
+ */
 export function BodyGear({ gear, seated, hood }: { gear: Gear; seated: boolean; hood: boolean }) {
   return (
     <>

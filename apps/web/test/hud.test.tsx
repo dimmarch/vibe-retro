@@ -49,6 +49,13 @@ describe('Hud seat button', () => {
     expect(btn).toHaveAttribute('title', 'Все места заняты');
   });
 
+  it('"Сесть" is enabled with no title before seats are known (empty map)', () => {
+    setup({});
+    const btn = screen.getByRole('button', { name: 'Сесть' });
+    expect(btn).toBeEnabled();
+    expect(btn).not.toHaveAttribute('title');
+  });
+
   it('shows "Встать" when seated', () => {
     setup({ [SEATS[0]!.id]: 'me' }, SEATS[0]!.id);
     expect(screen.getByRole('button', { name: 'Встать' })).toBeInTheDocument();
