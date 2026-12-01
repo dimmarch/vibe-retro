@@ -12,14 +12,14 @@ const participant = (id: string, over: Partial<ParticipantDto> = {}): Participan
   connected: true,
   ...over,
 });
-const card = (id: string, text: string): CardDto => ({
+const card = (id: string, text: string, updatedAt = '2026-12-01T10:00:00.000Z'): CardDto => ({
   id,
   roomId: 'room1',
   type: 'good',
   text,
   author: { id: 'a', name: 'A', avatar: { kind: 'preset', ref: 'p1' } },
   createdAt: '2026-12-01T10:00:00.000Z',
-  updatedAt: '2026-12-01T10:00:00.000Z',
+  updatedAt,
 });
 
 const A = participant('a', { seatId: 'L0S0', pos: SEATS[0]!.pos });
@@ -111,6 +111,24 @@ describe('useRoom.apply', () => {
     expect(Object.keys(useRoom.getState().cards)).toEqual(['c2']);
   });
 
+  it('moving seats frees the old seat, then occupies the new one', () => {
+    apply(welcome);
+    apply({ t: 'seat_changed', seatId: 'L0S0', userId: null });
+    apply({ t: 'seat_changed', seatId: 'L2S1', userId: 'a' });
+    const s = useRoom.getState();
+    expect(s.seats.L0S0).toBeNull();
+    expect(s.seats.L2S1).toBe('a');
+    expect(s.participants.a?.seatId).toBe('L2S1');
+  });
+
+  it('participant_left frees their seat', () => {
+    apply(welcome);
+    apply({ t: 'participant_joined', participant: participant('b', { seatId: 'L3S0' }) });
+    apply({ t: 'seat_changed', seatId: 'L3S0', userId: 'b' });
+    apply({ t: 'participant_left', userId: 'b' });
+    expect(useRoom.getState().seats.L3S0).toBeNull();
+  });
+
   it('user_updated replaces the user, also for self', () => {
     apply(welcome);
     apply({ t: 'user_updated', user: { ...A.user, name: 'Новое имя' } });
@@ -121,6 +139,47 @@ describe('useRoom.apply', () => {
     apply(welcome);
     apply({ t: 'replaced' });
     expect(useRoom.getState().connection).toBe('replaced');
+  });
+});
+
+describe('card fetch merge', () => {
+  const { beginCardsFetch, setCards } = useRoom.getState();
+
+  it('keeps a card created while the REST request was in flight', () => {
+    beginCardsFetch();
+    apply({ t: 'card_created', card: card('c2', 'live') });
+    setCards([card('c1', 'fetched')]);
+    expect(Object.keys(useRoom.getState().cards).sort()).toEqual(['c1', 'c2']);
+  });
+
+  it('does not resurrect a card deleted while the REST request was in flight', () => {
+    setCards([card('c1', 'one')]);
+    beginCardsFetch();
+    apply({ t: 'card_deleted', cardId: 'c1' });
+    setCards([card('c1', 'one'), card('c2', 'two')]);
+    expect(Object.keys(useRoom.getState().cards)).toEqual(['c2']);
+  });
+
+  it('keeps the version with the newer updatedAt', () => {
+    beginCardsFetch();
+    apply({ t: 'card_updated', card: card('c1', 'live edit', '2026-12-01T10:05:00.000Z') });
+    setCards([card('c1', 'stale', '2026-12-01T10:01:00.000Z')]);
+    expect(useRoom.getState().cards.c1?.text).toBe('live edit');
+
+    beginCardsFetch();
+    setCards([card('c1', 'fresher', '2026-12-01T10:09:00.000Z')]);
+    expect(useRoom.getState().cards.c1?.text).toBe('fresher');
+
+    // A late event older than what we have does not roll back either.
+    apply({ t: 'card_updated', card: card('c1', 'old event', '2026-12-01T10:02:00.000Z') });
+    expect(useRoom.getState().cards.c1?.text).toBe('fresher');
+  });
+
+  it('drops cards deleted while disconnected (absent from the fetch, no event since)', () => {
+    setCards([card('c1', 'one'), card('c2', 'two')]);
+    beginCardsFetch();
+    setCards([card('c2', 'two')]);
+    expect(Object.keys(useRoom.getState().cards)).toEqual(['c2']);
   });
 });
 

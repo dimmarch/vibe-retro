@@ -1,0 +1,96 @@
+import { SEATS, type CardDto, type ServerMessage } from '@campfire/shared';
+import { useRoom } from '../state/room';
+import { useUi } from '../state/ui';
+import { RoomSocket } from './socket';
+
+type LocalTransform = { pos: [number, number]; yaw: number; pitch: number };
+
+type Options = {
+  url: string;
+  roomId: string;
+  listCards(roomId: string): Promise<CardDto[]>;
+  WebSocketImpl?: typeof WebSocket;
+};
+
+/**
+ * One user's realtime session in a room: the socket feeding `useRoom`, plus what has to happen on every
+ * `welcome` (first connect and each reconnect):
+ * - re-send the last local transform: sends are dropped while the socket is down, and a server that
+ *   lost our presence (restart, grace expired) would otherwise keep its fresh spawn point;
+ * - re-fetch the cards (events missed while disconnected) and merge them into the store.
+ */
+export class RoomSession {
+  private readonly socket: RoomSocket;
+  private last: LocalTransform | null = null;
+  private fetchGen = 0;
+  private stopped = false;
+
+  constructor(private readonly opts: Options) {
+    this.socket = new RoomSocket({
+      url: opts.url,
+      onMessage: (m) => this.onMessage(m),
+      onStatus: (s) => useRoom.getState().setConnection(s),
+      WebSocketImpl: opts.WebSocketImpl,
+    });
+  }
+
+  start(): void {
+    this.stopped = false;
+    this.socket.connect();
+  }
+
+  stop(): void {
+    this.stopped = true;
+    this.socket.close();
+  }
+
+  /** Resume after another tab took the connection over. */
+  reconnect(): void {
+    this.socket.connect();
+  }
+
+  transform(pos: [number, number], yaw: number, pitch: number): void {
+    this.last = { pos: [pos[0], pos[1]], yaw, pitch };
+    this.socket.send({ t: 'transform', pos, yaw, pitch });
+  }
+
+  sit(seatId: string): void {
+    this.socket.send({ t: 'sit', seatId });
+  }
+
+  stand(): void {
+    this.socket.send({ t: 'stand' });
+  }
+
+  private onMessage(m: ServerMessage): void {
+    useRoom.getState().apply(m);
+    if (m.t === 'sit_rejected') {
+      useUi.getState().showToast(m.reason === 'taken' ? 'Место уже занято' : 'Подойди ближе к месту');
+    }
+    if (m.t === 'welcome') {
+      this.resendTransform(m.self.seatId);
+      void this.refetchCards();
+    }
+  }
+
+  private resendTransform(seatId: string | null): void {
+    const last = this.last;
+    if (!last) return;
+    // Seated: the server pins us to the seat and only takes yaw/pitch.
+    const seat = seatId ? SEATS.find((s) => s.id === seatId) : undefined;
+    const pos: [number, number] = seat ? [seat.pos[0], seat.pos[1]] : last.pos;
+    this.socket.send({ t: 'transform', pos, yaw: last.yaw, pitch: last.pitch });
+  }
+
+  private async refetchCards(): Promise<void> {
+    const gen = ++this.fetchGen;
+    useRoom.getState().beginCardsFetch();
+    try {
+      const cards = await this.opts.listCards(this.opts.roomId);
+      // A newer fetch (another welcome) supersedes this one.
+      if (!this.stopped && gen === this.fetchGen) useRoom.getState().setCards(cards);
+    } catch {
+      // Keep what we have; the next welcome retries.
+    }
+  }
+}

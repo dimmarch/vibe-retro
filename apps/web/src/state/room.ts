@@ -12,6 +12,9 @@ type RoomState = {
   cards: Record<string, CardDto>;
   connection: Connection;
   apply(m: ServerMessage): void;
+  /** Marks the start of a REST card fetch: card events from now on win over its (older) result. */
+  beginCardsFetch(): void;
+  /** Merges a REST card list (see `beginCardsFetch`). */
   setCards(c: CardDto[]): void;
   setRoom(room: RoomDto | null): void;
   setConnection(c: Connection): void;
@@ -31,6 +34,13 @@ const seatPos = (seatId: string): [number, number] | null => {
   const seat = SEATS.find((s) => s.id === seatId);
   return seat ? [seat.pos[0], seat.pos[1]] : null;
 };
+
+// Card events seen since the last beginCardsFetch(); not React state, nothing renders them.
+let touchedSinceFetch = new Set<string>();
+let deletedSinceFetch = new Set<string>();
+
+const newer = (a: CardDto, b: CardDto | undefined): CardDto =>
+  b && Date.parse(b.updatedAt) > Date.parse(a.updatedAt) ? b : a;
 
 const without = <T>(rec: Record<string, T>, key: string): Record<string, T> => {
   const { [key]: _drop, ...rest } = rec;
@@ -91,9 +101,12 @@ export const useRoom = create<RoomState>((set, get) => ({
       }
       case 'card_created':
       case 'card_updated':
-        set({ cards: { ...s.cards, [m.card.id]: m.card } });
+        touchedSinceFetch.add(m.card.id);
+        set({ cards: { ...s.cards, [m.card.id]: newer(m.card, s.cards[m.card.id]) } });
         return;
       case 'card_deleted':
+        touchedSinceFetch.delete(m.cardId);
+        deletedSinceFetch.add(m.cardId);
         set({ cards: without(s.cards, m.cardId) });
         return;
       case 'replaced':
@@ -104,8 +117,22 @@ export const useRoom = create<RoomState>((set, get) => ({
     }
   },
 
+  beginCardsFetch() {
+    touchedSinceFetch = new Set();
+    deletedSinceFetch = new Set();
+  },
   setCards(list) {
-    set({ cards: Object.fromEntries(list.map((c) => [c.id, c])) });
+    // The fetched list is the truth as of the fetch start; events received since then are newer.
+    const cur = get().cards;
+    const cards: Record<string, CardDto> = {};
+    for (const c of list) {
+      if (!deletedSinceFetch.has(c.id)) cards[c.id] = newer(c, cur[c.id]);
+    }
+    for (const id of touchedSinceFetch) {
+      const c = cur[id];
+      if (c && !cards[id]) cards[id] = c;
+    }
+    set({ cards });
   },
   setRoom(room) {
     set({ room });
@@ -114,6 +141,8 @@ export const useRoom = create<RoomState>((set, get) => ({
     set({ connection });
   },
   reset() {
+    touchedSinceFetch = new Set();
+    deletedSinceFetch = new Set();
     set({ ...initial });
   },
 }));

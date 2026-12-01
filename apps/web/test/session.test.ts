@@ -1,0 +1,143 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SEATS, type CardDto, type ParticipantDto, type ServerMessage } from '@campfire/shared';
+import { RoomSession } from '../src/net/session';
+import { useRoom } from '../src/state/room';
+import { useUi } from '../src/state/ui';
+
+class FakeWebSocket {
+  static instances: FakeWebSocket[] = [];
+  readyState = 0;
+  sent: unknown[] = [];
+  onopen: (() => void) | null = null;
+  onmessage: ((e: { data: string }) => void) | null = null;
+  onclose: ((e: { code: number }) => void) | null = null;
+  constructor(public url: string) {
+    FakeWebSocket.instances.push(this);
+  }
+  send(data: string) {
+    this.sent.push(JSON.parse(data));
+  }
+  close() {
+    this.readyState = 3;
+  }
+  open() {
+    this.readyState = 1;
+    this.onopen?.();
+  }
+  receive(m: ServerMessage) {
+    this.onmessage?.({ data: JSON.stringify(m) });
+  }
+  drop(code: number) {
+    this.readyState = 3;
+    this.onclose?.({ code });
+  }
+}
+const last = () => FakeWebSocket.instances[FakeWebSocket.instances.length - 1]!;
+
+const outfit = { top: 'tshirt', topColor: 'red', bottom: 'pants', bottomColor: 'blue' } as const;
+const self = (over: Partial<ParticipantDto> = {}): ParticipantDto => ({
+  user: { id: 'a', name: 'A', avatar: { kind: 'preset', ref: 'p1' }, outfit },
+  seatId: null,
+  pos: [7, 7],
+  yaw: 0,
+  pitch: 0,
+  connected: true,
+  ...over,
+});
+const welcome = (p: ParticipantDto): ServerMessage => ({
+  t: 'welcome',
+  self: p,
+  participants: [p],
+  seats: p.seatId ? { [p.seatId]: p.user.id } : {},
+});
+const card = (id: string): CardDto => ({
+  id,
+  roomId: 'r',
+  type: 'good',
+  text: id,
+  author: { id: 'a', name: 'A', avatar: { kind: 'preset', ref: 'p1' } },
+  createdAt: '2026-12-01T10:00:00.000Z',
+  updatedAt: '2026-12-01T10:00:00.000Z',
+});
+
+function make(listCards = vi.fn(async () => [] as CardDto[])) {
+  const session = new RoomSession({
+    url: 'ws://h/ws',
+    roomId: 'r',
+    listCards,
+    WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket,
+  });
+  session.start();
+  last().open();
+  return { session, listCards };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  FakeWebSocket.instances = [];
+  useRoom.getState().reset();
+});
+afterEach(() => vi.useRealTimers());
+
+describe('RoomSession', () => {
+  it('re-sends the last local transform on a welcome after reconnect (standing)', async () => {
+    const { session } = make();
+    last().receive(welcome(self()));
+    expect(last().sent).toEqual([]); // nothing to re-send yet
+    session.transform([1, 2], 0.5, 0.1);
+
+    last().drop(1006);
+    session.transform([3, 4], 0.7, 0.2); // dropped: the socket is down
+    vi.advanceTimersByTime(500);
+    last().open();
+    // The server forgot us and spawned us elsewhere.
+    last().receive(welcome(self({ pos: [9, 9] })));
+    expect(last().sent).toEqual([{ t: 'transform', pos: [3, 4], yaw: 0.7, pitch: 0.2 }]);
+  });
+
+  it('re-sends yaw/pitch with the seat position when the welcome has us seated', () => {
+    const { session } = make();
+    session.transform([1, 2], 0.5, 0.1);
+    const seat = SEATS[4]!;
+    last().receive(welcome(self({ seatId: seat.id, pos: seat.pos })));
+    expect(last().sent.at(-1)).toEqual({ t: 'transform', pos: seat.pos, yaw: 0.5, pitch: 0.1 });
+  });
+
+  it('re-fetches cards on every welcome and merges them', async () => {
+    const listCards = vi.fn(async () => [card('c1')]);
+    make(listCards);
+    last().receive(welcome(self()));
+    await vi.runAllTimersAsync();
+    expect(Object.keys(useRoom.getState().cards)).toEqual(['c1']);
+
+    last().drop(1006);
+    vi.advanceTimersByTime(500);
+    last().open();
+    listCards.mockResolvedValueOnce([card('c1'), card('c2')]);
+    last().receive(welcome(self()));
+    await vi.runAllTimersAsync();
+    expect(listCards).toHaveBeenCalledTimes(2);
+    expect(Object.keys(useRoom.getState().cards).sort()).toEqual(['c1', 'c2']);
+  });
+
+  it('ignores a slower, superseded card fetch', async () => {
+    let resolveFirst: (c: CardDto[]) => void = () => {};
+    const listCards = vi
+      .fn<(roomId: string) => Promise<CardDto[]>>()
+      .mockImplementationOnce(() => new Promise((r) => (resolveFirst = r)))
+      .mockResolvedValueOnce([card('c2')]);
+    make(listCards);
+    last().receive(welcome(self()));
+    last().receive(welcome(self()));
+    await vi.runAllTimersAsync();
+    resolveFirst([card('c1')]);
+    await vi.runAllTimersAsync();
+    expect(Object.keys(useRoom.getState().cards)).toEqual(['c2']);
+  });
+
+  it('shows a toast when a sit is rejected', () => {
+    make();
+    last().receive({ t: 'sit_rejected', seatId: 'L0S0', reason: 'taken' });
+    expect(useUi.getState().toast?.text).toBe('Место уже занято');
+  });
+});

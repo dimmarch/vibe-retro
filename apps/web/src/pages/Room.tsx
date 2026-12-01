@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import type { RoomDto, ServerMessage } from '@campfire/shared';
+import type { RoomDto } from '@campfire/shared';
 import { api } from '../api/client';
 import { usePointerLockSync } from '../input/pointerLock';
-import { RoomSocket } from '../net/socket';
+import { RoomSession } from '../net/session';
 import { LocalPlayer, type LocalSelf } from '../scene/LocalPlayer';
 import { RemotePlayers } from '../scene/RemotePlayers';
 import { SceneCanvas } from '../scene/SceneCanvas';
@@ -24,19 +24,12 @@ const wsUrl = (roomId: string, userId: string) => {
   return `${proto}://${window.location.host}/ws?${q}`;
 };
 
-function onServerMessage(m: ServerMessage) {
-  useRoom.getState().apply(m);
-  if (m.t === 'sit_rejected') {
-    useUi.getState().showToast(m.reason === 'taken' ? 'Место уже занято' : 'Подойди ближе к месту');
-  }
-}
-
 /**
- * Realtime presence for a ready user: cards via REST, then the room socket feeding `useRoom`.
+ * Realtime presence for a ready user (see RoomSession for what happens on each welcome).
  * The local seat changes only when the server confirms it (`seat_changed`).
  */
 function useRealtime(room: RoomDto, userId: string | null) {
-  const socket = useRef<RoomSocket | null>(null);
+  const session = useRef<RoomSession | null>(null);
   const localPos = useRef<[number, number] | null>(null);
   const [nearSeatId, setNearSeatId] = useState<string | null>(null);
   const seats = useRoom((s) => s.seats);
@@ -44,22 +37,12 @@ function useRealtime(room: RoomDto, userId: string | null) {
 
   useEffect(() => {
     if (!userId) return;
-    let alive = true;
-    api
-      .listCards(room.id)
-      .then((cards) => alive && useRoom.getState().setCards(cards))
-      .catch(() => {});
-    const s = new RoomSocket({
-      url: wsUrl(room.id, userId),
-      onMessage: onServerMessage,
-      onStatus: (st) => useRoom.getState().setConnection(st),
-    });
-    socket.current = s;
-    s.connect();
+    const s = new RoomSession({ url: wsUrl(room.id, userId), roomId: room.id, listCards: api.listCards });
+    session.current = s;
+    s.start();
     return () => {
-      alive = false;
-      s.close();
-      socket.current = null;
+      s.stop();
+      session.current = null;
     };
   }, [room.id, userId]);
 
@@ -74,13 +57,13 @@ function useRealtime(room: RoomDto, userId: string | null) {
     (pos: [number, number], yaw: number, pitch: number) => {
       localPos.current = pos;
       refreshNearSeat();
-      socket.current?.send({ t: 'transform', pos, yaw, pitch });
+      session.current?.transform(pos, yaw, pitch);
     },
     [refreshNearSeat],
   );
-  const onSit = useCallback((seatId: string) => socket.current?.send({ t: 'sit', seatId }), []);
-  const onStand = useCallback(() => socket.current?.send({ t: 'stand' }), []);
-  const onReconnect = useCallback(() => socket.current?.connect(), []);
+  const onSit = useCallback((seatId: string) => session.current?.sit(seatId), []);
+  const onStand = useCallback(() => session.current?.stand(), []);
+  const onReconnect = useCallback(() => session.current?.reconnect(), []);
 
   const localSelf = useMemo<LocalSelf | null>(
     () => (self ? { seatId: self.seatId, pos: self.pos, yaw: self.yaw, pitch: self.pitch } : null),
