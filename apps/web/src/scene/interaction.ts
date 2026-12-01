@@ -45,3 +45,16 @@ export function pickInteraction(
   }
   return null;
 }
+
+export type InteractionHandlers = { sit(seatId: string): void; openCard(type: CardType): void; openBoard(): void };
+
+/**
+ * F pressed with `target` under the crosshair. Ignored while the cursor is visible (Shift held, menu
+ * open): the prompt is hidden then, so F must not act on an invisible target.
+ */
+export function runInteraction(target: Interaction | null, cursorShown: boolean, h: InteractionHandlers): void {
+  if (!target || cursorShown) return;
+  if (target.kind === 'seat') h.sit(target.seatId);
+  else if (target.kind === 'table') h.openCard(target.cardType);
+  else h.openBoard();
+}

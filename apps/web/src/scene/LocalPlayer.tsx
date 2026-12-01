@@ -17,7 +17,7 @@ import { SCENE, SEATS, type ParticipantDto } from '@campfire/shared';
 import { useKeys } from '../input/keys';
 import { cursorVisible, useUi } from '../state/ui';
 import { resolveMove } from './collision';
-import { pickInteraction, type Interaction } from './interaction';
+import { pickInteraction, runInteraction, type Interaction } from './interaction';
 
 export const EYE_STANDING = 1.6;
 export const EYE_SEATED = 1.15;
@@ -101,11 +101,11 @@ export function LocalPlayer({ self, seats, onSit, onStand, onTransform }: Props)
       return;
     }
     if (code !== 'KeyF') return;
-    const t = target.current?.interaction;
-    if (!t) return;
-    if (t.kind === 'seat') props.current.onSit(t.seatId);
-    else if (t.kind === 'table') useUi.getState().openModal('card', { type: t.cardType });
-    else useUi.getState().openModal('board');
+    runInteraction(target.current?.interaction ?? null, cursorVisible(useUi.getState()), {
+      sit: (seatId) => props.current.onSit(seatId),
+      openCard: (type) => useUi.getState().openModal('card', { type }),
+      openBoard: () => useUi.getState().openModal('board'),
+    });
   });
 
   // Mouse look: only while the pointer is locked to our canvas and no cursor is wanted.

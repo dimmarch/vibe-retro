@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { interactionLabel, pickInteraction } from '../src/scene/interaction';
+import { describe, expect, it, vi } from 'vitest';
+import { interactionLabel, pickInteraction, runInteraction } from '../src/scene/interaction';
 
 const hit = (interact: string, distance: number) => ({ object: { userData: { interact }, parent: null }, distance });
 
@@ -37,5 +37,28 @@ describe('interactionLabel', () => {
     expect(interactionLabel({ kind: 'seat', seatId: 'L0S0' })).toBe('F — сесть');
     expect(interactionLabel({ kind: 'table', cardType: 'good' })).toBe('F — взять карточку');
     expect(interactionLabel({ kind: 'board' })).toBe('F — открыть доску');
+  });
+});
+
+describe('runInteraction (F)', () => {
+  const handlers = () => ({ sit: vi.fn(), openCard: vi.fn(), openBoard: vi.fn() });
+
+  it('dispatches the aimed interaction', () => {
+    const h = handlers();
+    runInteraction({ kind: 'seat', seatId: 'L0S0' }, false, h);
+    runInteraction({ kind: 'table', cardType: 'idea' }, false, h);
+    runInteraction({ kind: 'board' }, false, h);
+    expect(h.sit).toHaveBeenCalledWith('L0S0');
+    expect(h.openCard).toHaveBeenCalledWith('idea');
+    expect(h.openBoard).toHaveBeenCalledOnce();
+  });
+
+  it('does nothing while the cursor is visible (Shift held, menu open): the prompt is hidden then', () => {
+    const h = handlers();
+    runInteraction({ kind: 'seat', seatId: 'L0S0' }, true, h);
+    runInteraction({ kind: 'board' }, true, h);
+    runInteraction(null, false, h);
+    expect(h.sit).not.toHaveBeenCalled();
+    expect(h.openBoard).not.toHaveBeenCalled();
   });
 });
