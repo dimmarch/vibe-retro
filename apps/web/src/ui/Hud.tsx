@@ -7,6 +7,7 @@ import { Button } from './Button';
 import { ExportMenu } from './ExportMenu';
 import { Modal } from './Modal';
 import { Panel } from './Panel';
+import { shareUrl } from '../runtimeConfig';
 
 const TOAST_MS = 2500;
 
@@ -37,7 +38,7 @@ export function Hud({ nearSeatId, onSit, onStand, onReconnect }: Props) {
 
   const copyLink = async () => {
     try {
-      await navigator.clipboard.writeText(window.location.href);
+      await navigator.clipboard.writeText(shareUrl());
       useUi.getState().showToast('Ссылка скопирована');
     } catch {
       useUi.getState().showToast('Не удалось скопировать ссылку');

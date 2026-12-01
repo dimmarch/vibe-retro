@@ -6,3 +6,5 @@ uploads/
 .nodeterm/
 .superpowers/
 *.tsbuildinfo
+test-results/
+playwright-report/
