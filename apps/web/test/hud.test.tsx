@@ -115,6 +115,13 @@ describe('Hud room admin', () => {
     expect(set).toHaveBeenCalledWith('r', 'b');
   });
 
+  it('does not offer the admin transfer for an offline participant', async () => {
+    setupAdmin('me', { participants: { me: me(null), b: { ...other, connected: false } } });
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Боря' }));
+    expect(screen.queryByRole('menuitem', { name: 'Сделать админом' })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: 'Удалить на 10 мин' })).toBeInTheDocument();
+  });
+
   it('shows a toast when the action fails', async () => {
     vi.spyOn(api, 'banUser').mockRejectedValue(new Error('x'));
     setupAdmin('me');

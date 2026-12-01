@@ -251,7 +251,7 @@ function Participants() {
               )}
               {showMenuFor === u.id && (
                 <div className="participant-menu" role="menu">
-                  {MENU_ITEMS.map(({ kind, label }) => (
+                  {MENU_ITEMS.filter(({ kind }) => kind !== 'admin' || !offline.includes(u.id)).map(({ kind, label }) => (
                     <button
                       key={kind}
                       type="button"

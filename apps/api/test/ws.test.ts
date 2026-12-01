@@ -1,7 +1,9 @@
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
+import { eq } from 'drizzle-orm';
 import WebSocket from 'ws';
+import { roomVisits } from '../src/db/schema';
 import { SEATS, type RoomDto, type ServerMessage, type UserDto } from '@campfire/shared';
 import { PresenceHub } from '../src/realtime/hub';
 import { attachWs } from '../src/realtime/ws';
@@ -320,6 +322,45 @@ describe('websocket hub', () => {
     expect(wc.adminId).toBe(b.id);
     const { welcome: wa } = await join(room.id, a.id);
     expect(wa.adminId).toBe(b.id);
+  });
+
+  it('concurrent transfers by the same admin: one wins, the other is rejected', async () => {
+    const { a, b, room } = await setup();
+    const c = await mkUser('Вика');
+    await join(room.id, a.id);
+    await join(room.id, b.id);
+    await join(room.id, c.id);
+    const [r1, r2] = await Promise.all([
+      post(room.id, a.id, '/admin', { userId: b.id }),
+      post(room.id, a.id, '/admin', { userId: c.id }),
+    ]);
+    const codes = [r1.statusCode, r2.statusCode].sort();
+    expect(codes[0]).toBe(204);
+    expect([403, 409]).toContain(codes[1]);
+    const loser = r1.statusCode === 204 ? r2 : r1;
+    if (loser.statusCode === 409) expect(loser.json()).toEqual({ error: 'Админ уже сменился' });
+    expect(hub.adminOf(room.id)).toBe(r1.statusCode === 204 ? b.id : c.id);
+  });
+
+  it('a join cannot overwrite a newer admin already known to the hub', async () => {
+    const { a, b, room } = await setup();
+    hub.setAdmin(room.id, b.id); // a transfer committed after this join read the room row (DB still says a)
+    const { welcome } = await join(room.id, a.id);
+    expect(welcome.adminId).toBe(b.id);
+    expect(welcome.bans).toEqual([]);
+    expect(hub.adminOf(room.id)).toBe(b.id);
+  });
+
+  it('a banned join records no room visit', async () => {
+    const { a, b, room } = await setup();
+    await join(room.id, a.id);
+    await join(room.id, b.id);
+    await post(room.id, a.id, '/bans', { userId: b.id });
+    await app.deps.db.delete(roomVisits).where(eq(roomVisits.userId, b.id));
+    const cb2 = open(room.id, b.id);
+    expect((await cb2.closed).code).toBe(4403);
+    const rows = await app.deps.db.select().from(roomVisits).where(eq(roomVisits.userId, b.id));
+    expect(rows).toEqual([]);
   });
 
   it('only the admin can transfer the role', async () => {

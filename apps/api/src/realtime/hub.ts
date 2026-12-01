@@ -82,6 +82,10 @@ export class PresenceHub implements Broadcaster, Moderator {
     if (adminId) this.sendToUser(roomId, adminId, { t: 'bans_changed', bans: this.bans(roomId) });
   }
 
+  adminOf(roomId: string): string | undefined {
+    return this.admins.get(roomId);
+  }
+
   setAdmin(roomId: string, adminId: string): void {
     const prev = this.admins.get(roomId);
     this.admins.set(roomId, adminId);

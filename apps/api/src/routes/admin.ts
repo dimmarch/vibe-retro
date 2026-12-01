@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { BanBody, SetAdminBody } from '@campfire/shared';
 import { requireUserId, type Moderator } from '../app';
 import { rooms } from '../db/schema';
@@ -35,7 +35,13 @@ export async function adminRoutes(api: FastifyInstance): Promise<void> {
     if (userId === callerId || !moderator.isOnline(req.params.id, userId)) {
       throw new HttpError(400, 'Нельзя передать роль этому участнику');
     }
-    await db.update(rooms).set({ adminId: userId }).where(eq(rooms.id, req.params.id));
+    // Compare-and-swap: a concurrent transfer by the same caller loses.
+    const swapped = await db
+      .update(rooms)
+      .set({ adminId: userId })
+      .where(and(eq(rooms.id, req.params.id), eq(rooms.adminId, callerId)))
+      .returning({ id: rooms.id });
+    if (swapped.length === 0) throw new HttpError(409, 'Админ уже сменился');
     broadcaster.broadcast(req.params.id, { t: 'admin_changed', adminId: userId });
     moderator.setAdmin(req.params.id, userId);
     return reply.status(204).send();

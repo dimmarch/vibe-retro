@@ -322,6 +322,15 @@ describe('BoardOverlay', () => {
       expect(target).not.toHaveClass('drop-target');
     });
 
+    it('dragging the closed stack pile sends whole=true with the top card', () => {
+      asAdmin();
+      render(<BoardOverlay />);
+      const pile = stackEl().querySelector('.board-card') as HTMLElement;
+      const dt = fakeTransfer();
+      fireEvent.dragStart(pile, { dataTransfer: dt });
+      expect(JSON.parse(dt.data[MIME]!)).toEqual({ cardId: 'c1', type: 'good', whole: true });
+    });
+
     it('dragging a card out of the fan sends whole=false', async () => {
       asAdmin();
       vi.mocked(api.mergeStacks).mockResolvedValue([]);

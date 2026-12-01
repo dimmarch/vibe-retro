@@ -111,6 +111,14 @@ describe('PresenceHub moderation', () => {
     expect(sent(admin)).toEqual([{ t: 'bans_changed', bans: [] }]);
   });
 
+  it('adminOf reports the recorded admin so a join-time seed can be skipped', () => {
+    const { hub } = setup();
+    expect(hub.adminOf('r1')).toBeUndefined();
+    hub.setAdmin('r1', 'a');
+    hub.setAdmin('r1', 'b');
+    expect(hub.adminOf('r1')).toBe('b');
+  });
+
   it('setAdmin hands the ban list to the new admin and clears it for the old', () => {
     const { hub, join, sent } = setup();
     const oldAdmin = join('a');

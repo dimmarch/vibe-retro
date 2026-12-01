@@ -205,6 +205,15 @@ describe('card fetch merge', () => {
     expect(Object.keys(useRoom.getState().cards)).toEqual(['c2']);
   });
 
+  it('late card_updated / cards_updated / card_created after card_deleted do not resurrect it', () => {
+    setCards([card('c1', 'one')]);
+    apply({ t: 'card_deleted', cardId: 'c1' });
+    apply({ t: 'card_updated', card: card('c1', 'late') });
+    apply({ t: 'cards_updated', cards: [card('c1', 'late batch')] });
+    apply({ t: 'card_created', card: card('c1', 'late create') });
+    expect(useRoom.getState().cards.c1).toBeUndefined();
+  });
+
   it('keeps the version with the newer updatedAt', () => {
     beginCardsFetch();
     apply({ t: 'card_updated', card: card('c1', 'live edit', '2026-12-01T10:05:00.000Z') });

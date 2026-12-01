@@ -53,6 +53,17 @@ let deletedSinceFetch = new Set<string>();
 const newer = (a: CardDto, b: CardDto | undefined): CardDto =>
   b && Date.parse(b.updatedAt) > Date.parse(a.updatedAt) ? b : a;
 
+/** Upserts live card events; ids deleted since the fetch started are skipped so a late event cannot resurrect them. */
+const upsertCards = (cards: Record<string, CardDto>, incoming: CardDto[]): Record<string, CardDto> => {
+  const next = { ...cards };
+  for (const c of incoming) {
+    if (deletedSinceFetch.has(c.id)) continue;
+    touchedSinceFetch.add(c.id);
+    next[c.id] = newer(c, next[c.id]);
+  }
+  return next;
+};
+
 const without = <T>(rec: Record<string, T>, key: string): Record<string, T> => {
   const { [key]: _drop, ...rest } = rec;
   return rest;
@@ -112,8 +123,7 @@ export const useRoom = create<RoomState>((set, get) => ({
       }
       case 'card_created':
       case 'card_updated':
-        touchedSinceFetch.add(m.card.id);
-        set({ cards: { ...s.cards, [m.card.id]: newer(m.card, s.cards[m.card.id]) } });
+        set({ cards: upsertCards(s.cards, [m.card]) });
         return;
       case 'card_deleted':
         touchedSinceFetch.delete(m.cardId);
@@ -127,12 +137,7 @@ export const useRoom = create<RoomState>((set, get) => ({
         set({ bans: m.bans });
         return;
       case 'cards_updated': {
-        const cards = { ...s.cards };
-        for (const c of m.cards) {
-          touchedSinceFetch.add(c.id);
-          cards[c.id] = newer(c, cards[c.id]);
-        }
-        set({ cards });
+        set({ cards: upsertCards(s.cards, m.cards) });
         return;
       }
       case 'replaced':
