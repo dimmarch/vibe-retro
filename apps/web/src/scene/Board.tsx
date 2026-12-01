@@ -52,12 +52,17 @@ export const BOARD_SURFACE = (() => {
 
 const HEADER_Y = LIFT + H - MARGIN - HEADER_H / 2;
 const POST_H = LIFT + H + 0.25;
+const POST_X = W / 2 + FRAME + 0.08;
+const POST_W = 0.16;
+
+/** Ground footprint (half extents in the board's local X/Z) covering the posts, frame and planks. */
+export const BOARD_FOOTPRINT = { hx: POST_X + POST_W / 2, hz: POST_W / 2 };
 
 const geo = {
   panel: new BoxGeometry(W, H, THICK),
   frameH: new BoxGeometry(W + 2 * FRAME, FRAME, THICK + 0.06),
   frameV: new BoxGeometry(FRAME, H, THICK + 0.06),
-  post: new BoxGeometry(0.16, POST_H, 0.16),
+  post: new BoxGeometry(POST_W, POST_H, POST_W),
   roof: new BoxGeometry(W + 0.7, 0.1, 0.5),
   divider: new BoxGeometry(0.03, BOARD_SURFACE.height, 0.02),
   header: new PlaneGeometry(W - 2 * MARGIN, HEADER_H),
@@ -143,7 +148,6 @@ export function Board({ interact, children }: BoardProps) {
   useEffect(() => () => headerMat.dispose(), [headerMat]);
 
   const panelY = LIFT + H / 2;
-  const postX = W / 2 + FRAME + 0.08;
   return (
     <group name="board" position={[BOARD.pos[0], 0, BOARD.pos[1]]} rotation-y={BOARD.yaw}>
       <mesh geometry={geo.panel} material={mat.panel} position-y={panelY} userData={{ interact }} />
@@ -151,8 +155,8 @@ export function Board({ interact, children }: BoardProps) {
       <mesh geometry={geo.frameH} material={mat.frame} position-y={LIFT + H + FRAME / 2} />
       <mesh geometry={geo.frameV} material={mat.frame} position={[-(W + FRAME) / 2, panelY, 0]} />
       <mesh geometry={geo.frameV} material={mat.frame} position={[(W + FRAME) / 2, panelY, 0]} />
-      <mesh geometry={geo.post} material={mat.post} position={[-postX, POST_H / 2, 0]} />
-      <mesh geometry={geo.post} material={mat.post} position={[postX, POST_H / 2, 0]} />
+      <mesh geometry={geo.post} material={mat.post} position={[-POST_X, POST_H / 2, 0]} />
+      <mesh geometry={geo.post} material={mat.post} position={[POST_X, POST_H / 2, 0]} />
       <mesh geometry={geo.roof} material={mat.frame} position={[0, POST_H + 0.05, 0.05]} />
 
       {/* Lanterns hanging under the roof ends keep the board readable at night. */}

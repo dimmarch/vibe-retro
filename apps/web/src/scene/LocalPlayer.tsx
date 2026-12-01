@@ -1,0 +1,212 @@
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import {
+  BoxGeometry,
+  EdgesGeometry,
+  LineBasicMaterial,
+  Matrix4,
+  Quaternion,
+  Raycaster,
+  Vector2,
+  Vector3,
+  type LineSegments,
+  type Mesh,
+  type Object3D,
+} from 'three';
+import { SCENE, SEATS, type ParticipantDto } from '@campfire/shared';
+import { useKeys } from '../input/keys';
+import { cursorVisible, useUi } from '../state/ui';
+import { resolveMove } from './collision';
+import { pickInteraction, type Interaction } from './interaction';
+
+export const EYE_STANDING = 1.6;
+export const EYE_SEATED = 1.15;
+export const LOOK_SENSITIVITY = 0.0022; // rad per pixel of mouse movement
+export const PITCH_LIMIT = 1.4;
+export const SEATED_YAW_LIMIT = 1.396; // ±80° around the seat's facing
+export const WALK_SPEED = 3; // m/s
+export const STAND_OFFSET = 0.9; // metres away from the fire when standing up
+const TRANSFORM_INTERVAL = 1 / 15; // s
+const EPS_POS = 0.01;
+const EPS_ANGLE = 0.005;
+const INTERACTABLES_REFRESH = 1; // s between rescans of the scene for interactable meshes
+
+export type LocalSelf = Pick<ParticipantDto, 'seatId' | 'pos' | 'yaw' | 'pitch'>;
+
+type Props = {
+  self: LocalSelf;
+  /** seatId → occupying userId (null / missing = free). */
+  seats: Record<string, string | null>;
+  onSit(seatId: string): void;
+  onStand(): void;
+  onTransform(pos: [number, number], yaw: number, pitch: number): void;
+};
+
+const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+const seatById = (id: string | null) => (id ? SEATS.find((s) => s.id === id) : undefined);
+
+const highlightGeo = new EdgesGeometry(new BoxGeometry(1, 1, 1));
+const highlightMat = new LineBasicMaterial({ color: '#fff3c0', toneMapped: false, fog: false });
+const SCREEN_CENTRE = new Vector2(0, 0);
+
+/**
+ * First-person controller of the local participant (no body is drawn for yourself).
+ *
+ * Yaw convention matches SEATS: the view direction is (sin yaw, cos yaw) on the XZ plane; positive pitch
+ * looks up. Seated: look only (yaw within ±80° of the seat), eye at 1.15 m. Standing: WASD at 3 m/s with
+ * collisions, eye at 1.6 m. Every frame the crosshair ray picks the F target and outlines it.
+ */
+export function LocalPlayer({ self, seats, onSit, onStand, onTransform }: Props) {
+  const camera = useThree((s) => s.camera);
+  const scene = useThree((s) => s.scene);
+  const canvas = useThree((s) => s.gl.domElement);
+
+  const st = useRef({ pos: [...self.pos] as [number, number], yaw: self.yaw, pitch: self.pitch });
+  const seatRef = useRef<string | null>(null);
+  const props = useRef({ seats, onSit, onStand, onTransform });
+  props.current = { seats, onSit, onStand, onTransform };
+  const target = useRef<{ interaction: Interaction; object: Object3D } | null>(null);
+  const sent = useRef({ pos: [NaN, NaN] as [number, number], yaw: NaN, pitch: NaN, at: -Infinity });
+  const interactables = useRef<{ list: Object3D[]; at: number }>({ list: [], at: -Infinity });
+  const highlight = useRef<LineSegments>(null);
+  const raycaster = useMemo(() => new Raycaster(), []);
+  const tmp = useMemo(() => ({ m: new Matrix4(), v: new Vector3(), s: new Vector3(), q: new Quaternion() }), []);
+
+  // Sitting snaps to the seat; standing up steps 0.9 m away from the fire.
+  useLayoutEffect(() => {
+    const prev = seatRef.current;
+    seatRef.current = self.seatId;
+    const s = st.current;
+    const seat = seatById(self.seatId);
+    if (seat) {
+      s.pos = [...seat.pos];
+      s.yaw = seat.yaw;
+      return;
+    }
+    const old = seatById(prev);
+    if (old) {
+      const r = Math.hypot(old.pos[0], old.pos[1]);
+      const out: [number, number] = [
+        old.pos[0] + (old.pos[0] / r) * STAND_OFFSET,
+        old.pos[1] + (old.pos[1] / r) * STAND_OFFSET,
+      ];
+      s.pos = resolveMove(out, out);
+    }
+  }, [self.seatId]);
+
+  const keys = useKeys((code) => {
+    if (code === 'Space') {
+      if (seatRef.current) props.current.onStand();
+      return;
+    }
+    if (code !== 'KeyF') return;
+    const t = target.current?.interaction;
+    if (!t) return;
+    if (t.kind === 'seat') props.current.onSit(t.seatId);
+    else if (t.kind === 'table') useUi.getState().openModal('card', { type: t.cardType });
+    else useUi.getState().openModal('board');
+  });
+
+  // Mouse look: only while the pointer is locked to our canvas and no cursor is wanted.
+  useEffect(() => {
+    const onMove = (e: MouseEvent) => {
+      if (document.pointerLockElement !== canvas || cursorVisible(useUi.getState())) return;
+      const s = st.current;
+      s.yaw = wrapAngle(s.yaw - e.movementX * LOOK_SENSITIVITY);
+      s.pitch = clamp(s.pitch - e.movementY * LOOK_SENSITIVITY, -PITCH_LIMIT, PITCH_LIMIT);
+      const seat = seatById(seatRef.current);
+      if (seat) s.yaw = seat.yaw + clamp(wrapAngle(s.yaw - seat.yaw), -SEATED_YAW_LIMIT, SEATED_YAW_LIMIT);
+    };
+    document.addEventListener('mousemove', onMove);
+    return () => document.removeEventListener('mousemove', onMove);
+  }, [canvas]);
+
+  useEffect(() => () => useUi.getState().setAim(null), []);
+
+  useFrame((state, delta) => {
+    const s = st.current;
+    const dt = Math.min(delta, 0.1);
+    const seat = seatById(seatRef.current);
+    const ui = useUi.getState();
+
+    // ---- walking
+    if (!seat && ui.modal === null) {
+      const k = keys.current;
+      const fwd = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0);
+      const right = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0);
+      if (fwd || right) {
+        const fx = Math.sin(s.yaw);
+        const fz = Math.cos(s.yaw);
+        // right = forward × up = (-fz, fx)
+        let dx = fx * fwd - fz * right;
+        let dz = fz * fwd + fx * right;
+        const len = Math.hypot(dx, dz);
+        dx = (dx / len) * WALK_SPEED * dt;
+        dz = (dz / len) * WALK_SPEED * dt;
+        s.pos = resolveMove(s.pos, [s.pos[0] + dx, s.pos[1] + dz]);
+      }
+    }
+
+    // ---- camera (camera looks down its local -Z, hence yaw + π)
+    camera.position.set(s.pos[0], seat ? EYE_SEATED : EYE_STANDING, s.pos[1]);
+    camera.rotation.set(s.pitch, s.yaw + Math.PI, 0, 'YXZ');
+    camera.updateMatrixWorld();
+
+    // ---- crosshair target
+    const now = state.clock.elapsedTime;
+    if (now - interactables.current.at > INTERACTABLES_REFRESH) {
+      const list: Object3D[] = [];
+      scene.traverse((o) => {
+        if (o.userData.interact) list.push(o);
+      });
+      interactables.current = { list, at: now };
+    }
+    raycaster.setFromCamera(SCREEN_CENTRE, camera);
+    raycaster.far = SCENE.interactDistance;
+    const hit = ui.modal === null ? raycaster.intersectObjects(interactables.current.list, false)[0] : undefined;
+    const interaction = pickInteraction(hit ?? null, { seats: props.current.seats, seated: !!seat });
+    target.current = interaction && hit ? { interaction, object: hit.object } : null;
+    ui.setAim(interaction);
+
+    // ---- highlight: a thin outline around the target's geometry bounds
+    const line = highlight.current;
+    if (line) {
+      const obj = target.current?.object as Mesh | undefined;
+      line.visible = !!obj?.geometry;
+      if (obj?.geometry) {
+        const geo = obj.geometry;
+        if (!geo.boundingBox) geo.computeBoundingBox();
+        const box = geo.boundingBox!;
+        box.getCenter(tmp.v);
+        box.getSize(tmp.s).addScalar(0.03);
+        line.matrix.copy(obj.matrixWorld).multiply(tmp.m.compose(tmp.v, tmp.q, tmp.s));
+        line.matrixWorldNeedsUpdate = true;
+      }
+    }
+
+    // ---- transform out (≤ 15 Hz, only when changed)
+    const last = sent.current;
+    if (now - last.at >= TRANSFORM_INTERVAL) {
+      const moved =
+        !(Math.hypot(s.pos[0] - last.pos[0], s.pos[1] - last.pos[1]) < EPS_POS) ||
+        !(Math.abs(wrapAngle(s.yaw - last.yaw)) < EPS_ANGLE) ||
+        !(Math.abs(s.pitch - last.pitch) < EPS_ANGLE);
+      if (moved) {
+        sent.current = { pos: [...s.pos], yaw: s.yaw, pitch: s.pitch, at: now };
+        props.current.onTransform([...s.pos], s.yaw, s.pitch);
+      }
+    }
+  });
+
+  return (
+    <lineSegments
+      ref={highlight}
+      geometry={highlightGeo}
+      material={highlightMat}
+      matrixAutoUpdate={false}
+      visible={false}
+      renderOrder={10}
+    />
+  );
+}

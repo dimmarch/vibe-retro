@@ -1,0 +1,62 @@
+import { create } from 'zustand';
+import type { CardType } from '@campfire/shared';
+import type { Interaction } from '../scene/interaction';
+
+export type ModalKind = 'intro' | 'card' | 'board' | 'confirm';
+
+export const HINTS_KEY = 'campfire.hintsHidden';
+
+function readHintsHidden(): boolean {
+  try {
+    return localStorage.getItem(HINTS_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+type UiState = {
+  modal: ModalKind | null;
+  cardDraftType: CardType | null;
+  shiftHeld: boolean;
+  hintsHidden: boolean;
+  /** Current F target under the crosshair (set by LocalPlayer). */
+  aim: Interaction | null;
+  openModal(m: ModalKind, opts?: { type?: CardType }): void;
+  closeModal(): void;
+  setShift(held: boolean): void;
+  toggleHints(): void;
+  setAim(aim: Interaction | null): void;
+};
+
+export const useUi = create<UiState>((set, get) => ({
+  modal: null,
+  cardDraftType: null,
+  shiftHeld: false,
+  hintsHidden: readHintsHidden(),
+  aim: null,
+  openModal(modal, opts) {
+    set({ modal, cardDraftType: opts?.type ?? null });
+  },
+  closeModal() {
+    set({ modal: null, cardDraftType: null });
+  },
+  setShift(shiftHeld) {
+    if (get().shiftHeld !== shiftHeld) set({ shiftHeld });
+  },
+  toggleHints() {
+    const hintsHidden = !get().hintsHidden;
+    set({ hintsHidden });
+    try {
+      localStorage.setItem(HINTS_KEY, hintsHidden ? '1' : '0');
+    } catch {
+      // Storage blocked (private mode, quota): the toggle still works for this session.
+    }
+  },
+  setAim(aim) {
+    const cur = get().aim;
+    if (JSON.stringify(cur) !== JSON.stringify(aim)) set({ aim });
+  },
+}));
+
+/** The OS cursor is shown (and pointer lock released) while a modal is open or Shift is held. */
+export const cursorVisible = (s: Pick<UiState, 'modal' | 'shiftHeld'>): boolean => s.modal !== null || s.shiftHeld;

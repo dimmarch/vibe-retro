@@ -104,3 +104,27 @@ a { color: inherit; text-decoration: none; }
 .room-overlay > * { pointer-events: auto; }
 .room-title { display: inline-block; padding: 10px 16px; }
 .room-title h1 { margin: 0; font-size: 14px; }
+
+/* ---- first-person HUD: crosshair, F prompt, controls hints ---- */
+.crosshair { position: fixed; left: 50%; top: 50%; z-index: 2; pointer-events: none; }
+.crosshair-dot { position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; background: #fff; box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.7); }
+.aim-label {
+  position: absolute; left: 0; top: 30px; transform: translateX(-50%); white-space: nowrap;
+  font-family: var(--font-pixel); font-size: 11px; color: var(--fire-hot); text-shadow: 2px 2px 0 #000;
+  background: rgba(20, 12, 6, 0.6); padding: 6px 8px;
+}
+.lock-hint {
+  position: fixed; left: 50%; top: 58%; transform: translateX(-50%); z-index: 2; pointer-events: none;
+  font-size: 14px; color: var(--text); text-shadow: 1px 1px 0 #000; background: rgba(20, 12, 6, 0.6); padding: 6px 10px;
+}
+.controls-hint {
+  position: fixed; left: 16px; bottom: 16px; z-index: 2; pointer-events: none;
+  font-size: 13px; color: var(--text); text-shadow: 1px 1px 0 #000;
+  background: rgba(42, 25, 11, 0.72); border: 3px solid var(--wood-edge); padding: 8px 10px;
+}
+.controls-hint ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.controls-hint kbd {
+  font-family: var(--font-pixel); font-size: 9px; color: var(--fire-hot);
+  background: var(--wood-dark); border: 2px solid var(--wood-edge); padding: 2px 5px; margin-right: 2px;
+}
+.placeholder-modal p { margin: 0 0 16px; }

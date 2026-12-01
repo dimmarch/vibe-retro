@@ -19,6 +19,7 @@ import {
 } from 'three';
 import { CARD_TYPES, CARD_TYPE_COLORS, SEATS, TABLE, type CardType } from '@campfire/shared';
 import { Board } from './Board';
+import { forestLayout, LOG, LOG_TOP, logLayout, rng, TABLE_TOP_SIZE, type LayoutBox } from './layout';
 import { Campfire, glowSpriteMaterial } from './Campfire';
 import { makePixelTexture, makeTiledTexture } from './textures';
 
@@ -30,20 +31,10 @@ export const INTERACTABLE_NAMES = {
 } as const;
 
 // ---- layout constants (metres) --------------------------------------------------------------
-export const LOG_TOP = 0.26; // seat height: top surface of the logs
-const LOG = { length: 1.8, depth: 0.36 };
+export { LOG_TOP };
 const SEAT_HITBOX = { w: 0.5, h: 0.6, d: 0.5 };
-const TREE = { count: 52, inner: 13, outer: 25, seed: 1337 };
 const GROUND_SIZE = 140;
 const TABLE_TOP_Y = 0.86;
-
-function rng(seed: number) {
-  let s = seed;
-  return () => {
-    s = (s * 16807) % 2147483647;
-    return (s - 1) / 2147483646;
-  };
-}
 
 // ---- shared geometry & materials ------------------------------------------------------------
 const unitBox = new BoxGeometry(1, 1, 1);
@@ -51,7 +42,7 @@ const geo = {
   log: new BoxGeometry(LOG.length, LOG_TOP, LOG.depth),
   seat: new BoxGeometry(SEAT_HITBOX.w, SEAT_HITBOX.h, SEAT_HITBOX.d),
   ground: new PlaneGeometry(GROUND_SIZE, GROUND_SIZE),
-  tableTop: new BoxGeometry(1.6, 0.08, 0.8),
+  tableTop: new BoxGeometry(TABLE_TOP_SIZE.w, 0.08, TABLE_TOP_SIZE.d),
   tableLeg: new BoxGeometry(0.1, TABLE_TOP_Y - 0.04, 0.1),
   stack: new BoxGeometry(0.3, 0.1, 0.22),
   lantern: new BoxGeometry(0.12, 0.16, 0.12),
@@ -101,17 +92,7 @@ const lanternGlow = glowSpriteMaterial('#ffc27a', 0.55);
 
 // ---- static pieces --------------------------------------------------------------------------
 function Logs() {
-  const logs = useMemo(
-    () =>
-      Array.from(new Set(SEATS.map((s) => s.log))).map((log) => {
-        const seats = SEATS.filter((s) => s.log === log);
-        const x = seats.reduce((a, s) => a + s.pos[0], 0) / seats.length;
-        const z = seats.reduce((a, s) => a + s.pos[1], 0) / seats.length;
-        // Long axis (local X) runs along the tangent: perpendicular to the radius.
-        return { log, x, z, yaw: Math.atan2(-x, -z) };
-      }),
-    [],
-  );
+  const logs = useMemo(logLayout, []);
   return (
     <>
       {logs.map((l) => (
@@ -174,98 +155,21 @@ function Table() {
   );
 }
 
-type Box = { x: number; y: number; z: number; w: number; h: number; d: number; yaw: number; color?: Color };
+type Box = LayoutBox & { color?: Color };
 
-/** Deterministic forest: trees in a 13–25 m ring, bushes and rocks at the clearing edge. */
+const withColor = (boxes: LayoutBox[]): Box[] =>
+  boxes.map((b) => (b.tint ? { ...b, color: new Color(b.tint.base).multiplyScalar(b.tint.k) } : b));
+
+/** Deterministic forest from the shared layout (also used by collision.ts). */
 function useForest() {
   return useMemo(() => {
-    const r = rng(TREE.seed);
-    const trunks: Box[] = [];
-    const leaves: Box[] = [];
-    const rocks: Box[] = [];
-    const green = (base: string, spread = 0.18) => {
-      const c = new Color(base);
-      const k = 1 - spread / 2 + r() * spread;
-      return c.multiplyScalar(k);
+    const f = forestLayout();
+    return {
+      trunks: f.trunks,
+      leaves: withColor([...f.crowns, ...f.bushes]),
+      rocks: f.rocks,
+      dirt: withColor(f.dirt),
     };
-    for (let i = 0; i < TREE.count; i++) {
-      const a = (i / TREE.count) * Math.PI * 2 + (r() - 0.5) * 0.25;
-      const d = TREE.inner + r() * (TREE.outer - TREE.inner);
-      const x = Math.sin(a) * d;
-      const z = Math.cos(a) * d;
-      const yaw = (r() - 0.5) * 0.4;
-      if (r() < 0.55) {
-        // Pine: thin trunk, stacked shrinking leaf layers.
-        const trunkH = 1.4 + r() * 0.8;
-        const tw = 0.45 + r() * 0.15;
-        trunks.push({ x, y: trunkH / 2, z, w: tw, h: trunkH, d: tw, yaw });
-        let y = trunkH;
-        const tint = green('#2f6a3c');
-        for (const [w, h] of [
-          [2.8, 1.0],
-          [2.1, 0.9],
-          [1.4, 0.9],
-          [0.7, 0.7],
-        ] as const) {
-          const s = 0.85 + r() * 0.3;
-          leaves.push({ x, y: y + (h * s) / 2, z, w: w * s, h: h * s, d: w * s, yaw, color: tint });
-          y += h * s;
-        }
-      } else {
-        // Oak: taller trunk with a big blocky crown.
-        const trunkH = 2.4 + r() * 1.6;
-        const tw = 0.55 + r() * 0.2;
-        trunks.push({ x, y: trunkH / 2, z, w: tw, h: trunkH, d: tw, yaw });
-        const s = 2.4 + r() * 1.0;
-        const tint = green('#4a8a3a');
-        leaves.push({ x, y: trunkH + s * 0.35, z, w: s, h: s * 0.9, d: s, yaw, color: tint });
-        leaves.push({
-          x: x + (r() - 0.5) * 0.6,
-          y: trunkH + s * 0.95,
-          z: z + (r() - 0.5) * 0.6,
-          w: s * 0.6,
-          h: s * 0.5,
-          d: s * 0.6,
-          yaw,
-          color: tint,
-        });
-      }
-    }
-    // Bushes just outside the walkable circle, rocks scattered on the clearing edge.
-    for (let i = 0; i < 22; i++) {
-      const a = r() * Math.PI * 2;
-      const d = 11.5 + r() * 2;
-      const s = 0.6 + r() * 0.6;
-      leaves.push({
-        x: Math.sin(a) * d,
-        y: s * 0.4,
-        z: Math.cos(a) * d,
-        w: s * 1.3,
-        h: s * 0.8,
-        d: s,
-        yaw: r() * 3,
-        color: green('#3d7a35', 0.3),
-      });
-    }
-    for (let i = 0; i < 14; i++) {
-      const a = r() * Math.PI * 2;
-      const d = 6 + r() * 6;
-      const s = 0.2 + r() * 0.35;
-      rocks.push({ x: Math.sin(a) * d, y: s * 0.3, z: Math.cos(a) * d, w: s * 1.2, h: s * 0.6, d: s, yaw: r() * 3 });
-    }
-    // Trampled dirt around the fire: a ragged disc of half-metre tiles.
-    const dirt: Box[] = [];
-    const cell = 0.5;
-    for (let gx = -6; gx < 6; gx++) {
-      for (let gz = -6; gz < 6; gz++) {
-        const cx = (gx + 0.5) * cell;
-        const cz = (gz + 0.5) * cell;
-        if (Math.hypot(cx, cz) > 2.1 + r() * 0.6) continue;
-        const k = 0.85 + r() * 0.25;
-        dirt.push({ x: cx, y: 0.004, z: cz, w: cell, h: 0.006, d: cell, yaw: 0, color: new Color(k, k, k) });
-      }
-    }
-    return { trunks, leaves, rocks, dirt };
   }, []);
 }
 
