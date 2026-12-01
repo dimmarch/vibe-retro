@@ -24,6 +24,13 @@ describe('useUi', () => {
     expect(cursorVisible(useUi.getState())).toBe(false);
   });
 
+  it('shows the cursor while a HUD menu is open', () => {
+    useUi.getState().setMenuOpen(true);
+    expect(cursorVisible(useUi.getState())).toBe(true);
+    useUi.getState().setMenuOpen(false);
+    expect(cursorVisible(useUi.getState())).toBe(false);
+  });
+
   it('persists the hints toggle in localStorage', () => {
     useUi.getState().toggleHints();
     expect(useUi.getState().hintsHidden).toBe(true);

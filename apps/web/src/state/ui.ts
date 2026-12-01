@@ -18,6 +18,8 @@ type UiState = {
   modal: ModalKind | null;
   cardDraftType: CardType | null;
   shiftHeld: boolean;
+  /** A HUD dropdown (export) is open: it needs the cursor until it closes, without holding Shift. */
+  menuOpen: boolean;
   hintsHidden: boolean;
   /** Current F target under the crosshair (set by LocalPlayer). */
   aim: Interaction | null;
@@ -26,6 +28,7 @@ type UiState = {
   openModal(m: ModalKind, opts?: { type?: CardType }): void;
   closeModal(): void;
   setShift(held: boolean): void;
+  setMenuOpen(open: boolean): void;
   toggleHints(): void;
   setAim(aim: Interaction | null): void;
   showToast(text: string): void;
@@ -36,6 +39,7 @@ export const useUi = create<UiState>((set, get) => ({
   modal: null,
   cardDraftType: null,
   shiftHeld: false,
+  menuOpen: false,
   hintsHidden: readHintsHidden(),
   aim: null,
   toast: null,
@@ -47,6 +51,9 @@ export const useUi = create<UiState>((set, get) => ({
   },
   setShift(shiftHeld) {
     if (get().shiftHeld !== shiftHeld) set({ shiftHeld });
+  },
+  setMenuOpen(menuOpen) {
+    if (get().menuOpen !== menuOpen) set({ menuOpen });
   },
   toggleHints() {
     const hintsHidden = !get().hintsHidden;
@@ -69,5 +76,6 @@ export const useUi = create<UiState>((set, get) => ({
   },
 }));
 
-/** The OS cursor is shown (and pointer lock released) while a modal is open or Shift is held. */
-export const cursorVisible = (s: Pick<UiState, 'modal' | 'shiftHeld'>): boolean => s.modal !== null || s.shiftHeld;
+/** The OS cursor is shown (and pointer lock released) while a modal or HUD menu is open or Shift is held. */
+export const cursorVisible = (s: Pick<UiState, 'modal' | 'shiftHeld' | 'menuOpen'>): boolean =>
+  s.modal !== null || s.shiftHeld || s.menuOpen;

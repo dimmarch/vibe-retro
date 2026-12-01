@@ -44,7 +44,8 @@ export function usePointerLockSync(canvas: HTMLElement | null): { lockFailed: bo
     const onGesture = (e: KeyboardEvent | PointerEvent) => {
       if (e instanceof KeyboardEvent && e.key === 'Escape') return; // Esc never grants a lock
       // The event carries the up-to-date Shift state even if the store has not caught up yet.
-      if (e.shiftKey || useUi.getState().modal !== null) return;
+      const ui = useUi.getState();
+      if (e.shiftKey || ui.modal !== null || ui.menuOpen) return;
       request(true);
     };
 
