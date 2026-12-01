@@ -2,7 +2,7 @@ import { useMemo, useRef, type ReactNode } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { BoxGeometry, Group, MeshBasicMaterial, Vector3 } from 'three';
 import { useUi } from '../state/ui';
-import { creatureLayout, type CreatureSpot } from './layout';
+import { creatureLayout, EYE_HEIGHT, owlSpot, type CreatureSpot } from './layout';
 import { angleBetween, blinkOpen, stepHuman, type HumanState } from './creatures';
 
 const unitBox = new BoxGeometry(1, 1, 1);
@@ -17,7 +17,9 @@ type P3 = [number, number, number];
 function Part({ p, s, rx = 0 }: { p: P3; s: P3; rx?: number }) {
   return <mesh geometry={unitBox} material={bodyMat} position={p} scale={s} rotation-x={rx} />;
 }
-function Eyes({ y, z, gap, size, red = false }: { y: number; z: number; gap: number; size: number; red?: boolean }) {
+/** Both eyes, centred at height `y` in the parent's frame; gap and size from the creature's spot. */
+function Eyes({ y, z, spot, red = false }: { y: number; z: number; spot: CreatureSpot; red?: boolean }) {
+  const { eyeGap: gap, eyeSize: size } = spot;
   const m = red ? eyeRed : eyeWhite;
   return (
     <>
@@ -70,12 +72,13 @@ function Wolf({ spot, seed, sitting }: { spot: CreatureSpot; seed: number; sitti
           <Part p={[0, 0.55, -0.7]} s={[0.1, 0.1, 0.5]} rx={-0.6} />
         </>
       )}
+      {/* The head group sits at eye height: the eyes render exactly at spot.eyeY. */}
       <group ref={head} position={[0, spot.eyeY, sitting ? 0.05 : 0.45]}>
-        <Part p={[0, 0, 0]} s={[0.3, 0.28, 0.3]} />
-        <Part p={[0, -0.05, 0.22]} s={[0.14, 0.12, 0.22]} />
-        <Part p={[-0.1, 0.18, -0.02]} s={[0.07, 0.14, 0.06]} />
-        <Part p={[0.1, 0.18, -0.02]} s={[0.07, 0.14, 0.06]} />
-        <Eyes y={0.04} z={0.16} gap={0.2} size={0.1} />
+        <Part p={[0, -0.04, 0]} s={[0.3, 0.28, 0.3]} />
+        <Part p={[0, -0.09, 0.22]} s={[0.14, 0.12, 0.22]} />
+        <Part p={[-0.1, 0.14, -0.02]} s={[0.07, 0.14, 0.06]} />
+        <Part p={[0.1, 0.14, -0.02]} s={[0.07, 0.14, 0.06]} />
+        <Eyes y={0} z={0.16} spot={spot} />
       </group>
     </group>
   );
@@ -84,15 +87,15 @@ function Wolf({ spot, seed, sitting }: { spot: CreatureSpot; seed: number; sitti
 function Owl({ spot }: { spot: CreatureSpot }) {
   const ref = useRef<Group>(null);
   useFrame(({ clock }) => blink(ref.current, clock.elapsedTime, 77));
-  // The body stands on the branch, 0.35 m below the spot's eyeY; the eyes sit 0.47 m above that base.
-  const base = spot.eyeY - 0.35;
+  // The body stands on the branch; the eyes, at spot.eyeY, sit EYE_HEIGHT.owlAbovePerch above that base.
+  const base = spot.eyeY - EYE_HEIGHT.owlAbovePerch;
   return (
     <group ref={ref} name="creature:owl" position={[spot.x, base, spot.z]} rotation-y={spot.yaw}>
       <Part p={[0, 0.2, 0]} s={[0.32, 0.4, 0.28]} />
-      <Part p={[0, 0.45, 0]} s={[0.37, 0.26, 0.28]} />
+      <Part p={[0, 0.45, 0]} s={[0.34, 0.26, 0.28]} />
       <Part p={[-0.12, 0.64, 0]} s={[0.07, 0.12, 0.07]} />
       <Part p={[0.12, 0.64, 0]} s={[0.07, 0.12, 0.07]} />
-      <Eyes y={0.47} z={0.14} gap={0.22} size={0.14} />
+      <Eyes y={EYE_HEIGHT.owlAbovePerch} z={0.14} spot={spot} />
     </group>
   );
 }
@@ -141,15 +144,19 @@ function Human({ spots }: { spots: CreatureSpot[] }) {
       <Part p={[0, 1.2, 0]} s={[0.5, 0.65, 0.26]} />
       <Part p={[-0.34, 1.15, 0]} s={[0.12, 0.7, 0.14]} />
       <Part p={[0.34, 1.15, 0]} s={[0.12, 0.7, 0.14]} />
-      <Part p={[0, eyeY, 0]} s={[0.26, 0.3, 0.26]} />
-      <Eyes y={eyeY + 0.03} z={0.135} gap={0.16} size={0.1} red />
+      <Part p={[0, eyeY - 0.03, 0]} s={[0.26, 0.3, 0.26]} />
+      <Eyes y={eyeY} z={0.135} spot={sp} red />
     </group>
   );
 }
 
-/** Wolves, an owl and (outside the idle menu) one red-eyed stranger at the edge of the firelight. */
+/**
+ * Wolves (the first with larger eyes, per its spot), the owl on this page load's perch and (outside the idle menu)
+ * one red-eyed stranger at the edge of the firelight.
+ */
 export function Creatures({ human }: { human: boolean }): ReactNode {
-  const { wolves, owl, humanSpots } = useMemo(creatureLayout, []);
+  const { wolves, humanSpots } = useMemo(creatureLayout, []);
+  const owl = useMemo(owlSpot, []);
   return (
     <group name="creatures">
       {wolves.map((w, i) => (

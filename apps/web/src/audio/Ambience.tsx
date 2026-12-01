@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useThree } from '@react-three/fiber';
 import { AudioContext as ThreeAudioContext, AudioListener, AudioLoader, PositionalAudio } from 'three';
-import { creatureLayout } from '../scene/layout';
+import { owlSpot } from '../scene/layout';
 import { BIRD_GAP_S, birdPosition, CRICKET_POSITIONS, FIRE_POSITION, nextGap, OWL_GAP_S, type Vec3 } from './schedule';
 import { createCrackle, createCrickets } from './synth';
 
@@ -45,7 +45,12 @@ export function Ambience({ enabled }: { enabled: boolean }): null {
     ThreeAudioContext.setContext(ctx);
     const listener = new AudioListener();
     listener.setMasterVolume(MASTER_GAIN);
-    camera.add(listener);
+    // On the camera only while the context runs: AudioListener.updateMatrixWorld schedules ramps on its params every
+    // frame, and with a suspended context (frozen currentTime) those would pile up.
+    const attach = (on: boolean) => {
+      if (on && listener.parent !== camera) camera.add(listener);
+      else if (!on && listener.parent === camera) camera.remove(listener);
+    };
 
     // Sources stay out of the scene graph: their panners are positioned directly.
     const voice = ([x, y, z]: Vec3, v: Voice) => {
@@ -64,7 +69,7 @@ export function Ambience({ enabled }: { enabled: boolean }): null {
     createCrackle(ctx).connect(voice(FIRE_POSITION, FIRE).getOutput());
     CRICKET_POSITIONS.forEach((p, i) => createCrickets(ctx, i + 1).connect(voice(p, CRICKET).getOutput()));
 
-    const o = creatureLayout().owl;
+    const o = owlSpot();
     const owl = voice([o.x, o.eyeY, o.z], OWL);
     const bird = voice([0, 0, 0], BIRD);
 
@@ -102,11 +107,13 @@ export function Ambience({ enabled }: { enabled: boolean }): null {
     // Browsers only let audio start after a user gesture (the click that locks the pointer counts).
     let unlocked = ctx.state === 'running';
     const sync = () => {
-      if (ctx.state === 'closed') return;
+      if (ctx.state === 'closed') return attach(false);
       if (enabledRef.current && !document.hidden) {
-        if (unlocked && ctx.state !== 'running') ctx.resume().catch(noop);
-      } else if (ctx.state === 'running') {
-        ctx.suspend().catch(noop);
+        attach(ctx.state === 'running');
+        if (unlocked && ctx.state !== 'running') ctx.resume().then(sync, noop);
+      } else {
+        attach(false);
+        if (ctx.state === 'running') ctx.suspend().catch(noop);
       }
     };
     const onGesture = () => {
@@ -134,11 +141,12 @@ export function Ambience({ enabled }: { enabled: boolean }): null {
       window.removeEventListener('keydown', onGesture, true);
       document.removeEventListener('visibilitychange', sync);
       ctx.removeEventListener('statechange', onState);
-      camera.remove(listener);
+      attach(false);
       ctx.close().catch(noop);
     };
   }, [camera]);
 
+  // Also runs right after mount: applies the initial toggle and attaches the listener if the context already runs.
   useEffect(() => syncRef.current(), [enabled]);
 
   return null;

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
+import { useThree } from '@react-three/fiber';
+import { AudioListener, type Camera } from 'three';
 
 // The Web Audio graph is checked by ear; here three's audio objects are inert stand-ins.
 vi.mock('three', async (importOriginal) => {
@@ -153,6 +155,38 @@ describe('Ambience', () => {
     ctx().state = 'running';
     ctx().dispatchEvent(new Event('statechange'));
     expect(ctx().suspend).toHaveBeenCalled();
+  });
+
+  it('keeps the listener off the camera unless the context is running', async () => {
+    const seen: { camera?: Camera } = {};
+    const Probe = () => {
+      seen.camera = useThree((st) => st.camera);
+      return null;
+    };
+    const tree = (enabled: boolean) => (
+      <>
+        <Probe />
+        <Ambience enabled={enabled} />
+      </>
+    );
+    const onCamera = () => seen.camera!.children.some((c) => c instanceof AudioListener);
+    const r = await ReactThreeTestRenderer.create(tree(false));
+    expect(onCamera()).toBe(false);
+    // A context that turns running on its own while sound is off is suspended, listener still detached.
+    ctx().state = 'running';
+    ctx().dispatchEvent(new Event('statechange'));
+    expect(onCamera()).toBe(false);
+
+    await r.update(tree(true));
+    window.dispatchEvent(new Event('pointerdown'));
+    expect(ctx().resume).toHaveBeenCalled();
+    ctx().dispatchEvent(new Event('statechange')); // the browser reports 'running'
+    expect(ctx().state).toBe('running');
+    expect(onCamera()).toBe(true);
+
+    await r.update(tree(false));
+    expect(onCamera()).toBe(false);
+    await r.unmount();
   });
 
   it('closes the context on unmount and stops listening', async () => {

@@ -5,7 +5,7 @@ import type { CreatureSpot } from "../src/scene/layout";
 
 const spotAt = (deg: number): CreatureSpot => {
   const a = (deg * Math.PI) / 180;
-  return { x: Math.sin(a) * 20, z: Math.cos(a) * 20, eyeY: 1.7, yaw: 0 };
+  return { x: Math.sin(a) * 20, z: Math.cos(a) * 20, eyeY: 1.7, yaw: 0, eyeGap: 0.12, eyeSize: 0.07 };
 };
 const spots = [0, 45, 90, 135, 180, 225, 270, 315].map(spotAt);
 const base = { camForward: [0, 1] as [number, number], camPos: [0, 0] as [number, number] };

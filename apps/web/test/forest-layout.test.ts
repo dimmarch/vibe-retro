@@ -1,10 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
+  CREATURE_EYES,
   creatureLayout,
   deepTreeScale,
   distToBox,
+  EYE_HEIGHT,
   forestLayout,
   lineOfSightClear,
+  OWL_PERCHES,
+  owlSpot,
   rng,
   viewerPoints,
   type CreatureSpot,
@@ -80,20 +84,32 @@ describe('deepTreeScale', () => {
 
 describe('creatureLayout', () => {
   const c = creatureLayout();
-  const { trunks, branches } = forestLayout();
-  const all = [...c.wolves, c.owl, ...c.humanSpots];
+  const { trunks, branches, owlPerches } = forestLayout();
+  const all = [...c.wolves, ...c.owls, ...c.humanSpots];
 
-  it('has 3 wolves, an owl and at least 5 human spots at the right depth', () => {
+  it('has 3 wolves, 4 owl perches and at least 5 human spots at the right depth', () => {
     expect(c.wolves).toHaveLength(3);
+    expect(c.owls).toHaveLength(4);
     expect(c.humanSpots.length).toBeGreaterThanOrEqual(5);
     for (const s of [...c.wolves, ...c.humanSpots]) {
       expect(Math.hypot(s.x, s.z)).toBeGreaterThanOrEqual(20);
       expect(Math.hypot(s.x, s.z)).toBeLessThanOrEqual(26);
     }
-    expect(Math.hypot(c.owl.x, c.owl.z)).toBeGreaterThanOrEqual(20);
-    expect(Math.hypot(c.owl.x, c.owl.z)).toBeLessThanOrEqual(28);
-    expect(c.owl.eyeY).toBeGreaterThanOrEqual(1.9 + 0.35 - 1e-9);
-    expect(c.owl.eyeY).toBeLessThanOrEqual(4.6);
+    for (const o of c.owls) {
+      expect(Math.hypot(o.x, o.z)).toBeGreaterThanOrEqual(20);
+      expect(Math.hypot(o.x, o.z)).toBeLessThanOrEqual(28);
+    }
+  });
+
+  it('eye heights and sizes: wolves[0] has the larger eyes, the rest the original ones', () => {
+    expect(c.wolves.map((w) => [w.eyeGap, w.eyeSize])).toEqual([
+      [0.2, 0.1],
+      [0.16, 0.07],
+      [0.16, 0.07],
+    ]);
+    for (const w of c.wolves) expect(w.eyeY).toBe(EYE_HEIGHT.wolf);
+    for (const h of c.humanSpots) expect([h.eyeY, h.eyeGap, h.eyeSize]).toEqual([EYE_HEIGHT.human, 0.12, 0.07]);
+    for (const o of c.owls) expect([o.eyeGap, o.eyeSize]).toEqual([CREATURE_EYES.owl.gap, CREATURE_EYES.owl.size]);
   });
 
   it('faces the clearing and is cached', () => {
@@ -101,25 +117,52 @@ describe('creatureLayout', () => {
     expect(creatureLayout()).toBe(c);
   });
 
-  it('keeps every spot clear of trunks', () => {
-    for (const s of all) for (const t of trunks) expect(distToBox(s.x, s.z, t)).toBeGreaterThanOrEqual(0.35);
+  it('keeps every spot clear of other trunks', () => {
+    const own = new Set(owlPerches.map((p) => p.trunk));
+    for (const s of [...c.wolves, ...c.humanSpots])
+      for (const t of trunks) expect(distToBox(s.x, s.z, t)).toBeGreaterThanOrEqual(0.35);
+    for (const o of c.owls)
+      trunks.forEach((t, i) => {
+        if (!own.has(i)) expect(distToBox(o.x, o.z, t)).toBeGreaterThanOrEqual(0.35);
+      });
   });
 
-  it('keeps wolves and humans away from the board, wolves apart', () => {
-    for (const s of [...c.wolves, ...c.humanSpots]) expect(angleFromBoard(s)).toBeGreaterThanOrEqual(Math.PI / 6);
+  it('keeps wolves, humans and owls away from the board, wolves apart', () => {
+    for (const s of all) expect(angleFromBoard(s)).toBeGreaterThanOrEqual(Math.PI / 6);
     for (let i = 0; i < 3; i++)
       for (let j = i + 1; j < 3; j++) expect(angleBetween(c.wolves[i], c.wolves[j])).toBeGreaterThanOrEqual(Math.PI / 3);
   });
 
-  it('puts the owl on one branch beside its trunk', () => {
-    expect(branches).toHaveLength(1);
-    const b = branches[0];
-    const trunk = trunks.reduce((m, t) => (distToBox(c.owl.x, c.owl.z, t) < distToBox(c.owl.x, c.owl.z, m) ? t : m));
-    expect(distToBox(b.x, b.z, trunk)).toBeLessThan(0.6);
-    expect(b.y).toBeGreaterThanOrEqual(1.85);
-    expect(b.y).toBeLessThanOrEqual(4.0);
-    expect(c.owl.eyeY).toBeCloseTo(b.y + b.h / 2 + 0.35, 6);
-    expect(trunk.h).toBeGreaterThan(b.y);
+  it('spreads the 4 owl perches around the circle, each on a branch of its own deep oak', () => {
+    expect(owlPerches).toHaveLength(OWL_PERCHES.length);
+    expect(branches).toHaveLength(4);
+    for (let i = 0; i < 4; i++)
+      for (let j = i + 1; j < 4; j++) expect(angleBetween(c.owls[i], c.owls[j])).toBeGreaterThanOrEqual(Math.PI / 4);
+    owlPerches.forEach((p, i) => {
+      const trunk = trunks[p.trunk];
+      const b = branches[i];
+      expect(Math.hypot(trunk.x, trunk.z)).toBeGreaterThan(20);
+      expect(distToBox(b.x, b.z, trunk)).toBeLessThan(0.6);
+      expect(b.y + b.h / 2).toBeCloseTo(p.top, 9);
+      expect(trunk.h).toBeGreaterThan(b.y);
+      expect(c.owls[i].eyeY).toBeCloseTo(p.top + EYE_HEIGHT.owlAbovePerch, 9);
+    });
+  });
+
+  it('picks one owl perch per page load', () => {
+    const o = owlSpot();
+    expect(c.owls).toContain(o);
+    expect(owlSpot()).toBe(o);
+  });
+
+  it('builds the forest fast', async () => {
+    vi.resetModules();
+    const m = await import('../src/scene/layout');
+    const t = performance.now();
+    m.forestLayout();
+    m.creatureLayout();
+    // Generous bound (typically ~5 ms): only catches a return of the 250 ms perch search.
+    expect(performance.now() - t).toBeLessThan(150);
   });
 });
 
@@ -153,14 +196,18 @@ describe('lineOfSightClear', () => {
 });
 
 describe('creature visibility', () => {
-  it('every wolf, human spot and the owl is visible from the three viewer points', () => {
+  it('both eyes (centre ±5 cm) of every wolf, human spot and owl perch are in sight from the three viewer points', () => {
     const c = creatureLayout();
     const { trunks, crowns, bushes } = forestLayout();
     const boxes = [...trunks, ...crowns, ...bushes];
-    for (const s of [...c.wolves, ...c.humanSpots, c.owl]) {
-      for (const v of viewerPoints(Math.atan2(s.x, s.z))) {
-        expect(lineOfSightClear(v, [s.x, s.eyeY, s.z], boxes)).toBe(true);
-      }
+    for (const s of [...c.wolves, ...c.humanSpots, ...c.owls]) {
+      // Eyes sit ±gap/2 across the line to the fire.
+      const d = Math.hypot(s.x, s.z);
+      const side: [number, number] = [(s.z / d) * (s.eyeGap / 2), (-s.x / d) * (s.eyeGap / 2)];
+      for (const v of viewerPoints(Math.atan2(s.x, s.z)))
+        for (const k of [-1, 1])
+          for (const dy of [-0.05, 0, 0.05])
+            expect(lineOfSightClear(v, [s.x + k * side[0], s.eyeY + dy, s.z + k * side[1]], boxes)).toBe(true);
     }
   });
 });

@@ -8,7 +8,7 @@ vi.mock('@react-three/drei', () => ({ Stars: () => null }));
 
 import { INTERACTABLE_NAMES, World } from '../src/scene/World';
 import { boardTextMaterial } from '../src/scene/Board';
-import { decorLayout, LOG_CENTRE_Y } from '../src/scene/layout';
+import { creatureLayout, decorLayout, LOG_CENTRE_Y, owlSpot, type CreatureSpot } from '../src/scene/layout';
 import { makeLogEndTexture } from '../src/scene/textures';
 import { FIRE_LIGHT } from '../src/scene/Campfire';
 import { FOG_FAR, FOG_NEAR } from '../src/scene/SceneCanvas';
@@ -267,6 +267,43 @@ describe('creatures', () => {
         }
       }
     }
+    await r.unmount();
+  });
+});
+
+describe('creature eye placement', () => {
+  const named = (root: Object3D, n: string) => {
+    const out: Object3D[] = [];
+    root.traverse((o) => {
+      if (o.name === n) out.push(o);
+    });
+    return out;
+  };
+  const eyesOf = (g: Object3D) => {
+    g.updateWorldMatrix(true, true);
+    return named(g, 'eye').map((e) => ({ p: e.getWorldPosition(new Vector3()), s: e.scale.x }));
+  };
+  const check = (g: Object3D, spot: CreatureSpot) => {
+    const eyes = eyesOf(g);
+    expect(eyes).toHaveLength(2);
+    for (const e of eyes) {
+      expect(e.p.y).toBeCloseTo(spot.eyeY, 6);
+      expect(e.s).toBeCloseTo(spot.eyeSize, 9);
+    }
+    expect(eyes[0]!.p.distanceTo(eyes[1]!.p)).toBeCloseTo(spot.eyeGap, 6);
+  };
+
+  it('renders every eye centre at its spot eyeY with the spot gap and size; the owl sits on this load\'s perch', async () => {
+    const r = await ReactThreeTestRenderer.create(<World />);
+    const c = creatureLayout();
+    named(r.scene.instance, 'creature:wolf').forEach((g, i) => check(g, c.wolves[i]!));
+    const owl = named(r.scene.instance, 'creature:owl')[0]!;
+    expect(owl.position.x).toBeCloseTo(owlSpot().x, 9);
+    expect(owl.position.z).toBeCloseTo(owlSpot().z, 9);
+    check(owl, owlSpot());
+    const human = named(r.scene.instance, 'creature:human')[0]!;
+    const hs = c.humanSpots.find((h) => Math.abs(h.x - human.position.x) < 1e-9)!;
+    check(human, hs);
     await r.unmount();
   });
 });
