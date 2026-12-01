@@ -53,6 +53,17 @@ describe('export rendering', () => {
     `);
   });
 
+  it('renders stacks nested in markdown and html', () => {
+    const t = { ...mkCard('t', 'good', 'Верх', 'Аня', '2026-12-01T10:05:00Z'), stackId: 's1', stackPos: 0 };
+    const o1 = { ...mkCard('o1', 'good', 'Вложенная\n*вторая*', 'Боря', '2026-12-01T10:06:00Z'), stackId: 's1', stackPos: 1 };
+    const md = renderMarkdown(fixture([t, o1]));
+    expect(md).toContain('- Верх — *Аня*, 13:05 (×2)\n  - Вложенная\n    \\*вторая\\* — *Боря*, 13:06\n');
+    const html = renderHtml(fixture([t, o1]));
+    expect(html).toContain(
+      '<li><div class="text">Верх</div><div class="meta">Аня, 13:05 (×2)</div><ul class="stack"><li><div class="text">Вложенная\n*вторая*</div><div class="meta">Боря, 13:06</div></li></ul></li>',
+    );
+  });
+
   it('formats time in tz and falls back to UTC for invalid tz', () => {
     const d = new Date('2026-12-01T10:05:00Z');
     expect(formatTime(d, 'Europe/Moscow')).toBe('13:05');
