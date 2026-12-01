@@ -32,6 +32,8 @@ export function SceneCanvas({ children, onCanvas }: Props) {
         <fog attach="fog" args={[FOG_COLOR, FOG_NEAR, FOG_FAR]} />
         {children}
       </Canvas>
+      {/* Dark screen-edge vignette: the night closes in around the view (pointer-events: none). */}
+      <div className="scene-vignette" aria-hidden="true" />
     </div>
   );
 }

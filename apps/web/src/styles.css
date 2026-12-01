@@ -100,7 +100,11 @@ a { color: inherit; text-decoration: none; }
 .swatch.active { border-color: #fff; box-shadow: 0 0 0 2px #000; }
 
 .scene-canvas { position: fixed; inset: 0; z-index: 0; background: #0d1433; }
-.over-scene { position: relative; z-index: 1; min-height: 100vh; background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.45)); }
+.scene-vignette {
+  position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse 75% 70% at 50% 55%, transparent 35%, rgba(0, 0, 0, 0.75) 100%);
+}
+.over-scene { position: relative; z-index: 1; min-height: 100vh; }
 .room-overlay { position: relative; z-index: 1; padding: 16px; pointer-events: none; }
 .room-overlay > * { pointer-events: auto; }
 .room-title { display: inline-flex; align-items: center; gap: 14px; padding: 10px 16px; }
