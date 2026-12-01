@@ -15,9 +15,14 @@ export function Modal({ open, onClose, title, children }: Props) {
 
   if (!open) return null;
   // Keyboard events must not reach the 3D scene listeners behind the modal.
+  // Esc is handled here too: stopPropagation below keeps it from reaching the window listener.
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') onClose();
+    e.stopPropagation();
+  };
   const stop = (e: KeyboardEvent) => e.stopPropagation();
   return (
-    <div className="modal-backdrop" onKeyDown={stop} onKeyUp={stop}>
+    <div className="modal-backdrop" onKeyDown={onKeyDown} onKeyUp={stop}>
       <Panel className="modal" role="dialog" aria-modal="true" aria-label={title}>
         <h2 className="modal-title">{title}</h2>
         {children}
