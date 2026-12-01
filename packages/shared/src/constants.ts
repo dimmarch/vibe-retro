@@ -53,3 +53,6 @@ export const SCENE = {
   logCount: 5,
   seatsPerLog: 2,
 } as const;
+
+export const BAN_MS = 10 * 60 * 1000;
+export const CLOSE_BANNED = 4403;

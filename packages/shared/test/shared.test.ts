@@ -1,7 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import { describe, expect, test } from 'vitest';
 import {
   BOARD,
+  type CardDto,
   CreateCardBody,
+  MergeStacksBody,
+  groupStacks,
   CreateUserBody,
   ClientMessageSchema,
   OutfitSchema,
@@ -132,4 +136,19 @@ describe('protocol', () => {
     expect(photoUrl({ kind: 'upload', ref: 'x.webp' })).toBe('/api/photos/x.webp');
     expect(photoUrl({ kind: 'preset', ref: 'p1.webp' })).toBe('/api/presets/photos/p1.webp');
   });
+});
+
+const c = (id: string, createdAt: string, stackId: string | null = null, stackPos: number | null = null) =>
+  ({ id, roomId: 'r', type: 'good', text: id, author: { id: 'u', name: 'U', avatar: { kind: 'preset', ref: 'p' } },
+     createdAt, updatedAt: createdAt, stackId, stackPos }) as CardDto;
+
+test('groupStacks keeps singles and orders stacks by their top card', () => {
+  const s = groupStacks([c('a', '2026-01-01T00:00:03Z'), c('b', '2026-01-01T00:00:01Z', 'S', 1), c('d', '2026-01-01T00:00:02Z', 'S', 0)]);
+  expect(s.map((x) => [x.id, x.top.id, x.cards.map((k) => k.id)])).toEqual([
+    ['S', 'd', ['d', 'b']],
+    ['a', 'a', ['a']],
+  ]);
+});
+test('MergeStacksBody requires whole', () => {
+  expect(MergeStacksBody.safeParse({ sourceId: randomUUID(), targetId: randomUUID() }).success).toBe(false);
 });
