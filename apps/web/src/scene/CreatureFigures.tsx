@@ -84,7 +84,7 @@ function Wolf({ spot, seed, sitting }: { spot: CreatureSpot; seed: number; sitti
 function Owl({ spot }: { spot: CreatureSpot }) {
   const ref = useRef<Group>(null);
   useFrame(({ clock }) => blink(ref.current, clock.elapsedTime, 77));
-  // eyeY is the eye height; the body sits 0.35 m below it, on the branch.
+  // The body stands on the branch, 0.35 m below the spot's eyeY; the eyes sit 0.47 m above that base.
   const base = spot.eyeY - 0.35;
   return (
     <group ref={ref} name="creature:owl" position={[spot.x, base, spot.z]} rotation-y={spot.yaw}>
@@ -106,7 +106,7 @@ function Human({ spots }: { spots: CreatureSpot[] }) {
     hiddenS: 0,
   });
   const tmp = useMemo(() => ({ dir: new Vector3(), pos: new Vector3() }), []);
-  useFrame(({ camera, clock }, dt) => {
+  useFrame(({ camera }, dt) => {
     const g = ref.current;
     if (!g) return;
     const cur = spots[state.current.spot]!;
@@ -131,7 +131,6 @@ function Human({ spots }: { spots: CreatureSpot[] }) {
     g.position.set(sp.x, 0, sp.z);
     g.rotation.y = sp.yaw;
     g.visible = next.visible;
-    blink(g, clock.elapsedTime, 31);
   });
   const sp = spots[state.current.spot]!;
   const eyeY = sp.eyeY;

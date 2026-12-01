@@ -271,6 +271,23 @@ describe('creatures', () => {
   });
 });
 
+describe('human eyes', () => {
+  it('never blink: eyes stay visible well past the longest blink gap', async () => {
+    const r = await ReactThreeTestRenderer.create(<World />);
+    const human = r.scene.instance.getObjectByName('creature:human')!;
+    const eyes: Object3D[] = [];
+    human.traverse((o) => {
+      if (o.name === 'eye') eyes.push(o);
+    });
+    expect(eyes.length).toBeGreaterThanOrEqual(2);
+    for (let i = 0; i < 100; i++) {
+      await r.advanceFrames(1, 0.1);
+      for (const e of eyes) expect(e.visible).toBe(true);
+    }
+    await r.unmount();
+  });
+});
+
 describe('night lighting', () => {
   const lights = async () => {
     const r = await ReactThreeTestRenderer.create(<World />);
