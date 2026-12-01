@@ -11,7 +11,7 @@
   --night-bottom: #1a1330;
   --shadow: 4px 4px 0 #000;
   --font-pixel: 'Press Start 2P', monospace;
-  --font-text: 'Pixelify Sans', monospace;
+  --font-text: 'JetBrains Mono', monospace;
 }
 
 * { box-sizing: border-box; border-radius: 0; }
@@ -20,7 +20,7 @@ html, body, #root { height: 100%; margin: 0; }
 
 body {
   font-family: var(--font-text);
-  font-size: 22px;
+  font-size: 16px;
   color: var(--text);
   background: var(--night-top);
 }
@@ -60,7 +60,7 @@ a { color: inherit; text-decoration: none; }
 
 .input {
   font-family: var(--font-text);
-  font-size: 22px;
+  font-size: 16px;
   color: var(--text);
   background: var(--wood-dark);
   border: 4px solid var(--wood-edge);

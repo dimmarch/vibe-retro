@@ -88,7 +88,7 @@ export function makePixelTexture(kind: PixelKind, baseHex: string, seed = 1): Ca
   return tex;
 }
 
-export const NAME_FONT = '36px "Pixelify Sans", monospace';
+export const NAME_FONT = 'bold 32px "JetBrains Mono", monospace';
 
 let nameFontLoad: Promise<unknown> | null = null;
 /** Resolves once the name-plate web font is usable in canvas (or immediately where the Font Loading API is absent). */
