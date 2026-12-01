@@ -4,6 +4,7 @@ import { photoUrl } from '@campfire/shared';
 import { useRoom } from '../state/room';
 import { useUi } from '../state/ui';
 import { Button } from './Button';
+import { ExportMenu } from './ExportMenu';
 import { Modal } from './Modal';
 import { Panel } from './Panel';
 
@@ -82,9 +83,7 @@ export function Hud({ nearSeatId, onSit, onStand, onReconnect }: Props) {
             Сесть
           </Button>
         )}
-        <Button disabled title="Скоро">
-          Экспорт ▾
-        </Button>
+        <ExportMenu />
         <Button onMouseDown={noFocus} onClick={() => openModal('intro')}>
           Изменить себя
         </Button>

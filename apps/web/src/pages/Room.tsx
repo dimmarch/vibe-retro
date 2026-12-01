@@ -7,15 +7,17 @@ import { RoomSession } from '../net/session';
 import { LocalPlayer, type LocalSelf } from '../scene/LocalPlayer';
 import { RemotePlayers } from '../scene/RemotePlayers';
 import { SceneCanvas } from '../scene/SceneCanvas';
+import { BoardCards } from '../scene/BoardCards';
 import { World } from '../scene/World';
 import { useIdentity } from '../state/identity';
 import { nearestFreeSeat, useRoom } from '../state/room';
 import { useUi } from '../state/ui';
+import { BoardOverlay } from '../ui/BoardOverlay';
 import { Button } from '../ui/Button';
+import { CardModal } from '../ui/CardModal';
 import { ControlsHint } from '../ui/ControlsHint';
 import { Hud } from '../ui/Hud';
 import { IntroModal } from '../ui/IntroModal';
-import { Modal } from '../ui/Modal';
 import { Panel } from '../ui/Panel';
 
 const wsUrl = (roomId: string, userId: string) => {
@@ -74,24 +76,6 @@ function useRealtime(room: RoomDto, userId: string | null) {
   return { localSelf, seats, nearSeatId, onTransform, onSit, onStand, onReconnect };
 }
 
-/** Stand-in for the card / board modals until Task 13. */
-function PlaceholderOverlay() {
-  const modal = useUi((s) => s.modal);
-  const closeModal = useUi((s) => s.closeModal);
-  const what = modal === 'card' ? 'карточка' : modal === 'board' ? 'доска' : null;
-  return (
-    <Modal
-      open={what !== null}
-      onClose={closeModal}
-      title={modal === 'card' ? 'Карточка' : 'Доска'}
-      className="placeholder-modal"
-    >
-      <p>Скоро здесь будет {what}.</p>
-      <Button onClick={closeModal}>Закрыть</Button>
-    </Modal>
-  );
-}
-
 function RoomScene({ room }: { room: RoomDto }) {
   const status = useIdentity((s) => s.status);
   const userId = useIdentity((s) => s.userId);
@@ -116,7 +100,7 @@ function RoomScene({ room }: { room: RoomDto }) {
   return (
     <>
       <SceneCanvas onCanvas={setCanvas}>
-        <World idle={!ready} />
+        <World idle={!ready} boardContent={ready ? <BoardCards /> : undefined} />
         {ready && rt.localSelf && (
           <LocalPlayer
             self={rt.localSelf}
@@ -144,7 +128,8 @@ function RoomScene({ room }: { room: RoomDto }) {
         onDone={closeModal}
         onClose={ready ? closeModal : undefined}
       />
-      <PlaceholderOverlay />
+      {ready && <CardModal />}
+      {ready && <BoardOverlay />}
     </>
   );
 }
