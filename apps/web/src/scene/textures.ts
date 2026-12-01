@@ -55,6 +55,37 @@ function pattern(kind: PixelKind, x: number, y: number, columnShade: number[]): 
   }
 }
 
+/** Colour of pixel (x, y) of a 16×16 cut log end: growth rings around the centre, bark rim outside. */
+export function logEndColor(x: number, y: number): string {
+  const d = Math.hypot(x - 7.5, y - 7.5);
+  return d > 6.6 ? '#5a3a20' : Math.round(d) % 3 === 0 ? '#9c7244' : '#c49a64';
+}
+
+let logEnd: CanvasTexture | null = null;
+
+/** Cut end of a log or stump (pixel growth rings); maps onto a cylinder cap's circular UVs. One shared texture. */
+export function makeLogEndTexture(): CanvasTexture {
+  if (logEnd) return logEnd;
+  const canvas = document.createElement('canvas');
+  canvas.width = SIZE;
+  canvas.height = SIZE;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    for (let y = 0; y < SIZE; y++) {
+      for (let x = 0; x < SIZE; x++) {
+        ctx.fillStyle = logEndColor(x, y);
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+  }
+  logEnd = new CanvasTexture(canvas);
+  logEnd.magFilter = NearestFilter;
+  logEnd.minFilter = NearestFilter;
+  logEnd.generateMipmaps = false;
+  logEnd.colorSpace = SRGBColorSpace;
+  return logEnd;
+}
+
 /** 16×16 procedural low-res texture with ±12% brightness noise, nearest filtering, cached by `kind|hex|seed`. */
 export function makePixelTexture(kind: PixelKind, baseHex: string, seed = 1): CanvasTexture {
   const key = `${kind}|${baseHex}|${seed}`;

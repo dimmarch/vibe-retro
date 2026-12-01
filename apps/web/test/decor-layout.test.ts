@@ -16,7 +16,21 @@ const corners = (b: LayoutBox) =>
 
 describe('decorLayout', () => {
   it('has exactly the five kinds', () => {
-    expect(decorLayout().map((p) => p.kind).sort()).toEqual(['camp', 'canoe', 'clothesline', 'kitchen', 'woodpile']);
+    expect(decorLayout().map((p) => p.kind).sort()).toEqual(['camp', 'canoe', 'clothesline', 'rest', 'woodpile']);
+  });
+
+  it('puts the rest spot (cooler + chair) between the camp and the clothesline, clear of both', () => {
+    const angle = (x: number, z: number) => ((Math.atan2(x, z) * 180) / Math.PI + 360) % 360;
+    const by = (k: string) => decorLayout().find((p) => p.kind === k)!;
+    const rest = by('rest');
+    const a = angle(rest.x, rest.z);
+    const campMax = Math.max(...by('camp').solids.map((b) => angle(b.x, b.z)));
+    const lineMin = Math.min(...by('clothesline').solids.map((b) => angle(b.x, b.z)));
+    expect(a).toBeGreaterThan(campMax);
+    expect(a).toBeLessThan(lineMin);
+    for (const k of ['camp', 'clothesline'])
+      for (const o of by(k).solids)
+        for (const s of rest.solids) for (const [cx, cz] of corners(s)) expect(distToBox(cx, cz, o)).toBeGreaterThanOrEqual(1);
   });
 
   it('keeps every solid corner inside 11.5 m', () => {

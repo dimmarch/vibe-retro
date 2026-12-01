@@ -17,7 +17,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { decorLayout, type DecorKind } from './layout';
-import { makePixelTexture, type PixelKind } from './textures';
+import { makeLogEndTexture, makePixelTexture, type PixelKind } from './textures';
 
 /*
  * Clearing props, ported from docs/superpowers/specs/assets/2026-12-01-camp-decor-mockup.html
@@ -124,10 +124,16 @@ function glow(hex: string): Material {
   return m;
 }
 
+/** Cut wood (log ends, stump top): growth rings, shared with the seat logs. */
+const rings = lazy(() => new MeshLambertMaterial({ map: makeLogEndTexture() }));
+/** Same rings for an upward-facing cut (stump top): warmed up, since the bluish sky light washes a level cut out to grey. */
+const ringsUp = lazy(() => new MeshLambertMaterial({ map: makeLogEndTexture(), color: '#ffc890' }));
+
 function B({ s, p, m, r }: { s: V3; p: V3; m: Material; r?: Rot }) {
   return <mesh geometry={boxGeo(...s)} material={m} position={p} rotation={r} />;
 }
-function Cy({ radius, h, p, m, r, seg = 8 }: { radius: number; h: number; p: V3; m: Material; r?: Rot; seg?: number }) {
+/** `m` may be [side, top cap, bottom cap] (CylinderGeometry groups). */
+function Cy({ radius, h, p, m, r, seg = 8 }: { radius: number; h: number; p: V3; m: Material | Material[]; r?: Rot; seg?: number }) {
   return <mesh geometry={cylGeo(radius, h, seg)} material={m} position={p} rotation={r} />;
 }
 const UP = new Vector3(0, 1, 0);
@@ -276,17 +282,16 @@ const pileLogs = lazy(() =>
   merge(
     PILE_LOGS.flatMap((l) => {
       const at = xform(l.p, [0, l.ry, l.tilt]);
-      const grain = cylGeo(l.R * 0.8, 0.02, 8);
+      const grain = cylGeo(l.R * 0.9, 0.02, 8);
       return [
         { g: cylGeo(l.R, l.len, 8), m: mat(l.col, 'bark'), at: xform([0, 0, 0], ALONG_Z, at) },
-        ...[-1, 1].map((s) => ({ g: grain, m: mat('#d8b47a', 'planks'), at: xform([0, 0, s * (l.len / 2 + 0.005)], ALONG_Z, at) })),
+        ...[-1, 1].map((s) => ({ g: grain, m: rings(), at: xform([0, 0, s * (l.len / 2 + 0.005)], ALONG_Z, at) })),
       ];
     }),
   ),
 );
 
 function Woodpile() {
-  const grain = mat('#d8b47a', 'planks');
   const stake = mat(WOOD_DARK, 'bark');
   const bx = 1.45;
   const bz = 0.7;
@@ -299,11 +304,11 @@ function Woodpile() {
       <Stick a={[0.78, 0, 0]} b={[0.8, 0.85, 0]} t={0.07} m={stake} />
       {/* a log that rolled off to the right */}
       <group position={[0.95, 0.13, 0.35]} rotation-y={0.9}>
-        <Cy radius={0.13} h={0.8} p={[0, 0, 0]} r={ALONG_Z} m={mat('#8a5a3a', 'bark')} />
+        <Cy radius={0.13} h={0.8} p={[0, 0, 0]} r={ALONG_Z} m={[mat('#8a5a3a', 'bark'), rings(), rings()]} />
       </group>
       {/* chopping block with a big axe driven into it */}
       <Cy radius={0.32} h={top} p={[bx, top / 2, bz]} m={mat('#7a5030', 'bark')} seg={10} />
-      <Cy radius={0.28} h={0.02} p={[bx, top + 0.005, bz]} m={grain} seg={10} />
+      <Cy radius={0.3} h={0.02} p={[bx, top + 0.005, bz]} m={ringsUp()} seg={12} />
       <group position={[bx - 0.08, top + 0.155, bz]} rotation={[0, 0.5, 0.32]}>
         <B s={[0.11, 0.1, 0.08]} p={[0, 0, 0]} m={mat('#4a4f58', 'stone')} />
         <B s={[0.08, 0.06, 0.07]} p={[0, 0.07, 0]} m={mat('#3e434c', 'stone')} />
@@ -328,20 +333,16 @@ function Woodpile() {
   );
 }
 
-// ---- kitchen ---------------------------------------------------------------------------------
-function Kitchen() {
-  const cx = -1.05;
+// ---- rest spot: cooler with a lantern, folding chair -------------------------------------------
+function Rest() {
+  const cx = -0.5;
   const white = mat('#f0f0f0');
   const black = mat('#2a2a2a', 'stone');
   const frame = mat('#8a8f98', 'stone');
   const canvas = mat('#2f6f6a');
-  const chain = mat('#555555', 'stone');
   const SY = 0.46;
   const F = 0.22;
   const BK = -0.2;
-  const fx = 0.75;
-  const fz = -0.45;
-  const apex: V3 = [fx, 1.05, fz];
   return (
     <>
       {/* cooler with a lantern on top */}
@@ -355,7 +356,7 @@ function Kitchen() {
       <B s={[0.12, 0.04, 0.12]} p={[cx + 0.18, 0.68, 0]} m={black} />
       <Stick a={[cx + 0.13, 0.7, 0]} b={[cx + 0.23, 0.7, 0]} t={0.015} m={black} />
       {/* folding chair: X legs, armrests, canvas seat and back */}
-      <group position={[0.1, 0, 0.7]} rotation-y={-0.4}>
+      <group position={[0.55, 0, 0.45]} rotation-y={-0.4}>
         {[-1, 1].map((s) => {
           const x = s * 0.24;
           return (
@@ -370,46 +371,6 @@ function Kitchen() {
         <B s={[0.48, 0.03, F - BK]} p={[0, SY, (F + BK) / 2]} m={canvas} />
         <B s={[0.48, 0.34, 0.025]} p={[0, 0.76, BK - 0.065]} r={[-0.2, 0, 0]} m={canvas} />
       </group>
-      {/* stone ring with embers */}
-      {Array.from({ length: 9 }, (_, i) => {
-        const a = (i / 9) * Math.PI * 2;
-        return (
-          <B
-            key={i}
-            s={[0.13, 0.09, 0.11]}
-            p={[fx + Math.sin(a) * 0.3, 0.045, fz + Math.cos(a) * 0.3]}
-            r={[0, a, 0]}
-            m={mat('#6f7076', 'stone')}
-          />
-        );
-      })}
-      {Array.from({ length: 7 }, (_, i) => (
-        <B
-          key={i}
-          s={[0.12, 0.04, 0.06]}
-          p={[fx + Math.sin(i * 2.4) * 0.12, 0.03, fz + Math.cos(i * 1.9) * 0.12]}
-          r={[0, i, 0]}
-          m={i % 2 ? glow('#e0581a') : mat('#2a201c', 'stone')}
-        />
-      ))}
-      {/* tripod with a pot hanging on a chain */}
-      {[0, 1, 2].map((i) => {
-        const a = i * 2.094 + 0.3;
-        return (
-          <Stick
-            key={i}
-            a={[fx + Math.sin(a) * 0.48, 0, fz + Math.cos(a) * 0.48]}
-            b={[apex[0] + Math.sin(a) * 0.04, apex[1] + 0.08, apex[2] + Math.cos(a) * 0.04]}
-            t={0.04}
-            m={mat(WOOD_DARK, 'bark')}
-          />
-        );
-      })}
-      <Stick a={apex} b={[fx, 0.58, fz]} t={0.012} m={chain} />
-      <Cy radius={0.14} h={0.18} p={[fx, 0.42, fz]} m={mat('#2f2f2f', 'stone')} seg={12} />
-      <Cy radius={0.145} h={0.02} p={[fx, 0.52, fz]} m={mat('#4a4a4a', 'stone')} seg={12} />
-      <Stick a={[fx - 0.14, 0.52, fz]} b={[fx, 0.6, fz]} t={0.012} m={chain} />
-      <Stick a={[fx + 0.14, 0.52, fz]} b={[fx, 0.6, fz]} t={0.012} m={chain} />
     </>
   );
 }
@@ -547,7 +508,7 @@ function Clothesline() {
 const PROPS: Record<DecorKind, () => ReactNode> = {
   camp: Camp,
   woodpile: Woodpile,
-  kitchen: Kitchen,
+  rest: Rest,
   canoe: Canoe,
   clothesline: Clothesline,
 };

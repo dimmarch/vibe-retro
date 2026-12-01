@@ -35,7 +35,7 @@ import {
 import { FOG_COLOR } from './SceneCanvas';
 import { Campfire, glowSpriteMaterial } from './Campfire';
 import { Decor } from './Decor';
-import { makePixelTexture, makeTiledTexture } from './textures';
+import { makeLogEndTexture, makePixelTexture, makeTiledTexture } from './textures';
 
 /** `userData.interact` tags of interactable meshes (raycast targets of the F action). */
 export const INTERACTABLE_NAMES = {
@@ -67,30 +67,6 @@ const geo = {
   lantern: new BoxGeometry(0.12, 0.16, 0.12),
 };
 
-/** Cut end of a log: pixel growth rings. */
-function logEndTexture(): CanvasTexture {
-  const size = 16;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    for (let y = 0; y < size; y++) {
-      for (let x = 0; x < size; x++) {
-        const d = Math.hypot(x - 7.5, y - 7.5);
-        ctx.fillStyle = d > 6.6 ? '#5a3a20' : Math.round(d) % 3 === 0 ? '#9c7244' : '#c49a64';
-        ctx.fillRect(x, y, 1, 1);
-      }
-    }
-  }
-  const tex = new CanvasTexture(canvas);
-  tex.magFilter = NearestFilter;
-  tex.minFilter = NearestFilter;
-  tex.generateMipmaps = false;
-  tex.colorSpace = SRGBColorSpace;
-  return tex;
-}
-
 function groundTexture(): CanvasTexture {
   // Own clone with mipmaps: crisp pixels up close, no shimmer towards the horizon.
   const tex = makePixelTexture('grass', '#5d8f3b').clone();
@@ -109,7 +85,7 @@ const mat = {
   ground: new MeshLambertMaterial({ map: groundTexture() }),
   clearing: new MeshLambertMaterial({ map: makePixelTexture('stone', '#6e5a44', 2) }),
   bark: new MeshLambertMaterial({ map: makePixelTexture('bark', '#6b4628', 3) }),
-  logEnd: new MeshLambertMaterial({ map: logEndTexture() }),
+  logEnd: new MeshLambertMaterial({ map: makeLogEndTexture() }),
   hitbox: new MeshBasicMaterial({ visible: false }),
   trunk: new MeshLambertMaterial({ map: makeTiledTexture('bark', '#5a3c22', 1, 3, 9) }),
   leaves: new MeshLambertMaterial({ map: makeTiledTexture('leaves', '#ffffff', 2, 2, 11) }),

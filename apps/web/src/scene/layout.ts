@@ -74,7 +74,7 @@ export type ForestLayout = {
   silhouettes: LayoutBox[];
 };
 
-export type DecorKind = 'camp' | 'woodpile' | 'kitchen' | 'canoe' | 'clothesline';
+export type DecorKind = 'camp' | 'woodpile' | 'rest' | 'canoe' | 'clothesline';
 /** `solids` are in world coordinates. */
 export type DecorPlacement = { kind: DecorKind; x: number; z: number; yaw: number; solids: LayoutBox[] };
 
@@ -106,13 +106,13 @@ const DECOR_DEFS: { kind: DecorKind; deg: number; dist: number; boxes: LocalBox[
     ],
   },
   {
-    kind: 'kitchen',
-    deg: 252,
-    dist: 8.8,
+    // Rest spot between the camp's backpacks and the clothesline: a cooler with a lantern and a folding chair.
+    kind: 'rest',
+    deg: 72,
+    dist: 9.8,
     boxes: [
-      { x: -1.05, z: 0, w: 0.7, d: 0.42 }, // cooler
-      { x: 0.1, z: 0.7, w: 0.5, d: 0.45, yaw: -0.4 }, // chair
-      { x: 0.75, z: -0.45, w: 1.0, d: 1.0 }, // tripod ring r 0.5
+      { x: -0.5, z: 0, w: 0.7, d: 0.42 }, // cooler
+      { x: 0.55, z: 0.45, w: 0.5, d: 0.45, yaw: -0.4 }, // chair
     ],
   },
   { kind: 'canoe', deg: 288, dist: 9.9, boxes: [{ x: 0, z: 0, w: 3.8, d: 0.9 }] }, // long axis = tangent
