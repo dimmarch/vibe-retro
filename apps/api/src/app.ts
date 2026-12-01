@@ -6,6 +6,7 @@ import type { Config } from './config';
 import type { Db } from './db/client';
 import { users } from './db/schema';
 import { HttpError } from './errors';
+import { adminRoutes } from './routes/admin';
 import { cardRoutes } from './routes/cards';
 import { exportRoutes } from './routes/export';
 import { photoRoutes } from './routes/photos';
@@ -85,6 +86,7 @@ export async function buildApp(deps: AppDeps, opts: BuildAppOptions = {}): Promi
       await api.register(presetRoutes);
       await api.register(roomRoutes);
       await api.register(cardRoutes);
+      await api.register(adminRoutes);
       await api.register(exportRoutes);
     },
     { prefix: '/api' },

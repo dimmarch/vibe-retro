@@ -6,6 +6,7 @@ import { requireUserId } from '../app';
 import { cards, rooms } from '../db/schema';
 import { HttpError } from '../errors';
 import { getCardWithAuthor, listRoomCards } from '../services/cards';
+import { assertNotBanned } from './admin';
 import { ROOM_ID_RE } from './rooms';
 
 export { toCardDto, listRoomCards } from '../services/cards';
@@ -15,7 +16,7 @@ const NO_ROOM = 'Комната не найдена';
 const NO_CARD = 'Карточка не найдена';
 
 export async function cardRoutes(api: FastifyInstance): Promise<void> {
-  const { db, broadcaster } = api.deps;
+  const { db, broadcaster, moderator } = api.deps;
 
   const assertRoom = async (id: string) => {
     if (!ROOM_ID_RE.test(id)) throw new HttpError(404, NO_ROOM);
@@ -32,6 +33,7 @@ export async function cardRoutes(api: FastifyInstance): Promise<void> {
     const userId = await requireUserId(req);
     const body = CreateCardBody.parse(req.body);
     await assertRoom(req.params.id);
+    assertNotBanned(moderator, req.params.id, userId);
     const id = randomUUID();
     await db.insert(cards).values({
       id,
@@ -51,6 +53,9 @@ export async function cardRoutes(api: FastifyInstance): Promise<void> {
     const { id } = req.params;
     if (!UUID_RE.test(id)) throw new HttpError(404, NO_CARD);
     const body = UpdateCardBody.parse(req.body);
+    const [existing] = await db.select({ roomId: cards.roomId }).from(cards).where(eq(cards.id, id)).limit(1);
+    if (!existing) throw new HttpError(404, NO_CARD);
+    assertNotBanned(moderator, existing.roomId, userId);
     const updated = await db
       .update(cards)
       .set({
@@ -68,9 +73,12 @@ export async function cardRoutes(api: FastifyInstance): Promise<void> {
   });
 
   api.delete<{ Params: { id: string } }>('/cards/:id', async (req, reply) => {
-    await requireUserId(req);
+    const userId = await requireUserId(req);
     const { id } = req.params;
     if (!UUID_RE.test(id)) throw new HttpError(404, NO_CARD);
+    const [existing] = await db.select({ roomId: cards.roomId }).from(cards).where(eq(cards.id, id)).limit(1);
+    if (!existing) throw new HttpError(404, NO_CARD);
+    assertNotBanned(moderator, existing.roomId, userId);
     const [row] = await db.delete(cards).where(eq(cards.id, id)).returning({ roomId: cards.roomId });
     if (!row) throw new HttpError(404, NO_CARD);
     broadcaster.broadcast(row.roomId, { t: 'card_deleted', cardId: id });

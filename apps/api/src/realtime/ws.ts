@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
 import { WebSocket, WebSocketServer } from 'ws';
-import { ClientMessageSchema, type ServerMessage } from '@campfire/shared';
+import { CLOSE_BANNED, ClientMessageSchema, type ServerMessage } from '@campfire/shared';
 import type { Db } from '../db/client';
 import { roomVisits, rooms, users } from '../db/schema';
 import { ROOM_ID_RE } from '../routes/rooms';
@@ -92,6 +92,12 @@ export function attachWs(app: FastifyInstance, hub: PresenceHub, db: Db): void {
     const send = (msg: ServerMessage) => {
       if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
     };
+    const bannedUntil = hub.bannedUntil(roomId, userId);
+    if (bannedUntil !== null) {
+      ws.close(CLOSE_BANNED, 'banned:' + new Date(bannedUntil).toISOString());
+      return;
+    }
+    hub.setAdmin(roomId, roomRow.adminId);
     const presence = hub.room(roomId);
     const connId = randomUUID();
     const { participant, isNew, replacedConnId } = presence.join(toUserDto(userRow), connId);
@@ -102,9 +108,15 @@ export function attachWs(app: FastifyInstance, hub: PresenceHub, db: Db): void {
       old?.close(CLOSE_REPLACED);
       hub.removeConn(roomId, replacedConnId);
     }
-    hub.addConn(roomId, { connId, userId, send, close: (code) => ws.close(code) });
+    hub.addConn(roomId, { connId, userId, send, close: (code, reason) => ws.close(code, reason) });
 
-    send({ t: 'welcome', self: participant, adminId: roomRow.adminId, bans: [], ...presence.snapshot() });
+    send({
+      t: 'welcome',
+      self: participant,
+      adminId: roomRow.adminId,
+      bans: userId === roomRow.adminId ? hub.bans(roomId) : [],
+      ...presence.snapshot(),
+    });
     // participant_joined is an upsert on the client: on a rejoin within grace it flips the user back online.
     hub.broadcastOthers(roomId, userId, { t: 'participant_joined', participant });
     if (isNew && participant.seatId) {
