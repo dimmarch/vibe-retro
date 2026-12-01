@@ -41,9 +41,26 @@ function CardFace({ card }: { card: CardDto }) {
 
 type Zoom = { id: string; left: number; top: number; width: number; origin: string };
 
-function CardEditor({ card, onCancel, onDelete }: { card: CardDto; onCancel(): void; onDelete(): void }) {
-  const [text, setText] = useState(card.text);
-  const [type, setType] = useState<CardType>(card.type);
+/** Unsaved edits of one card; `type: null` = not changed locally (follows the card's current type). */
+type Draft = { text: string; type: CardType | null };
+
+function CardEditor({
+  card,
+  draft,
+  onDraft,
+  onCancel,
+  onDelete,
+}: {
+  card: CardDto;
+  draft: Draft;
+  onDraft(d: Draft): void;
+  onCancel(): void;
+  onDelete(): void;
+}) {
+  const { text } = draft;
+  const type = draft.type ?? card.type;
+  const setText = (t: string) => onDraft({ ...draft, text: t });
+  const setType = (t: CardType) => onDraft({ ...draft, type: t });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const canSave = cardTextValid(text) && !busy;
@@ -100,6 +117,9 @@ function BoardOverlayView() {
   const cards = useRoom((s) => s.cards);
   const closeModal = useUi((s) => s.closeModal);
   const [editingId, setEditingId] = useState<string | null>(null);
+  // Lives here, not in CardEditor: a remote type change moves the card (and its editor) to another column,
+  // which remounts the editor.
+  const [draft, setDraft] = useState<Draft>({ text: '', type: null });
   const [confirming, setConfirming] = useState(false);
   const [adding, setAdding] = useState(false);
   const [zoom, setZoom] = useState<Zoom | null>(null);
@@ -123,6 +143,7 @@ function BoardOverlayView() {
   const startEdit = (id: string) => {
     setZoom(null);
     setDeleteError(null);
+    setDraft({ text: cards[id]?.text ?? '', type: null });
     setEditingId(id);
   };
   const stopEdit = () => {
@@ -147,31 +168,34 @@ function BoardOverlayView() {
     }
   };
 
-  // Esc: leave the editor first, then the board. F closes unless the user is typing.
+  // Esc: leave the editor first, then the board. F closes unless the user is typing. Returns true if handled.
   const onKey = (e: { key: string; code: string; repeat: boolean; target: EventTarget | null } & ModifierKeys) => {
-    if (adding || confirming) return; // the nested dialog owns the keyboard
+    if (adding || confirming) return false; // the nested dialog owns the keyboard
     if (e.key === 'Escape') {
       if (editingId) stopEdit();
       else closeModal();
-    } else if (e.code === 'KeyF' && !e.repeat && !isTyping(e.target) && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      closeModal();
+      return true;
     }
+    if (e.code === 'KeyF' && !e.repeat && !isTyping(e.target) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      closeModal();
+      return true;
+    }
+    return false;
   };
   const onKeyRef = useRef(onKey);
   onKeyRef.current = onKey;
 
-  // Keys while focus is outside the overlay (e.g. on <body>) reach window directly; the scene ignores
-  // them because a modal is open, so they are ours.
+  // Capture phase on window: runs before any scene listener (whatever their registration order), and
+  // a handled key goes no further — otherwise the scene could see F after the board closed and reopen it.
   useEffect(() => {
-    const h = (e: globalThis.KeyboardEvent) => onKeyRef.current(e);
-    window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
+    const h = (e: globalThis.KeyboardEvent) => {
+      if (onKeyRef.current(e)) e.stopPropagation();
+    };
+    window.addEventListener('keydown', h, true);
+    return () => window.removeEventListener('keydown', h, true);
   }, []);
 
-  const onRootKeyDown = (e: KeyboardEvent) => {
-    onKey(e);
-    e.stopPropagation(); // never reaches the scene's window listeners
-  };
+  // Keys handled above never get here; the rest (typing, Tab…) must not reach the scene's window listeners.
   const stop = (e: KeyboardEvent) => e.stopPropagation();
 
   const hover = (card: CardDto, col: number) => (e: MouseEvent<HTMLElement>) => {
@@ -189,7 +213,7 @@ function BoardOverlayView() {
       role="dialog"
       aria-modal="true"
       aria-label="Доска"
-      onKeyDown={onRootKeyDown}
+      onKeyDown={stop}
       onKeyUp={stop}
     >
       <div className="board-overlay-head">
@@ -220,6 +244,8 @@ function BoardOverlayView() {
                     <CardEditor
                       key={card.id}
                       card={card}
+                      draft={draft}
+                      onDraft={setDraft}
                       onCancel={stopEdit}
                       onDelete={() => setConfirming(true)}
                     />

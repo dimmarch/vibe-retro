@@ -137,4 +137,40 @@ describe('BoardOverlay', () => {
     window.removeEventListener('keydown', onWindowKey);
     expect(onWindowKey).not.toHaveBeenCalled();
   });
+
+  it('keeps the unsaved draft when someone else moves the card to another column', async () => {
+    vi.mocked(api.updateCard).mockImplementation(async (id, body) => ({ ...cards[0]!, id, ...body }) as CardDto);
+    const user = userEvent.setup();
+    render(<BoardOverlay />);
+    await user.click(screen.getByText('Классный релиз'));
+    await user.type(screen.getByLabelText('Текст карточки'), ' и быстрый');
+
+    const moved = { ...cards[0]!, type: 'bad' as const, updatedAt: '2026-12-01T11:00:00.000Z' };
+    act(() => useRoom.getState().apply({ t: 'card_updated', card: moved }));
+
+    const area = within(column('Плохо')).getByLabelText('Текст карточки');
+    expect(area).toHaveValue('Классный релиз и быстрый');
+    // The type was not touched locally, so the editor follows the remote change.
+    const types = within(screen.getByRole('group', { name: 'Тип карточки' }));
+    expect(types.getByRole('button', { name: 'Плохо' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+    expect(api.updateCard).toHaveBeenCalledWith('c1', { text: 'Классный релиз и быстрый', type: 'bad' });
+  });
+
+  it('handles F before scene listeners on window, so the board does not reopen', () => {
+    // Stands in for the scene's F handler (registered after the overlay): F at the board opens it.
+    const scene = (e: KeyboardEvent) => {
+      if (e.code === 'KeyF' && useUi.getState().modal === null) useUi.getState().openModal('board');
+    };
+    render(<BoardOverlay />);
+    window.addEventListener('keydown', scene);
+    try {
+      act(() => {
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', code: 'KeyF', bubbles: true }));
+      });
+    } finally {
+      window.removeEventListener('keydown', scene);
+    }
+    expect(useUi.getState().modal).toBeNull();
+  });
 });
