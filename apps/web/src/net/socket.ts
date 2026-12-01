@@ -1,6 +1,7 @@
 import type { ClientMessage, ServerMessage } from '@campfire/shared';
 
-export type SocketStatus = 'connecting' | 'open' | 'closed' | 'replaced';
+/** `not_found`: the server closed with 4404 (room or user unknown) — the owner re-checks both. */
+export type SocketStatus = 'connecting' | 'open' | 'closed' | 'replaced' | 'not_found';
 
 export const RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000, 8000] as const;
 export const CLOSE_REPLACED = 4001;
@@ -76,7 +77,7 @@ export class RoomSocket {
         return;
       }
       if (e.code === CLOSE_NOT_FOUND) {
-        this.opts.onStatus('closed');
+        this.opts.onStatus('not_found');
         return;
       }
       this.opts.onStatus('connecting');

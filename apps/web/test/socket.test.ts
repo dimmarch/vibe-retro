@@ -134,13 +134,13 @@ describe('RoomSocket', () => {
     expect(statuses.at(-1)).toBe('replaced');
   });
 
-  it('does not reconnect after close 4404 and reports closed', () => {
+  it('does not reconnect after close 4404 and reports not_found', () => {
     const { socket, statuses } = make();
     socket.connect();
     last().drop(4404);
     vi.advanceTimersByTime(60_000);
     expect(FakeWebSocket.instances).toHaveLength(1);
-    expect(statuses.at(-1)).toBe('closed');
+    expect(statuses.at(-1)).toBe('not_found');
   });
 
   it('close() stops reconnecting', () => {

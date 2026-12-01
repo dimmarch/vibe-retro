@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { SCENE, SEATS, type CardDto, type ParticipantDto, type RoomDto, type ServerMessage } from '@campfire/shared';
 
-export type Connection = 'idle' | 'connecting' | 'open' | 'closed' | 'replaced';
+export type Connection = 'idle' | 'connecting' | 'open' | 'closed' | 'replaced' | 'not_found';
 
 type RoomState = {
   room: RoomDto | null;

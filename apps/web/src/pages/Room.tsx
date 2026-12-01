@@ -20,6 +20,9 @@ import { Hud } from '../ui/Hud';
 import { IntroModal } from '../ui/IntroModal';
 import { Panel } from '../ui/Panel';
 
+/** Pause before reconnecting when a 4404 turned out to be transient (room and user both still exist). */
+const NOT_FOUND_RECONNECT_MS = 1000;
+
 const wsUrl = (roomId: string, userId: string) => {
   const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
   const q = new URLSearchParams({ room: roomId, user: userId });
@@ -30,7 +33,7 @@ const wsUrl = (roomId: string, userId: string) => {
  * Realtime presence for a ready user (see RoomSession for what happens on each welcome).
  * The local seat changes only when the server confirms it (`seat_changed`).
  */
-function useRealtime(room: RoomDto, userId: string | null) {
+function useRealtime(room: RoomDto, userId: string | null, onRoomGone: () => void) {
   const session = useRef<RoomSession | null>(null);
   const localPos = useRef<[number, number] | null>(null);
   const [nearSeatId, setNearSeatId] = useState<string | null>(null);
@@ -67,6 +70,24 @@ function useRealtime(room: RoomDto, userId: string | null) {
   const onStand = useCallback(() => session.current?.stand(), []);
   const onReconnect = useCallback(() => session.current?.reconnect(), []);
 
+  // Close 4404 mid-session: the room or our user disappeared. Re-check both: a missing room → "not found"
+  // screen; a missing user → identity goes anonymous (the session stops, the intro opens); else reconnect.
+  const notFound = useRoom((s) => s.connection === 'not_found');
+  useEffect(() => {
+    if (!notFound) return;
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    void Promise.all([api.getRoom(room.id).catch(() => undefined), useIdentity.getState().load()]).then(([r]) => {
+      if (!alive) return;
+      if (r === null) onRoomGone();
+      else if (useIdentity.getState().status === 'ready') timer = setTimeout(onReconnect, NOT_FOUND_RECONNECT_MS);
+    });
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [notFound, room.id, onRoomGone, onReconnect]);
+
   const localSelf = useMemo<LocalSelf | null>(
     () => (self ? { seatId: self.seatId, pos: self.pos, yaw: self.yaw, pitch: self.pitch } : null),
     // Only the seat matters after mount: LocalPlayer owns its pose and reads pos/yaw/pitch once.
@@ -76,14 +97,14 @@ function useRealtime(room: RoomDto, userId: string | null) {
   return { localSelf, seats, nearSeatId, onTransform, onSit, onStand, onReconnect };
 }
 
-function RoomScene({ room }: { room: RoomDto }) {
+function RoomScene({ room, onRoomGone }: { room: RoomDto; onRoomGone(): void }) {
   const status = useIdentity((s) => s.status);
   const userId = useIdentity((s) => s.userId);
   const modal = useUi((s) => s.modal);
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
   const ready = status === 'ready';
   const { lockFailed } = usePointerLockSync(ready ? canvas : null);
-  const rt = useRealtime(room, ready ? userId : null);
+  const rt = useRealtime(room, ready ? userId : null, onRoomGone);
 
   useEffect(() => {
     useRoom.getState().setRoom(room);
@@ -139,6 +160,7 @@ export function Room() {
   // undefined = loading, null = 404, 'error' = anything else (offer a retry).
   const [room, setRoom] = useState<RoomDto | null | 'error' | undefined>(undefined);
   const [attempt, setAttempt] = useState(0);
+  const onRoomGone = useCallback(() => setRoom(null), []);
 
   useEffect(() => {
     let alive = true;
@@ -152,7 +174,7 @@ export function Room() {
     };
   }, [roomId, attempt]);
 
-  if (room && room !== 'error') return <RoomScene room={room} />;
+  if (room && room !== 'error') return <RoomScene room={room} onRoomGone={onRoomGone} />;
 
   return (
     <main className="screen night">
