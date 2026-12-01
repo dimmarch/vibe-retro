@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { CardType } from '@campfire/shared';
 import type { Interaction } from '../scene/interaction';
 
-export type ModalKind = 'intro' | 'card' | 'board' | 'confirm';
+export type ModalKind = 'intro' | 'card' | 'board' | 'confirm' | 'replaced';
 
 export const HINTS_KEY = 'campfire.hintsHidden';
 
@@ -21,11 +21,15 @@ type UiState = {
   hintsHidden: boolean;
   /** Current F target under the crosshair (set by LocalPlayer). */
   aim: Interaction | null;
+  /** Short message at the bottom of the screen; `id` changes on every show to restart its timer. */
+  toast: { id: number; text: string } | null;
   openModal(m: ModalKind, opts?: { type?: CardType }): void;
   closeModal(): void;
   setShift(held: boolean): void;
   toggleHints(): void;
   setAim(aim: Interaction | null): void;
+  showToast(text: string): void;
+  hideToast(): void;
 };
 
 export const useUi = create<UiState>((set, get) => ({
@@ -34,6 +38,7 @@ export const useUi = create<UiState>((set, get) => ({
   shiftHeld: false,
   hintsHidden: readHintsHidden(),
   aim: null,
+  toast: null,
   openModal(modal, opts) {
     set({ modal, cardDraftType: opts?.type ?? null });
   },
@@ -55,6 +60,12 @@ export const useUi = create<UiState>((set, get) => ({
   setAim(aim) {
     const cur = get().aim;
     if (JSON.stringify(cur) !== JSON.stringify(aim)) set({ aim });
+  },
+  showToast(text) {
+    set({ toast: { id: (get().toast?.id ?? 0) + 1, text } });
+  },
+  hideToast() {
+    set({ toast: null });
   },
 }));
 

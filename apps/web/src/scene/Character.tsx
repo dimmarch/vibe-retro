@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { useFrame, type ThreeElements } from '@react-three/fiber';
 import {
   BoxGeometry,
@@ -19,7 +19,8 @@ export const SKIN_HEX = '#e0a878';
 export const HAIR_HEX = '#4a2f1b';
 const SHIRT_HEX = '#ece6d6';
 const SECONDARY_SHADE = 0.25;
-const SEAT_DROP = 0.45;
+// Seated: thighs lie on the log top (LOG_TOP 0.26 + half a leg), shins hang down from the knee.
+const SEAT_DROP = 0.32;
 const SWING = Math.PI / 6;
 const STEP_RATE = 8;
 
@@ -119,6 +120,9 @@ function useNameFontLoaded(): boolean {
   return loaded;
 }
 
+/** Per-frame pose fed through a ref (remote players), so animation needs no React re-render. */
+export type CharacterPose = { headYaw: number; headPitch: number; walking: boolean };
+
 export type CharacterProps = Omit<ThreeElements['group'], 'children'> & {
   outfit: Outfit;
   avatarUrl: string | null;
@@ -130,6 +134,8 @@ export type CharacterProps = Omit<ThreeElements['group'], 'children'> & {
   walking?: boolean;
   seated?: boolean;
   showName?: boolean;
+  /** When given, overrides headYaw / headPitch / walking every frame. */
+  pose?: MutableRefObject<CharacterPose>;
 };
 
 export function Character({
@@ -141,6 +147,7 @@ export function Character({
   walking = false,
   seated = false,
   showName = true,
+  pose,
   ...groupProps
 }: CharacterProps) {
   const head = useRef<Group>(null);
@@ -148,6 +155,8 @@ export function Character({
   const armR = useRef<Group>(null);
   const legL = useRef<Group>(null);
   const legR = useRef<Group>(null);
+  const kneeL = useRef<Group>(null);
+  const kneeR = useRef<Group>(null);
   const anim = useRef({ phase: 0, amp: 0 });
 
   const skin = lambert('skin', SKIN_HEX);
@@ -199,21 +208,26 @@ export function Character({
   useEffect(() => () => plate?.texture.dispose(), [plate]);
 
   useFrame((_, delta) => {
+    const p = pose?.current ?? { headYaw, headPitch, walking };
     const a = anim.current;
-    a.amp += ((walking && !seated ? 1 : 0) - a.amp) * Math.min(1, delta * 10);
+    a.amp += ((p.walking && !seated ? 1 : 0) - a.amp) * Math.min(1, delta * 10);
     if (a.amp > 0.001) a.phase += delta * STEP_RATE;
     const swing = Math.sin(a.phase) * SWING * a.amp;
     if (legL.current && legR.current) {
       legL.current.rotation.x = seated ? -Math.PI / 2 : swing;
       legR.current.rotation.x = seated ? -Math.PI / 2 : -swing;
     }
+    if (kneeL.current && kneeR.current) {
+      kneeL.current.rotation.x = seated ? Math.PI / 2 : 0;
+      kneeR.current.rotation.x = seated ? Math.PI / 2 : 0;
+    }
     if (armL.current && armR.current) {
       armL.current.rotation.x = seated ? -0.35 : -swing;
       armR.current.rotation.x = seated ? -0.35 : swing;
     }
     if (head.current) {
-      head.current.rotation.y = headYaw;
-      head.current.rotation.x = -headPitch;
+      head.current.rotation.y = p.headYaw;
+      head.current.rotation.x = -p.headPitch;
     }
   });
 
@@ -223,7 +237,9 @@ export function Character({
         {([-1, 1] as const).map((side) => (
           <group key={`leg${side}`} ref={side < 0 ? legL : legR} position={[side * LEG.x, LEG.hipY, 0]}>
             <mesh geometry={geo.legSeg} material={look.bottom} position-y={-LEG.seg / 2} />
-            <mesh geometry={geo.legSeg} material={look.shin} position-y={-LEG.seg * 1.5} />
+            <group ref={side < 0 ? kneeL : kneeR} position-y={-LEG.seg}>
+              <mesh geometry={geo.legSeg} material={look.shin} position-y={-LEG.seg / 2} />
+            </group>
           </group>
         ))}
 
