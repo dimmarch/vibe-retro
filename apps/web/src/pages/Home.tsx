@@ -28,8 +28,11 @@ export function Home() {
   const [introOpen, setIntroOpen] = useState(false);
 
   const create = async () => {
+    const identity = useIdentity.getState().status;
+    // Still resolving the stored id: the intro would overwrite it (and lose the recent rooms).
+    if (identity === 'loading') return;
     // Anonymous users introduce themselves first; creation continues from the intro's onDone.
-    if (!useIdentity.getState().userId) {
+    if (identity === 'anonymous') {
       setIntroOpen(true);
       return;
     }
@@ -69,7 +72,7 @@ export function Home() {
               className="stack"
               onSubmit={(e) => {
                 e.preventDefault();
-                if (roomName.trim() && !busy) void create();
+                if (roomName.trim() && !busy && status !== 'loading') void create();
               }}
             >
               <label htmlFor="room-name">Название комнаты</label>
@@ -82,7 +85,7 @@ export function Home() {
                 onChange={(e) => setRoomName(e.target.value)}
               />
               <div className="row">
-                <Button type="submit" disabled={!roomName.trim() || busy}>
+                <Button type="submit" disabled={!roomName.trim() || busy || status === 'loading'}>
                   К костру
                 </Button>
                 <Button onClick={() => setMode('menu')}>Назад</Button>

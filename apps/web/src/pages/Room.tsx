@@ -136,20 +136,23 @@ function RoomScene({ room }: { room: RoomDto }) {
 
 export function Room() {
   const { roomId = '' } = useParams();
-  const [room, setRoom] = useState<RoomDto | null | undefined>(undefined);
+  // undefined = loading, null = 404, 'error' = anything else (offer a retry).
+  const [room, setRoom] = useState<RoomDto | null | 'error' | undefined>(undefined);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let alive = true;
+    setRoom(undefined);
     api
       .getRoom(roomId)
       .then((r) => alive && setRoom(r))
-      .catch(() => alive && setRoom(null));
+      .catch(() => alive && setRoom('error'));
     return () => {
       alive = false;
     };
-  }, [roomId]);
+  }, [roomId, attempt]);
 
-  if (room) return <RoomScene room={room} />;
+  if (room && room !== 'error') return <RoomScene room={room} />;
 
   return (
     <main className="screen night">
@@ -161,6 +164,17 @@ export function Room() {
             <Link to="/">
               <Button>На главную</Button>
             </Link>
+          </>
+        )}
+        {room === 'error' && (
+          <>
+            <h1>Не удалось загрузить комнату</h1>
+            <div className="row">
+              <Button onClick={() => setAttempt((n) => n + 1)}>Повторить</Button>
+              <Link to="/">
+                <Button>На главную</Button>
+              </Link>
+            </div>
           </>
         )}
       </Panel>

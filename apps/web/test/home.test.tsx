@@ -121,4 +121,18 @@ describe('Home', () => {
     expect(api.createRoom).toHaveBeenCalledWith('Ретро');
     expect(navigate).toHaveBeenCalledWith('/r/Room0002');
   });
+
+  it('does not open the intro or create while the identity is still loading', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem('campfire.userId', 'u1');
+    useIdentity.setState({ userId: null, user: null, status: 'loading' });
+    renderHome();
+    await user.click(screen.getByRole('button', { name: 'Создать комнату' }));
+    await user.type(screen.getByLabelText('Название комнаты'), 'Ретро{Enter}');
+    expect(screen.getByRole('button', { name: 'К костру' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'intro-done' })).not.toBeInTheDocument();
+    expect(api.createRoom).not.toHaveBeenCalled();
+    expect(localStorage.getItem('campfire.userId')).toBe('u1');
+    localStorage.clear();
+  });
 });
