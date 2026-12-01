@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { SEATS, type CardDto, type ParticipantDto, type ServerMessage } from '@campfire/shared';
-import { nearestFreeSeat, useRoom } from '../src/state/room';
+import { useRoom } from '../src/state/room';
 
 const outfit = { top: 'tshirt', topColor: 'red', bottom: 'pants', bottomColor: 'blue' } as const;
 const participant = (id: string, over: Partial<ParticipantDto> = {}): ParticipantDto => ({
@@ -189,16 +189,5 @@ describe('card fetch merge', () => {
     beginCardsFetch();
     setCards([card('c2', 'two')]);
     expect(Object.keys(useRoom.getState().cards)).toEqual(['c2']);
-  });
-});
-
-describe('nearestFreeSeat', () => {
-  const seat = SEATS[3]!;
-  it('finds a free seat within 1.5 m', () => {
-    expect(nearestFreeSeat([seat.pos[0] + 1, seat.pos[1]], {})).toBe(seat.id);
-  });
-  it('ignores taken seats and seats that are too far', () => {
-    expect(nearestFreeSeat([seat.pos[0] + 1, seat.pos[1]], { [seat.id]: 'x', L1S0: null })).not.toBe(seat.id);
-    expect(nearestFreeSeat([0, 11], {})).toBeNull();
   });
 });

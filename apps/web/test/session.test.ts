@@ -140,4 +140,16 @@ describe('RoomSession', () => {
     last().receive({ t: 'sit_rejected', seatId: 'L0S0', reason: 'taken' });
     expect(useUi.getState().toast?.text).toBe('Место уже занято');
   });
+
+  it('sends sit_auto', () => {
+    const { session } = make();
+    session.sitAuto();
+    expect(last().sent.at(-1)).toEqual({ t: 'sit_auto' });
+  });
+
+  it('shows "Все места заняты" when the room is full', () => {
+    make();
+    last().receive({ t: 'sit_rejected', reason: 'full' });
+    expect(useUi.getState().toast?.text).toBe('Все места заняты');
+  });
 });

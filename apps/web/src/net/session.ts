@@ -54,6 +54,10 @@ export class RoomSession {
     this.socket.send({ t: 'transform', pos, yaw, pitch });
   }
 
+  sitAuto(): void {
+    this.socket.send({ t: 'sit_auto' });
+  }
+
   sit(seatId: string): void {
     this.socket.send({ t: 'sit', seatId });
   }
@@ -65,7 +69,9 @@ export class RoomSession {
   private onMessage(m: ServerMessage): void {
     useRoom.getState().apply(m);
     if (m.t === 'sit_rejected') {
-      useUi.getState().showToast(m.reason === 'taken' ? 'Место уже занято' : 'Подойди ближе к месту');
+      const text =
+        m.reason === 'taken' ? 'Место уже занято' : m.reason === 'full' ? 'Все места заняты' : 'Подойди ближе к месту';
+      useUi.getState().showToast(text);
     }
     if (m.t === 'welcome') {
       this.resendTransform(m.self.seatId);

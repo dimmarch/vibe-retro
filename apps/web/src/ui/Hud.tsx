@@ -12,9 +12,7 @@ import { shareUrl } from '../runtimeConfig';
 const TOAST_MS = 2500;
 
 type Props = {
-  /** Nearest free seat within reach of the local player, if any. */
-  nearSeatId: string | null;
-  onSit(seatId: string): void;
+  onSitAuto(): void;
   onStand(): void;
   /** Re-open the connection after another tab took it over. */
   onReconnect(): void;
@@ -24,9 +22,10 @@ type Props = {
 const noFocus = (e: MouseEvent) => e.preventDefault();
 
 /** Room HUD: title and link, participants, action buttons, connection status, toasts. */
-export function Hud({ nearSeatId, onSit, onStand, onReconnect }: Props) {
+export function Hud({ onSitAuto, onStand, onReconnect }: Props) {
   const roomName = useRoom((s) => s.room?.name ?? '');
   const seated = useRoom((s) => (s.selfId ? s.participants[s.selfId]?.seatId != null : false));
+  const anyFree = useRoom((s) => Object.values(s.seats).some((v) => !v));
   const reconnecting = useRoom((s) => s.connection === 'connecting' && s.selfId !== null);
   const replaced = useRoom((s) => s.connection === 'replaced');
   const modal = useUi((s) => s.modal);
@@ -77,9 +76,9 @@ export function Hud({ nearSeatId, onSit, onStand, onReconnect }: Props) {
         ) : (
           <Button
             onMouseDown={noFocus}
-            disabled={!nearSeatId}
-            title={nearSeatId ? undefined : 'Подойди к свободному месту'}
-            onClick={() => nearSeatId && onSit(nearSeatId)}
+            disabled={!anyFree}
+            title={anyFree ? undefined : 'Все места заняты'}
+            onClick={onSitAuto}
           >
             Сесть
           </Button>

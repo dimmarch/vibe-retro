@@ -10,7 +10,7 @@ import { SceneCanvas } from '../scene/SceneCanvas';
 import { BoardCards } from '../scene/BoardCards';
 import { World } from '../scene/World';
 import { useIdentity } from '../state/identity';
-import { nearestFreeSeat, useRoom } from '../state/room';
+import { useRoom } from '../state/room';
 import { useUi } from '../state/ui';
 import { BoardOverlay } from '../ui/BoardOverlay';
 import { Button } from '../ui/Button';
@@ -35,8 +35,6 @@ const wsUrl = (roomId: string, userId: string) => {
  */
 function useRealtime(room: RoomDto, userId: string | null, onRoomGone: () => void) {
   const session = useRef<RoomSession | null>(null);
-  const localPos = useRef<[number, number] | null>(null);
-  const [nearSeatId, setNearSeatId] = useState<string | null>(null);
   const seats = useRoom((s) => s.seats);
   const self = useRoom((s) => (s.selfId ? s.participants[s.selfId] : undefined));
 
@@ -51,22 +49,11 @@ function useRealtime(room: RoomDto, userId: string | null, onRoomGone: () => voi
     };
   }, [room.id, userId]);
 
-  // The HUD "Сесть" button needs the nearest free seat; recompute when we move or seats change.
-  const refreshNearSeat = useCallback(() => {
-    const pos = localPos.current;
-    setNearSeatId(pos ? nearestFreeSeat(pos, useRoom.getState().seats) : null);
+  const onTransform = useCallback((pos: [number, number], yaw: number, pitch: number) => {
+    session.current?.transform(pos, yaw, pitch);
   }, []);
-  useEffect(refreshNearSeat, [seats, refreshNearSeat]);
-
-  const onTransform = useCallback(
-    (pos: [number, number], yaw: number, pitch: number) => {
-      localPos.current = pos;
-      refreshNearSeat();
-      session.current?.transform(pos, yaw, pitch);
-    },
-    [refreshNearSeat],
-  );
   const onSit = useCallback((seatId: string) => session.current?.sit(seatId), []);
+  const onSitAuto = useCallback(() => session.current?.sitAuto(), []);
   const onStand = useCallback(() => session.current?.stand(), []);
   const onReconnect = useCallback(() => session.current?.reconnect(), []);
 
@@ -94,7 +81,7 @@ function useRealtime(room: RoomDto, userId: string | null, onRoomGone: () => voi
     [self?.user.id, self?.seatId],
   );
 
-  return { localSelf, seats, nearSeatId, onTransform, onSit, onStand, onReconnect };
+  return { localSelf, seats, onTransform, onSit, onSitAuto, onStand, onReconnect };
 }
 
 function RoomScene({ room, onRoomGone }: { room: RoomDto; onRoomGone(): void }) {
@@ -134,7 +121,7 @@ function RoomScene({ room, onRoomGone }: { room: RoomDto; onRoomGone(): void }) 
         {ready && <RemotePlayers />}
       </SceneCanvas>
       {ready ? (
-        <Hud nearSeatId={rt.nearSeatId} onSit={rt.onSit} onStand={rt.onStand} onReconnect={rt.onReconnect} />
+        <Hud onSitAuto={rt.onSitAuto} onStand={rt.onStand} onReconnect={rt.onReconnect} />
       ) : (
         <main className="room-overlay">
           <Panel className="room-title">

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { SCENE, SEATS, type CardDto, type ParticipantDto, type RoomDto, type ServerMessage } from '@campfire/shared';
+import { SEATS, type CardDto, type ParticipantDto, type RoomDto, type ServerMessage } from '@campfire/shared';
 
 export type Connection = 'idle' | 'connecting' | 'open' | 'closed' | 'replaced' | 'not_found';
 
@@ -146,18 +146,3 @@ export const useRoom = create<RoomState>((set, get) => ({
     set({ ...initial });
   },
 }));
-
-/** Nearest free seat within sitting distance (1.5 m) of `pos`, or null. */
-export function nearestFreeSeat(pos: [number, number], seats: Record<string, string | null>): string | null {
-  let best: string | null = null;
-  let bestDist: number = SCENE.sitDistance;
-  for (const seat of SEATS) {
-    if (seats[seat.id]) continue;
-    const d = Math.hypot(seat.pos[0] - pos[0], seat.pos[1] - pos[1]);
-    if (d <= bestDist) {
-      best = seat.id;
-      bestDist = d;
-    }
-  }
-  return best;
-}

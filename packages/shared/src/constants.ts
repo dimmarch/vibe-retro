@@ -49,7 +49,6 @@ export const CARD_TYPE_COLORS: Record<CardType, string> = {
 export const SCENE = {
   logRadius: 2.8,
   walkRadius: 12,
-  sitDistance: 1.5,
   interactDistance: 2.5,
   logCount: 5,
   seatsPerLog: 2,
