@@ -88,9 +88,19 @@ export function makePixelTexture(kind: PixelKind, baseHex: string, seed = 1): Ca
   return tex;
 }
 
+export const NAME_FONT = '36px "Pixelify Sans", monospace';
+
+let nameFontLoad: Promise<unknown> | null = null;
+/** Resolves once the name-plate web font is usable in canvas (or immediately where the Font Loading API is absent). */
+export function nameFontReady(): Promise<unknown> {
+  if (typeof document === 'undefined' || !document.fonts) return Promise.resolve();
+  nameFontLoad ??= document.fonts.load(NAME_FONT).catch(() => undefined);
+  return nameFontLoad;
+}
+
 /** Name plate texture (not cached: owner disposes it). Returns the texture and its aspect ratio. */
 export function makeNameTexture(name: string): { texture: CanvasTexture; aspect: number } {
-  const font = '40px "VT323", monospace';
+  const font = NAME_FONT;
   const height = 56;
   const pad = 14;
   const canvas = document.createElement('canvas');

@@ -13,7 +13,7 @@ import {
   type Texture,
 } from 'three';
 import { PALETTE, type ColorId, type Outfit } from '@campfire/shared';
-import { makeNameTexture, makePixelTexture, shadeHex, type PixelKind } from './textures';
+import { makeNameTexture, makePixelTexture, nameFontReady, shadeHex, type PixelKind } from './textures';
 
 export const SKIN_HEX = '#e0a878';
 export const HAIR_HEX = '#4a2f1b';
@@ -104,6 +104,21 @@ function useFaceTexture(url: string | null): Texture | null {
   return texture;
 }
 
+// Canvas text does not wait for web fonts: rebuild the name plate once the font has loaded.
+function useNameFontLoaded(): boolean {
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void nameFontReady().then(() => {
+      if (alive) setLoaded(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return loaded;
+}
+
 export type CharacterProps = Omit<ThreeElements['group'], 'children'> & {
   outfit: Outfit;
   avatarUrl: string | null;
@@ -175,7 +190,12 @@ export function Character({
   // BoxGeometry face order: +X, -X, +Y, -Y, +Z (front), -Z.
   const headMaterials = useMemo<Material[]>(() => [hair, hair, hair, skin, face ?? skin, hair], [hair, skin, face]);
 
-  const plate = useMemo(() => (showName && name ? makeNameTexture(name) : null), [showName, name]);
+  const fontLoaded = useNameFontLoaded();
+  const plate = useMemo(
+    () => (showName && name ? makeNameTexture(name) : null),
+    // fontLoaded is a rebuild trigger only.
+    [showName, name, fontLoaded],
+  );
   useEffect(() => () => plate?.texture.dispose(), [plate]);
 
   useFrame((_, delta) => {

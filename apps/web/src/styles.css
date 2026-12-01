@@ -11,7 +11,7 @@
   --night-bottom: #1a1330;
   --shadow: 4px 4px 0 #000;
   --font-pixel: 'Press Start 2P', monospace;
-  --font-text: 'VT323', monospace;
+  --font-text: 'Pixelify Sans', monospace;
 }
 
 * { box-sizing: border-box; border-radius: 0; }

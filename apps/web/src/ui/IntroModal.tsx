@@ -74,6 +74,8 @@ function IntroForm({ mode, onDone }: { mode: Mode; onDone(user: UserDto): void }
     setUploading(true);
     try {
       const { ref } = await api.uploadPhoto(file);
+      // Show the server's cropped 256×256 photo, as everyone else will see it.
+      replacePreview(null);
       setAvatar({ kind: 'upload', ref });
     } catch (e) {
       replacePreview(null);

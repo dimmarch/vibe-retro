@@ -118,16 +118,22 @@ describe('IntroModal', () => {
     expect(api.uploadPhoto).toHaveBeenCalledWith(file);
   });
 
-  it('uses an uploaded photo with a local preview', async () => {
+  it('previews the local file while uploading, then the server photo', async () => {
     const user = userEvent.setup();
-    vi.mocked(api.uploadPhoto).mockResolvedValue({ ref: 'up1' });
+    let resolveUpload!: (v: { ref: string }) => void;
+    vi.mocked(api.uploadPhoto).mockReturnValue(new Promise((r) => (resolveUpload = r)));
     const created = { id: 'u1', name: 'Дима', avatar: { kind: 'upload' as const, ref: 'up1' }, outfit: {} as Outfit };
     vi.mocked(api.createUser).mockResolvedValue(created);
     render(<IntroModal open mode="create" onDone={vi.fn()} />);
     await user.type(screen.getByLabelText('Имя'), 'Дима');
     await user.upload(screen.getByLabelText('Загрузить своё'), new File(['x'], 'me.png', { type: 'image/png' }));
     expect(screen.getByTestId('preview').dataset.avatar).toBe('blob:local-preview');
-    await waitFor(() => expect(screen.getByRole('button', { name: 'К костру' })).toBeEnabled());
+    expect(screen.getByRole('button', { name: 'К костру' })).toBeDisabled();
+
+    resolveUpload({ ref: 'up1' });
+    await waitFor(() => expect(screen.getByTestId('preview').dataset.avatar).toBe('/api/photos/up1'));
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:local-preview');
+    expect(screen.getByRole('button', { name: 'К костру' })).toBeEnabled();
     await user.click(screen.getByRole('button', { name: 'К костру' }));
     await waitFor(() => expect(api.createUser).toHaveBeenCalled());
     expect(vi.mocked(api.createUser).mock.calls[0]![0].avatar).toEqual({ kind: 'upload', ref: 'up1' });
