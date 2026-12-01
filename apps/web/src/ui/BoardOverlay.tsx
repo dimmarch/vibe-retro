@@ -53,6 +53,8 @@ const parsePayload = (raw: string): DragPayload | null => {
 
 /** Max number of card edges peeking out from under a stack's top card. */
 const MAX_EDGES = 2;
+/** Min gap, px, between an open fan and the viewport edge. */
+const FAN_MARGIN = 8;
 
 const isTyping = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.isContentEditable);
@@ -75,6 +77,9 @@ function CardFace({ card }: { card: CardDto }) {
 }
 
 type Zoom = { id: string; left: number; top: number; width: number; origin: string };
+
+/** Open fan of stack `id`, in viewport px: hangs from `top` (below the stack) or rises from `bottom` (above it). */
+type Fan = { id: string; left: number; width: number; maxHeight: number; top?: number; bottom?: number };
 
 /** Unsaved edits of one card; `type: null` = not changed locally (follows the card's current type). */
 type Draft = { text: string; type: CardType | null };
@@ -162,8 +167,13 @@ function BoardOverlayView() {
   const selfDeleting = useRef<string | null>(null);
   const isAdmin = useRoom(selectIsAdmin);
   const roomId = useRoom((s) => s.room?.id);
-  /** Stack whose fan is open (hovered). */
-  const [fanId, setFanId] = useState<string | null>(null);
+  /** Open fan (hovered/focused stack), placed like the zoom popup so the column layout never shifts. */
+  const [fan, setFan] = useState<Fan | null>(null);
+  const closeFan = (id?: string) => setFan((f) => (id === undefined || f?.id === id ? null : f));
+  /** A drag is in progress: open fans let it through to the cards they cover. */
+  const [dragActive, setDragActive] = useState(false);
+  const dragTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(dragTimer.current), []);
   /** Stack highlighted as a valid drop target. */
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
   // dataTransfer is unreadable during dragover in browsers, so the payload of our own drag is kept here too.
@@ -188,7 +198,7 @@ function BoardOverlayView() {
 
   const startEdit = (id: string) => {
     setZoom(null);
-    setFanId(null);
+    closeFan();
     setDeleteError(null);
     setDraft({ text: cards[id]?.text ?? '', type: null });
     setEditingId(id);
@@ -251,6 +261,18 @@ function BoardOverlayView() {
     const y = r.top + r.height / 2 > window.innerHeight / 2 ? 'bottom' : 'top';
     setZoom({ id: card.id, left: r.left, top: r.top, width: r.width, origin: `${x} ${y}` });
   };
+  // The fan hangs right under the stack (or right above it in the lower half of the screen), touching it, so
+  // the pointer can move from the stack onto the fan without leaving the stack's element (the fan is its child).
+  const openFan = (id: string, el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    const up = r.top + r.height / 2 > window.innerHeight / 2;
+    const next: Fan = up
+      ? { id, left: r.left, width: r.width, maxHeight: r.top - FAN_MARGIN, bottom: window.innerHeight - r.top }
+      : { id, left: r.left, width: r.width, maxHeight: window.innerHeight - r.bottom - FAN_MARGIN, top: r.bottom };
+    setZoom(null);
+    // Functional: a leave+enter pair may be batched into one render, so the rendered `fan` can be stale here.
+    setFan((f) => (f?.id === id ? f : next));
+  };
   const stackKeyOf = (cardId: string) => {
     const c = cards[cardId];
     return c ? (c.stackId ?? c.id) : null;
@@ -273,22 +295,36 @@ function BoardOverlayView() {
             e.dataTransfer.setData(DRAG_MIME, JSON.stringify(payload));
             e.dataTransfer.effectAllowed = 'move';
             setZoom(null);
+            // After the browser took the drag image: changing the dragged element during dragstart can cancel the drag.
+            clearTimeout(dragTimer.current);
+            dragTimer.current = setTimeout(() => setDragActive(true));
           },
           onDragEnd: () => {
+            clearTimeout(dragTimer.current);
             dragging.current = null;
+            setDragActive(false);
             setDropTargetId(null);
+            closeFan(); // no mouse events fire during a drag, so the fan's mouseleave never came
           },
         }
       : {};
 
+  /** Runs a stack operation and applies its result; true on success. */
+  const stackAction = async (call: () => Promise<CardDto[]>, failure: string) => {
+    try {
+      const updated = await call();
+      if (updated.length) useRoom.getState().apply({ t: 'cards_updated', cards: updated });
+      return true;
+    } catch {
+      useUi.getState().showToast(failure);
+      return false;
+    }
+  };
+
   const merge = async (p: DragPayload, target: CardStack) => {
     if (!roomId) return;
-    try {
-      const updated = await api.mergeStacks(roomId, { sourceId: p.cardId, targetId: target.top.id, whole: p.whole });
-      if (updated.length) useRoom.getState().apply({ t: 'cards_updated', cards: updated });
-    } catch {
-      useUi.getState().showToast('Не удалось объединить карточки');
-    }
+    const body = { sourceId: p.cardId, targetId: target.top.id, whole: p.whole };
+    if (await stackAction(() => api.mergeStacks(roomId, body), 'Не удалось объединить карточки')) closeFan();
   };
 
   const dropTarget = (target: CardStack) =>
@@ -314,15 +350,6 @@ function BoardOverlayView() {
           },
         }
       : {};
-
-  const stackAction = async (call: () => Promise<CardDto[]>) => {
-    try {
-      const updated = await call();
-      if (updated.length) useRoom.getState().apply({ t: 'cards_updated', cards: updated });
-    } catch {
-      useUi.getState().showToast('Не удалось выполнить действие');
-    }
-  };
 
   const editOnEnter = (id: string) => (e: KeyboardEvent<HTMLElement>) => {
     if (e.key === 'Enter' && e.target === e.currentTarget) startEdit(id);
@@ -362,7 +389,13 @@ function BoardOverlayView() {
               <h3 className="board-column-title">
                 {CARD_TYPE_LABELS[type]} <span className="board-column-count">{count}</span>
               </h3>
-              <div className="board-column-list" onScroll={() => setZoom(null)}>
+              <div
+                className="board-column-list"
+                onScroll={() => {
+                  setZoom(null);
+                  closeFan(); // it is placed in screen coordinates
+                }}
+              >
                 {stacks.map((stack) => {
                   // A card being edited takes its stack's place until the editor closes.
                   const edited = stack.cards.find((c) => c.id === editingId);
@@ -403,11 +436,13 @@ function BoardOverlayView() {
                       key={stack.id}
                       className={`board-stack${dropClass}`}
                       style={colorStyle(top.type)}
-                      onMouseEnter={() => {
-                        setZoom(null);
-                        setFanId(stack.id);
+                      onMouseEnter={(e) => openFan(stack.id, e.currentTarget)}
+                      onMouseLeave={() => closeFan(stack.id)}
+                      onFocus={(e) => openFan(stack.id, e.currentTarget)}
+                      onBlur={(e) => {
+                        if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)))
+                          closeFan(stack.id);
                       }}
-                      onMouseLeave={() => setFanId((id) => (id === stack.id ? null : id))}
                       {...dropTarget(stack)}
                     >
                       <div className="board-stack-pile" style={{ '--edges': edges } as CSSProperties}>
@@ -433,8 +468,20 @@ function BoardOverlayView() {
                           </span>
                         </div>
                       </div>
-                      {fanId === stack.id && (
-                        <div className="board-stack-fan">
+                      {fan?.id === stack.id && (
+                        // Fixed, out of the column's flow (and its scroll clipping), yet still the stack's child: hover
+                        // and focus inside it count as inside the stack, and Tab reaches it right after the stack.
+                        <div
+                          className={`board-stack-fan${dragActive ? ' dragging' : ''}`}
+                          style={{
+                            position: 'fixed',
+                            left: fan.left,
+                            width: fan.width,
+                            maxHeight: fan.maxHeight,
+                            top: fan.top,
+                            bottom: fan.bottom,
+                          }}
+                        >
                           {stack.cards.map((card) => (
                             <div
                               key={card.id}
@@ -451,14 +498,18 @@ function BoardOverlayView() {
                                 <div className="board-stack-actions" onClick={(e) => e.stopPropagation()}>
                                   <Button
                                     className="btn-small"
-                                    onClick={() => void stackAction(() => api.unstackCard(card.id))}
+                                    onClick={() =>
+                                      void stackAction(() => api.unstackCard(card.id), 'Не удалось выполнить действие')
+                                    }
                                   >
                                     Вынуть
                                   </Button>
                                   {card.id !== top.id && (
                                     <Button
                                       className="btn-small"
-                                      onClick={() => void stackAction(() => api.stackTop(card.id))}
+                                      onClick={() =>
+                                        void stackAction(() => api.stackTop(card.id), 'Не удалось выполнить действие')
+                                      }
                                     >
                                       Наверх
                                     </Button>

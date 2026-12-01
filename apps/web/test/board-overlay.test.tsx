@@ -245,6 +245,63 @@ describe('BoardOverlay', () => {
       expect(screen.getByLabelText('Текст карточки')).toHaveValue('Тесты');
     });
 
+    const rect = (top: number, bottom: number) =>
+      ({ left: 20, right: 260, width: 240, top, bottom, height: bottom - top, x: 20, y: top }) as DOMRect;
+
+    it('hovering a stack does not change the column layout: the fan is a fixed overlay under the stack', async () => {
+      const user = userEvent.setup();
+      render(<BoardOverlay />);
+      const list = column('Хорошо').querySelector('.board-column-list') as HTMLElement;
+      const flow = () => Array.from(list.children);
+      const before = flow();
+      vi.spyOn(stackEl(), 'getBoundingClientRect').mockReturnValue(rect(100, 180));
+      await user.hover(screen.getByText('Релиз'));
+
+      const fan = stackEl().querySelector('.board-stack-fan') as HTMLElement;
+      expect(fan.style.position).toBe('fixed');
+      expect([fan.style.left, fan.style.top, fan.style.width]).toEqual(['20px', '180px', '240px']);
+      expect(fan.style.bottom).toBe('');
+      expect(flow()).toEqual(before);
+      // The pointer moving from the stack onto its fan stays inside the stack: the fan stays open.
+      await user.hover(within(fan).getByText('Тесты'));
+      expect(stackEl().querySelector('.board-stack-fan')).not.toBeNull();
+      await user.unhover(stackEl());
+      expect(stackEl().querySelector('.board-stack-fan')).toBeNull();
+    });
+
+    it('a stack in the lower half opens its fan upwards', async () => {
+      const user = userEvent.setup();
+      render(<BoardOverlay />);
+      vi.spyOn(stackEl(), 'getBoundingClientRect').mockReturnValue(rect(600, 680));
+      await user.hover(screen.getByText('Релиз'));
+      const fan = stackEl().querySelector('.board-stack-fan') as HTMLElement;
+      expect(fan.style.top).toBe('');
+      expect(fan.style.bottom).toBe(`${window.innerHeight - 600}px`);
+    });
+
+    it('focusing a stack opens its fan for the keyboard', async () => {
+      const user = userEvent.setup();
+      render(<BoardOverlay />);
+      act(() => (screen.getByText('Релиз').closest('.board-card') as HTMLElement).focus());
+      const fan = stackEl().querySelector('.board-stack-fan') as HTMLElement;
+      expect(fan).not.toBeNull();
+      await user.tab(); // Tab goes into the fan, which keeps it open
+      expect(within(fan).getByText('Релиз').closest('.board-card')).toHaveFocus();
+      expect(stackEl().querySelector('.board-stack-fan')).not.toBeNull();
+    });
+
+    it('a drag lets pointer events through the fan and closes it when it ends', async () => {
+      asAdmin();
+      const user = userEvent.setup();
+      render(<BoardOverlay />);
+      await user.hover(screen.getByText('Релиз'));
+      const fanCard = screen.getByText('Тесты').closest('.board-card') as HTMLElement;
+      fireEvent.dragStart(fanCard, { dataTransfer: fakeTransfer() });
+      await waitFor(() => expect(stackEl().querySelector('.board-stack-fan')).toHaveClass('dragging'));
+      fireEvent.dragEnd(fanCard);
+      expect(stackEl().querySelector('.board-stack-fan')).toBeNull();
+    });
+
     it('admin drops a single onto a card of the same column → mergeStacks whole=true', async () => {
       asAdmin();
       vi.mocked(api.mergeStacks).mockResolvedValue([inStack(stacked[2]!, 's1', 2)]);
