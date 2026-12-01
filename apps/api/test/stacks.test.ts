@@ -62,6 +62,7 @@ describe('stacks', () => {
     const { a, room } = await setup();
     const t = await addCard(room.id, a.id, 't');
     const s = await addCard(room.id, a.id, 's');
+    await new Promise((r) => setTimeout(r, 5));
     const res = await merge(room.id, a.id, s.id, t.id);
     expect(res.statusCode).toBe(200);
     const changed = res.json<CardDto[]>();
@@ -70,7 +71,8 @@ describe('stacks', () => {
     expect(m.get(s.id)!.stackPos).toBe(1);
     expect(m.get(t.id)!.stackId).toBeTruthy();
     expect(m.get(s.id)!.stackId).toBe(m.get(t.id)!.stackId);
-    expect(Date.parse(m.get(s.id)!.updatedAt)).toBeGreaterThanOrEqual(Date.parse(s.updatedAt));
+    expect(Date.parse(m.get(s.id)!.updatedAt)).toBeGreaterThan(Date.parse(s.updatedAt));
+    expect(Date.parse(m.get(t.id)!.updatedAt)).toBeGreaterThan(Date.parse(t.updatedAt));
     expect(broadcasts.at(-1)).toEqual({ roomId: room.id, msg: { t: 'cards_updated', cards: changed } });
   });
 
@@ -113,6 +115,24 @@ describe('stacks', () => {
     const stackId = byId(cards).get(t1.id)!.stackId!;
     expect(stackOrder(cards, stackId)).toEqual([t1.id, t2.id, x.id]);
     expect(byId(cards).get(y.id)).toMatchObject({ stackId: null, stackPos: null });
+  });
+
+  it('merge whole=false of the top card keeps the rest of the stack with the next card on top', async () => {
+    const { a, room } = await setup();
+    const t = await addCard(room.id, a.id, 't');
+    const x = await addCard(room.id, a.id, 'x');
+    const y = await addCard(room.id, a.id, 'y');
+    const z = await addCard(room.id, a.id, 'z');
+    await merge(room.id, a.id, y.id, x.id);
+    await merge(room.id, a.id, z.id, x.id);
+    const sourceStack = byId(await list(room.id)).get(x.id)!.stackId!;
+    const res = await merge(room.id, a.id, x.id, t.id, false);
+    expect(res.statusCode).toBe(200);
+    const cards = await list(room.id);
+    const targetStack = byId(cards).get(t.id)!.stackId!;
+    expect(stackOrder(cards, targetStack)).toEqual([t.id, x.id]);
+    expect(stackOrder(cards, sourceStack)).toEqual([y.id, z.id]);
+    expect(stackOrder(cards, sourceStack).map((id) => byId(cards).get(id)!.stackPos)).toEqual([1, 2]);
   });
 
   it('merge rejects different types (400) and non-admin (403)', async () => {

@@ -6,7 +6,7 @@ import { requireUserId } from '../app';
 import { cards, rooms } from '../db/schema';
 import { HttpError } from '../errors';
 import { getCardWithAuthor, getCardsWithAuthor, listRoomCards } from '../services/cards';
-import { detachCard, mergeStacks, moveToTop, unstackCard } from '../services/stacks';
+import { detachCard, lockStacks, mergeStacks, moveToTop, unstackCard } from '../services/stacks';
 import { assertNotBanned, requireRoomAdmin } from './admin';
 import { ROOM_ID_RE } from './rooms';
 
@@ -54,17 +54,18 @@ export async function cardRoutes(api: FastifyInstance): Promise<void> {
     const { id } = req.params;
     if (!UUID_RE.test(id)) throw new HttpError(404, NO_CARD);
     const body = UpdateCardBody.parse(req.body);
-    const [existing] = await db
-      .select({ roomId: cards.roomId, type: cards.type, stackId: cards.stackId })
-      .from(cards)
-      .where(eq(cards.id, id))
-      .limit(1);
+    const [existing] = await db.select({ roomId: cards.roomId }).from(cards).where(eq(cards.id, id)).limit(1);
     if (!existing) throw new HttpError(404, NO_CARD);
     assertNotBanned(moderator, existing.roomId, userId);
-    const leavesStack = existing.stackId !== null && body.type !== undefined && body.type !== existing.type;
     const detached = await db.transaction(async (tx) => {
-      // A card that changes type leaves its stack: stacks hold one type only.
-      const ids = leavesStack ? await detachCard(tx, userId, id) : [];
+      let ids: string[] = [];
+      if (body.type !== undefined) {
+        // Decided under the stack lock so a concurrent merge cannot mix types in a stack:
+        // a card that changes type leaves its stack (detachCard is a no-op for a single card).
+        const card = (await lockStacks(tx, [id])).find((r) => r.id === id);
+        if (!card) throw new HttpError(404, NO_CARD);
+        if (body.type !== card.type) ids = await detachCard(tx, userId, id);
+      }
       const updated = await tx
         .update(cards)
         .set({
