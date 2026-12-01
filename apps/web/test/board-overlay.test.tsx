@@ -22,6 +22,8 @@ const mk = (id: string, type: CardType, text: string, minute: number): CardDto =
     author: { id: 'u1', name: 'Дима', avatar: { kind: 'preset', ref: 'p1' } },
     createdAt: at,
     updatedAt: at,
+    stackId: null,
+    stackPos: null,
   };
 };
 
@@ -31,7 +33,7 @@ beforeEach(() => {
   vi.mocked(api.updateCard).mockReset();
   vi.mocked(api.deleteCard).mockReset();
   useRoom.getState().reset();
-  useRoom.getState().setRoom({ id: 'r1', name: 'Ретро', createdAt: '2026-12-01T09:00:00.000Z' });
+  useRoom.getState().setRoom({ id: 'r1', name: 'Ретро', createdAt: '2026-12-01T09:00:00.000Z', adminId: 'me' });
   useRoom.getState().setCards(cards);
   useUi.setState({ toast: null });
   act(() => useUi.getState().openModal('board'));

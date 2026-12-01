@@ -1,4 +1,5 @@
 import type {
+  BanDto,
   CardDto,
   CardType,
   RecentRoomDto,
@@ -84,6 +85,16 @@ export const api = {
   updateCard: (id: string, body: { type?: CardType; text?: string }) =>
     request<CardDto>(`/api/cards/${id}`, { method: 'PATCH', json: body }),
   deleteCard: (id: string) => request<void>(`/api/cards/${id}`, { method: 'DELETE' }),
+  setAdmin: (roomId: string, userId: string) =>
+    request<void>(`/api/rooms/${roomId}/admin`, { method: 'POST', json: { userId } }),
+  banUser: (roomId: string, userId: string) =>
+    request<BanDto>(`/api/rooms/${roomId}/bans`, { method: 'POST', json: { userId } }),
+  unbanUser: (roomId: string, userId: string) =>
+    request<void>(`/api/rooms/${roomId}/bans/${userId}`, { method: 'DELETE' }),
+  mergeStacks: (roomId: string, body: { sourceId: string; targetId: string; whole: boolean }) =>
+    request<CardDto[]>(`/api/rooms/${roomId}/stacks/merge`, { method: 'POST', json: body }),
+  unstackCard: (id: string) => request<CardDto[]>(`/api/cards/${id}/unstack`, { method: 'POST' }),
+  stackTop: (id: string) => request<CardDto[]>(`/api/cards/${id}/stack-top`, { method: 'POST' }),
   exportUrl: (roomId: string, format: 'md' | 'html', tz: string) =>
     `/api/rooms/${roomId}/export?format=${format}&tz=${encodeURIComponent(tz)}`,
 };

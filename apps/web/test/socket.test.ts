@@ -9,7 +9,7 @@ class FakeWebSocket {
   sent: string[] = [];
   onopen: (() => void) | null = null;
   onmessage: ((e: { data: string }) => void) | null = null;
-  onclose: ((e: { code: number }) => void) | null = null;
+  onclose: ((e: { code: number; reason?: string }) => void) | null = null;
   onerror: (() => void) | null = null;
   constructor(public url: string) {
     FakeWebSocket.instances.push(this);
@@ -28,21 +28,22 @@ class FakeWebSocket {
   receive(m: ServerMessage) {
     this.onmessage?.({ data: JSON.stringify(m) });
   }
-  drop(code: number) {
+  drop(code: number, reason = '') {
     this.readyState = 3;
-    this.onclose?.({ code });
+    this.onclose?.({ code, reason });
   }
 }
 
 const last = () => FakeWebSocket.instances[FakeWebSocket.instances.length - 1]!;
 
-function make() {
+function make(onBanned?: (until: string | null) => void) {
   const messages: ServerMessage[] = [];
   const statuses: SocketStatus[] = [];
   const socket = new RoomSocket({
     url: 'ws://host/ws?room=r&user=u',
     onMessage: (m) => messages.push(m),
     onStatus: (s) => statuses.push(s),
+    onBanned,
     WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket,
   });
   return { socket, messages, statuses };
@@ -162,5 +163,19 @@ describe('RoomSocket', () => {
     expect(FakeWebSocket.instances).toHaveLength(2);
     last().open();
     expect(statuses.at(-1)).toBe('open');
+  });
+
+  it('close 4403 reports banned with the until from the reason and does not reconnect', () => {
+    const until = vi.fn();
+    const { socket, statuses } = make(until);
+    socket.connect();
+    last().open();
+    last().drop(4403, 'banned:2026-12-01T10:10:00.000Z');
+    expect(statuses[statuses.length - 1]).toBe('banned');
+    expect(until).toHaveBeenCalledWith('2026-12-01T10:10:00.000Z');
+    vi.advanceTimersByTime(60_000);
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    socket.connect();
+    expect(FakeWebSocket.instances).toHaveLength(2);
   });
 });

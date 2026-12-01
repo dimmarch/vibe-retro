@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { SEATS, type CardDto, type ParticipantDto, type ServerMessage } from '@campfire/shared';
-import { useRoom } from '../src/state/room';
+import { selectIsAdmin, useRoom } from '../src/state/room';
 
 const outfit = { top: 'tshirt', topColor: 'red', bottom: 'pants', bottomColor: 'blue' } as const;
 const participant = (id: string, over: Partial<ParticipantDto> = {}): ParticipantDto => ({
@@ -20,10 +20,12 @@ const card = (id: string, text: string, updatedAt = '2026-12-01T10:00:00.000Z'):
   author: { id: 'a', name: 'A', avatar: { kind: 'preset', ref: 'p1' } },
   createdAt: '2026-12-01T10:00:00.000Z',
   updatedAt,
+  stackId: null,
+  stackPos: null,
 });
 
 const A = participant('a', { seatId: 'L0S0', pos: SEATS[0]!.pos });
-const welcome: ServerMessage = { t: 'welcome', self: A, participants: [A], seats: { L0S0: 'a' } };
+const welcome: ServerMessage = { t: 'welcome', self: A, participants: [A], seats: { L0S0: 'a' }, adminId: 'a', bans: [] };
 const apply = (m: ServerMessage) => useRoom.getState().apply(m);
 
 beforeEach(() => useRoom.getState().reset());
@@ -37,6 +39,40 @@ describe('useRoom.apply', () => {
     expect(s.seats).toEqual({ L0S0: 'a' });
   });
 
+  it('welcome sets adminId and bans', () => {
+    const bans = [{ userId: 'x', name: 'X', until: '2026-12-01T10:10:00.000Z' }];
+    apply({ ...welcome, adminId: 'b', bans } as ServerMessage);
+    expect(useRoom.getState().adminId).toBe('b');
+    expect(useRoom.getState().bans).toEqual(bans);
+  });
+
+  it('admin_changed updates adminId and bans_changed updates bans', () => {
+    apply(welcome);
+    apply({ t: 'admin_changed', adminId: 'b' });
+    expect(useRoom.getState().adminId).toBe('b');
+    apply({ t: 'bans_changed', bans: [] });
+    expect(useRoom.getState().bans).toEqual([]);
+  });
+
+  it('cards_updated merges every card and loses to a newer one', () => {
+    useRoom.getState().setCards([card('c1', 'one'), card('c2', 'two', '2026-12-01T11:00:00.000Z')]);
+    apply({
+      t: 'cards_updated',
+      cards: [card('c1', 'one2', '2026-12-01T10:30:00.000Z'), card('c2', 'stale', '2026-12-01T10:30:00.000Z')],
+    });
+    expect(useRoom.getState().cards.c1?.text).toBe('one2');
+    expect(useRoom.getState().cards.c2?.text).toBe('two');
+  });
+
+  it('selectIsAdmin and setBanned', () => {
+    apply(welcome);
+    expect(selectIsAdmin(useRoom.getState())).toBe(true);
+    apply({ t: 'admin_changed', adminId: 'b' });
+    expect(selectIsAdmin(useRoom.getState())).toBe(false);
+    useRoom.getState().setBanned('2026-12-01T10:10:00.000Z');
+    expect(useRoom.getState().bannedUntil).toBe('2026-12-01T10:10:00.000Z');
+  });
+
   it('participant_joined adds and participant_left removes', () => {
     apply(welcome);
     apply({ t: 'participant_joined', participant: participant('b') });
@@ -46,7 +82,7 @@ describe('useRoom.apply', () => {
   });
 
   it('participant_joined for a known participant refreshes presence without duplicating', () => {
-    apply({ t: 'welcome', self: A, participants: [A, participant('b', { connected: false })], seats: { L0S0: 'a' } });
+    apply({ t: 'welcome', self: A, participants: [A, participant('b', { connected: false })], seats: { L0S0: 'a' }, adminId: 'a', bans: [] });
     apply({ t: 'participant_joined', participant: participant('b', { connected: true }) });
     expect(Object.keys(useRoom.getState().participants).sort()).toEqual(['a', 'b']);
     expect(useRoom.getState().participants.b?.connected).toBe(true);
@@ -58,7 +94,7 @@ describe('useRoom.apply', () => {
     apply(welcome);
     apply({ t: 'participant_joined', participant: participant('b') });
     const B = participant('b');
-    apply({ t: 'welcome', self: A, participants: [A, B], seats: { L0S0: 'a' } });
+    apply({ t: 'welcome', self: A, participants: [A, B], seats: { L0S0: 'a' }, adminId: 'a', bans: [] });
     expect(Object.keys(useRoom.getState().participants).sort()).toEqual(['a', 'b']);
   });
 

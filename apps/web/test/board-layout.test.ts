@@ -16,6 +16,8 @@ function card(type: CardType, minute = seq): CardDto {
     author: { id: 'u1', name: 'Дима', avatar: { kind: 'preset', ref: 'p1' } },
     createdAt: at,
     updatedAt: at,
+    stackId: null,
+    stackPos: null,
   };
 }
 

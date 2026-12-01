@@ -20,7 +20,7 @@ const me = (seatId: string | null) => ({
 });
 
 function setup(seats: Record<string, string | null>, seatId: string | null = null) {
-  useRoom.setState({ room: { id: 'r', name: 'R', createdAt: '' }, selfId: 'me', participants: { me: me(seatId) }, seats });
+  useRoom.setState({ room: { id: 'r', name: 'R', createdAt: '', adminId: 'me' }, selfId: 'me', participants: { me: me(seatId) }, seats });
   const props = { onSitAuto: vi.fn(), onStand: vi.fn(), onReconnect: vi.fn() };
   render(<Hud {...props} />);
   return props;

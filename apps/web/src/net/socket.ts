@@ -1,24 +1,27 @@
 import type { ClientMessage, ServerMessage } from '@campfire/shared';
 
 /** `not_found`: the server closed with 4404 (room or user unknown) — the owner re-checks both. */
-export type SocketStatus = 'connecting' | 'open' | 'closed' | 'replaced' | 'not_found';
+export type SocketStatus = 'connecting' | 'open' | 'closed' | 'replaced' | 'not_found' | 'banned';
 
 export const RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000, 8000] as const;
 export const CLOSE_REPLACED = 4001;
 export const CLOSE_NOT_FOUND = 4404;
+export const CLOSE_BANNED = 4403;
 const OPEN = 1; // WebSocket.OPEN, spelled out so fake implementations need not define it
 
 type Options = {
   url: string;
   onMessage(m: ServerMessage): void;
   onStatus(s: SocketStatus): void;
+  /** Close 4403: `until` is the ISO time from the `banned:<until>` reason (null if unparsable). */
+  onBanned?(until: string | null): void;
   WebSocketImpl?: typeof WebSocket;
 };
 
 /**
  * Room WebSocket with automatic reconnect (backoff 0.5 → 8 s, reset after a successful open).
  * It stays down after being replaced by another tab (`replaced` message or close 4001), after
- * close 4404 (unknown room/user), and after `close()`. `connect()` may be called again to resume.
+ * close 4404 (unknown room/user), after close 4403 (banned), and after `close()`. `connect()` may be called again to resume.
  */
 export class RoomSocket {
   private ws: WebSocket | null = null;
@@ -74,6 +77,12 @@ export class RoomSocket {
       if (this.replaced || e.code === CLOSE_REPLACED) {
         this.replaced = true;
         this.opts.onStatus('replaced');
+        return;
+      }
+      if (e.code === CLOSE_BANNED) {
+        const reason = e.reason ?? '';
+        this.opts.onStatus('banned');
+        this.opts.onBanned?.(reason.startsWith('banned:') ? reason.slice('banned:'.length) : null);
         return;
       }
       if (e.code === CLOSE_NOT_FOUND) {
