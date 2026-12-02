@@ -315,3 +315,29 @@ describe('Hud admin settings and pin grants', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
+
+describe('Hud stand hint', () => {
+  it('shows the hint after pokeStandHint and hides it on timeout; repeated pokes extend it', () => {
+    vi.useFakeTimers();
+    try {
+      setup({}, 'seat-1');
+      expect(screen.queryByText('Нажмите пробел, чтобы встать')).toBeNull();
+      act(() => useUi.getState().pokeStandHint());
+      expect(screen.getByText('Нажмите пробел, чтобы встать')).toBeInTheDocument();
+      act(() => {
+        vi.advanceTimersByTime(2000);
+      });
+      act(() => useUi.getState().pokeStandHint());
+      act(() => {
+        vi.advanceTimersByTime(2000);
+      });
+      expect(screen.getByText('Нажмите пробел, чтобы встать')).toBeInTheDocument();
+      act(() => {
+        vi.advanceTimersByTime(600);
+      });
+      expect(screen.queryByText('Нажмите пробел, чтобы встать')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

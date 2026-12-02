@@ -106,6 +106,8 @@ function unitVotesOf(
   return { votes, mine };
 }
 
+const MOVE_CODES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+
 export function LocalPlayer({ self, seats, onSit, onStand, onTransform }: Props) {
   const camera = useThree((s) => s.camera);
   const scene = useThree((s) => s.scene);
@@ -157,6 +159,10 @@ export function LocalPlayer({ self, seats, onSit, onStand, onTransform }: Props)
   const keys = useKeys((code) => {
     if (code === 'Space') {
       if (seatRef.current) props.current.onStand();
+      return false;
+    }
+    if (seatRef.current && MOVE_CODES.has(code)) {
+      useUi.getState().pokeStandHint();
       return false;
     }
     const slot = DIGIT_SLOTS.indexOf(code);

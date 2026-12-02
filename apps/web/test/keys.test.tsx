@@ -20,6 +20,15 @@ afterEach(() => {
 });
 
 describe('useKeys', () => {
+  it('notifies onPress of a fresh WASD press without consuming it', () => {
+    const seen: string[] = [];
+    render(<Probe onPress={(c) => { seen.push(c); return true; }} />);
+    const e = press('KeyW');
+    press('KeyW', true);
+    expect(seen).toEqual(['KeyW']);
+    expect(e.defaultPrevented).toBe(false);
+  });
+
   it('swallows a key the scene handled: F opening the card editor must not type "f"/"а" into it', () => {
     render(<Probe onPress={(c) => c === 'KeyF'} />);
     expect(press('KeyF').defaultPrevented).toBe(true);

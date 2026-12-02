@@ -34,6 +34,8 @@ export function useKeys(onPress?: (code: string) => boolean | void): MutableRefO
       if (ignored(e)) return;
       if (MOVE_CODES.has(e.code)) {
         held.current.add(e.code);
+        // Movement is read from `held`; onPress only gets a notification (result ignored, key never consumed).
+        if (!e.repeat) onPressRef.current?.(e.code);
         return;
       }
       if (e.code === 'Space') e.preventDefault(); // no page scroll / focused-button click

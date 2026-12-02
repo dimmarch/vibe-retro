@@ -144,6 +144,7 @@ export function Hud({ onSitAuto, onStand, onReconnect }: Props) {
 
       {reconnecting && <div className="hud-status">Переподключение…</div>}
       <Toast />
+      <StandHint />
 
       <Modal open={modal === 'replaced'} onClose={() => {}} title="Вы открыли комнату в другой вкладке">
         <p>Здесь соединение закрыто, чтобы вы не появились у костра дважды.</p>
@@ -381,6 +382,23 @@ function Toast() {
   return (
     <div className="toast" role="status">
       {toast.text}
+    </div>
+  );
+}
+
+function StandHint() {
+  const until = useUi((s) => s.standHintUntil);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const left = until - Date.now();
+    if (left <= 0) return;
+    const t = setTimeout(() => tick((n) => n + 1), left);
+    return () => clearTimeout(t);
+  }, [until]);
+  if (Date.now() >= until) return null;
+  return (
+    <div className="stand-hint" role="status">
+      Нажмите пробел, чтобы встать
     </div>
   );
 }

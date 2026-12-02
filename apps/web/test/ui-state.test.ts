@@ -7,6 +7,18 @@ beforeEach(() => useUi.setState(initial, true));
 afterEach(() => vi.restoreAllMocks());
 
 describe('useUi', () => {
+  it('pokeStandHint sets the hint deadline 2.5s ahead', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(10_000);
+      expect(useUi.getState().standHintUntil).toBe(0);
+      useUi.getState().pokeStandHint();
+      expect(useUi.getState().standHintUntil).toBe(12_500);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('shows the cursor while a modal is open', () => {
     expect(cursorVisible(useUi.getState())).toBe(false);
     useUi.getState().openModal('card', { type: 'idea' });

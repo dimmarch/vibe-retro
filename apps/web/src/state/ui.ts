@@ -37,6 +37,8 @@ type UiState = {
   aim: Interaction | null;
   /** Short message at the bottom of the screen; `id` changes on every show to restart its timer. */
   toast: { id: number; text: string } | null;
+  /** Epoch ms until which the "press Space to stand" hint shows (0 = never). */
+  standHintUntil: number;
   /** Inventory slot in hand (0-based), null = empty hands. */
   heldSlot: number | null;
   openModal(m: ModalKind, opts?: { type?: CardType }): void;
@@ -48,6 +50,7 @@ type UiState = {
   setAim(aim: Interaction | null): void;
   showToast(text: string): void;
   hideToast(): void;
+  pokeStandHint(): void;
   setHeldSlot(n: number | null): void;
   /** Take a non-empty slot into hand, or put it away if it is already held (empty slot → empty hands). Slot 0 holds pins. */
   toggleSlot(slot: number, pins: number | null): void;
@@ -62,6 +65,7 @@ export const useUi = create<UiState>((set, get) => ({
   soundOn: readSoundOn(),
   aim: null,
   toast: null,
+  standHintUntil: 0,
   heldSlot: null,
   openModal(modal, opts) {
     set({ modal, cardDraftType: opts?.type ?? null });
@@ -102,6 +106,9 @@ export const useUi = create<UiState>((set, get) => ({
   },
   hideToast() {
     set({ toast: null });
+  },
+  pokeStandHint() {
+    set({ standHintUntil: Date.now() + 2500 });
   },
   setHeldSlot(heldSlot) {
     if (get().heldSlot !== heldSlot) set({ heldSlot });
