@@ -82,6 +82,14 @@ export function wrapText(measure: (s: string) => number, text: string, maxWidth:
   return lines;
 }
 
+/** `text` cut to fit `maxWidth` with a trailing «…» (canvas maxWidth would squeeze it instead). */
+function ellipsize(measure: (s: string) => number, text: string, maxWidth: number): string {
+  if (measure(text) <= maxWidth) return text;
+  let n = text.length;
+  while (n > 0 && measure(`${text.slice(0, n).trimEnd()}…`) > maxWidth) n--;
+  return n > 0 ? `${text.slice(0, n).trimEnd()}…` : '';
+}
+
 /** A dark badge with `label` (and a pin head before it when `pin`), its right edge at `right`; returns its left edge. */
 function drawBadge(ctx: CanvasRenderingContext2D, label: string, right: number, top: number, pin = false): number {
   ctx.font = BADGE_FONT;
@@ -157,7 +165,7 @@ export function drawCard(canvas: HTMLCanvasElement, card: CardDto, { stackSize, 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = 'rgba(20, 11, 4, 0.75)';
-  ctx.fillText(card.author.name, nameX, FOOTER_Y + AVATAR / 2 + 1, Math.max(0, footerRight - nameX));
+  ctx.fillText(ellipsize((t) => ctx.measureText(t).width, card.author.name, footerRight - nameX), nameX, FOOTER_Y + AVATAR / 2 + 1);
 }
 
 type Entry = {

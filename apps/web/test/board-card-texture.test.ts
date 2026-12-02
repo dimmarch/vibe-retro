@@ -87,9 +87,11 @@ describe('drawCard', () => {
     drawCard(canvas, { ...card, author: { ...card.author, name: 'Очень-очень длинное имя автора карточки' } }, { stackSize: 3, star: 0, mine: false, avatar: null });
     const name = texts(calls).find((c) => String(c.args[0]).startsWith('Очень'))!;
     const stack = texts(calls).find((c) => c.args[0] === '×3')!;
-    const maxWidth = name.args[3] as number;
-    expect(maxWidth).toBeGreaterThan(0);
+    // Cut off with «…», not squeezed: the drawn text fits as measured (10 px per char in the recorder).
+    const drawn = String(name.args[0]);
+    expect(drawn.endsWith('…')).toBe(true);
+    expect(name.args[3]).toBeUndefined();
     // badge text is centred in a box at least as wide as the text + padding
-    expect((name.args[1] as number) + maxWidth).toBeLessThan((stack.args[1] as number) - 15);
+    expect((name.args[1] as number) + drawn.length * 10).toBeLessThan((stack.args[1] as number) - 15);
   });
 });
