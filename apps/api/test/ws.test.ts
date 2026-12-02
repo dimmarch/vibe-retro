@@ -227,7 +227,7 @@ describe('websocket hub', () => {
     expect(ca.all('seat_changed')).toHaveLength(before);
 
     // Fill every seat, then a standing user finds the camp full.
-    for (let i = 0; i < SEATS.length - 2; i++) await join(room.id, (await mkUser(`Гость${i}`)).id);
+    for (let i = 0; i < SEATS.filter((s) => s.kind === 'log').length - 2; i++) await join(room.id, (await mkUser(`Гость${i}`)).id);
     const late = await join(room.id, (await mkUser('Опоздавший')).id);
     expect(late.welcome.self.seatId).toBeNull();
     late.c.send({ t: 'sit_auto' });

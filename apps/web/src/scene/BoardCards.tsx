@@ -34,7 +34,7 @@ const PIN_DIR = [0, Math.sin(PIN_TILT), Math.cos(PIN_TILT)] as const;
 const BORDER = 4;
 const BORDER_COLOR = '#1a1008';
 const MINE_BORDER_COLOR = '#ffffff';
-// Footer: author photo (square, dark frame) and name, bottom-left; the stack's «×N» badge bottom-right.
+// Footer: author name bottom-left; the stack's «×N» badge bottom-right.
 const BADGE_H = 24;
 const BADGE_MARGIN = 8;
 const FOOTER_Y = TEX_H - BADGE_MARGIN - BADGE_H;

@@ -380,7 +380,7 @@ function Kitchen() {
         [-1, 1].map((j) => (
           <group key={`${i}${j}`} position={[cx + i * 0.12, 0, 0.45 + j * 0.07]}>
             <Cy radius={0.022} h={0.09} p={[0, 0.3, 0]} m={mat('#5a3412')} />
-            <Cy radius={0.025} h={0.015} p={[0, 0.3525, 0]} m={glow('#d9a82e')} />
+            <Cy radius={0.025} h={0.015} p={[0, 0.3525, 0]} m={mat('#d9a82e', 'stone')} />
           </group>
         )),
       )}

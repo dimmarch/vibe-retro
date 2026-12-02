@@ -13,7 +13,7 @@ import {
   type Mesh,
   type Object3D,
 } from 'three';
-import { groupStacks, SCENE, SEATS, type CardDto, type Held, type MyVotes, type ParticipantDto } from '@campfire/shared';
+import { groupStacks, KITCHEN_CHAIR, SCENE, SEATS, type Seat, type CardDto, type Held, type MyVotes, type ParticipantDto } from '@campfire/shared';
 import { api, ApiError } from '../api/client';
 import { useKeys } from '../input/keys';
 import { selectMyUnitVotes, useRoom } from '../state/room';
@@ -29,7 +29,7 @@ export const PITCH_LIMIT = 1.4;
 export const SEATED_YAW_LIMIT = 1.396; // ±80° around the seat's facing
 export const WALK_SPEED = 3; // m/s
 export const STAND_OFFSET = 0.9; // metres away from the fire when standing up
-const CHAIR_STAND_OFFSET = 0.55; // metres ahead of the chair (along its facing) when standing up
+const CHAIR_STAND_OFFSET = 0.75; // metres along the kitchen's local +z (towards the main campfire) when standing up from the chair
 const TRANSFORM_INTERVAL = 1 / 15; // s
 const EPS_POS = 0.01;
 const EPS_ANGLE = 0.005;
@@ -47,6 +47,19 @@ type Props = {
 };
 
 const DIGIT_SLOTS = ['Digit1', 'Digit2', 'Digit3', 'Digit4'];
+
+/** Where the player lands when leaving a seat: radially away from the fire (logs), or out of the kitchen's fire's way (chair). */
+export function standUpPoint(seat: Seat): [number, number] {
+  if (seat.kind === 'chair') {
+    const kitchenYaw = seat.yaw - KITCHEN_CHAIR.yaw;
+    return [
+      seat.pos[0] + Math.sin(kitchenYaw) * CHAIR_STAND_OFFSET,
+      seat.pos[1] + Math.cos(kitchenYaw) * CHAIR_STAND_OFFSET,
+    ];
+  }
+  const r = Math.hypot(seat.pos[0], seat.pos[1]);
+  return [seat.pos[0] + (seat.pos[0] / r) * STAND_OFFSET, seat.pos[1] + (seat.pos[1] / r) * STAND_OFFSET];
+}
 
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -135,7 +148,7 @@ export function LocalPlayer({ self, seats, onSit, onStand, onTransform }: Props)
     [],
   );
 
-  // Sitting snaps to the seat; standing up steps 0.9 m away from the fire (from the chair: 0.55 m ahead of it).
+  // Sitting snaps to the seat; standing up steps 0.9 m away from the fire (from the chair: 0.75 m towards the main campfire).
   useLayoutEffect(() => {
     const prev = seatRef.current;
     seatRef.current = self.seatId;
@@ -148,11 +161,7 @@ export function LocalPlayer({ self, seats, onSit, onStand, onTransform }: Props)
     }
     const old = seatById(prev);
     if (old) {
-      const r = Math.hypot(old.pos[0], old.pos[1]);
-      const out: [number, number] =
-        old.kind === 'chair'
-          ? [old.pos[0] + Math.sin(old.yaw) * CHAIR_STAND_OFFSET, old.pos[1] + Math.cos(old.yaw) * CHAIR_STAND_OFFSET]
-          : [old.pos[0] + (old.pos[0] / r) * STAND_OFFSET, old.pos[1] + (old.pos[1] / r) * STAND_OFFSET];
+      const out = standUpPoint(old);
       s.pos = resolveMove(out, out);
     }
   }, [self.seatId]);

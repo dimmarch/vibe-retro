@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { SCENE, TABLE } from '@campfire/shared';
+import { CHAIR_SEAT_ID, SCENE, SEATS, TABLE } from '@campfire/shared';
 import { OBSTACLES, resolveMove, type Obstacle } from '../src/scene/collision';
+import { standUpPoint } from '../src/scene/LocalPlayer';
 import { bushLayout, decorLayout, distToBox, rockLayout } from '../src/scene/layout';
 
 const r = ([x, z]: [number, number]) => Math.hypot(x, z);
@@ -64,5 +65,22 @@ describe('resolveMove', () => {
   it('no rocks within 1.5 m of a decor solid (keeps the corner between kitchen and clothesline clear)', () => {
     for (const rock of rockLayout())
       for (const p of decorLayout()) for (const b of p.solids) expect(distToBox(rock.x, rock.z, b)).toBeGreaterThanOrEqual(1.5);
+  });
+});
+
+describe('standUpPoint', () => {
+  it('lands in clear space near the kitchen chair', () => {
+    const chair = SEATS.find((s) => s.id === CHAIR_SEAT_ID)!;
+    const out = standUpPoint(chair);
+    const p = resolveMove(out, out);
+    expect(Math.hypot(p[0] - out[0], p[1] - out[1])).toBeLessThan(0.05);
+    expect(Math.hypot(out[0] - chair.pos[0], out[1] - chair.pos[1])).toBeLessThan(1.2);
+  });
+
+  it('keeps log seats clear of the campfire', () => {
+    for (const s of SEATS.filter((x) => x.kind === 'log')) {
+      const out = standUpPoint(s);
+      expect(Math.hypot(out[0], out[1])).toBeGreaterThan(Math.hypot(s.pos[0], s.pos[1]));
+    }
   });
 });
