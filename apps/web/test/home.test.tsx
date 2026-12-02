@@ -33,7 +33,7 @@ vi.mock('../src/ui/IntroModal', () => ({
 }));
 
 import { api } from '../src/api/client';
-import { FADE_OUT_MS, Home } from '../src/pages/Home';
+import { FADE_OUT_MS, Home, parseRoomId } from '../src/pages/Home';
 import { useIdentity } from '../src/state/identity';
 
 const renderHome = () =>
@@ -60,7 +60,7 @@ describe('Home', () => {
 
   it('lists recent rooms for a ready user', async () => {
     vi.mocked(api.recentRooms).mockResolvedValue([
-      { id: 'AbCd1234', name: 'Ретро 42', createdAt: '2026-01-01T00:00:00Z', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false }, lastVisitedAt: new Date(Date.now() - 2 * 86_400_000).toISOString() },
+      { id: 'abc123', name: 'Ретро 42', createdAt: '2026-01-01T00:00:00Z', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false }, lastVisitedAt: new Date(Date.now() - 2 * 86_400_000).toISOString() },
     ]);
     useIdentity.setState({ userId: 'u1', status: 'ready', user: null });
     renderHome();
@@ -181,21 +181,21 @@ describe('Home', () => {
     expect(navigate).toHaveBeenCalledOnce();
   });
 
-  it.each(['http://host/r/AbCd1234', 'AbCd1234'])('joins by %s', async (value) => {
+  it.each(['http://host/r/AbC123', 'AbC123'])('joins by %s', async (value) => {
     const user = fakeTimers();
     renderHome();
     await user.click(screen.getByRole('button', { name: 'Войти в комнату' }));
     await user.type(screen.getByLabelText('Ссылка или код комнаты'), value);
     await user.click(screen.getByRole('button', { name: 'Войти' }));
     finishFade();
-    expect(navigate).toHaveBeenCalledWith('/r/AbCd1234');
+    expect(navigate).toHaveBeenCalledWith('/r/abc123');
   });
 
   it('fades out before joining by link or code', async () => {
     const user = fakeTimers();
     const { container } = renderHome();
     await user.click(screen.getByRole('button', { name: 'Войти в комнату' }));
-    await user.type(screen.getByLabelText('Ссылка или код комнаты'), 'AbCd1234');
+    await user.type(screen.getByLabelText('Ссылка или код комнаты'), 'AbC123');
     await user.click(screen.getByRole('button', { name: 'Войти' }));
     expect(container.querySelector('.fade-to-black')).toBeInTheDocument();
     expect(navigate).not.toHaveBeenCalled();
@@ -203,7 +203,7 @@ describe('Home', () => {
     await user.click(screen.getByRole('button', { name: 'Войти' }));
     finishFade();
     expect(navigate).toHaveBeenCalledOnce();
-    expect(navigate).toHaveBeenCalledWith('/r/AbCd1234');
+    expect(navigate).toHaveBeenCalledWith('/r/abc123');
     act(() => vi.advanceTimersByTime(FADE_OUT_MS * 3));
     expect(navigate).toHaveBeenCalledOnce();
   });
@@ -255,5 +255,21 @@ describe('Home', () => {
     expect(api.createRoom).not.toHaveBeenCalled();
     expect(localStorage.getItem('campfire.userId')).toBe('u1');
     localStorage.clear();
+  });
+});
+
+describe('parseRoomId', () => {
+  it('accepts a bare 6-char id or a link, normalized to lowercase', () => {
+    expect(parseRoomId('abc123')).toBe('abc123');
+    expect(parseRoomId('  ABC123 ')).toBe('abc123');
+    expect(parseRoomId('https://x.dev/r/AbC123')).toBe('abc123');
+    expect(parseRoomId('https://x.dev/r/abc123/?a=1#b')).toBe('abc123');
+  });
+
+  it('rejects old 8-char links and malformed ids', () => {
+    expect(parseRoomId('https://x.dev/r/AbCd1234')).toBeNull();
+    expect(parseRoomId('AbCd1234')).toBeNull();
+    expect(parseRoomId('abc12')).toBeNull();
+    expect(parseRoomId('abc12!')).toBeNull();
   });
 });

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { DEFAULT_ROOM_SETTINGS, LIMITS } from '@campfire/shared';
+import { DEFAULT_ROOM_SETTINGS, LIMITS, ROOM_ID_LENGTH } from '@campfire/shared';
 import { api, ApiError } from '../api/client';
 import { useIdentity } from '../state/identity';
 import { Button } from '../ui/Button';
@@ -11,14 +11,15 @@ import { RecentRooms } from './RecentRooms';
 import { SceneCanvas } from '../scene/SceneCanvas';
 import { World } from '../scene/World';
 
-const ROOM_ID_RE = /([0-9A-Za-z]{8})\/?(?:[?#].*)?$/;
+// A bare id or the last path segment of a room link; case-insensitive so a hand-typed id still works.
+const ROOM_LINK_RE = new RegExp(`(?:^|/)([0-9a-z]{${ROOM_ID_LENGTH}})/?(?:[?#].*)?$`, 'i');
 
 /** The world fades to black over this long before a room opens (matches `.fade-to-black` in styles.css). */
 export const FADE_OUT_MS = 600;
 
 export function parseRoomId(input: string): string | null {
-  const m = ROOM_ID_RE.exec(input.trim());
-  return m ? m[1]! : null;
+  const m = ROOM_LINK_RE.exec(input.trim());
+  return m ? m[1]!.toLowerCase() : null;
 }
 
 export function Home() {
