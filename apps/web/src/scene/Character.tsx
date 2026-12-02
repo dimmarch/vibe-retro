@@ -12,12 +12,13 @@ import {
   type Material,
   type Texture,
 } from 'three';
-import { PALETTE, type ColorId, type Held, type Outfit } from '@campfire/shared';
+import { PALETTE, SIP_ANIM_MS, type ColorId, type Held, type Outfit } from '@campfire/shared';
 import { makeNameTexture, makePixelTexture, nameFontReady, shadeHex, type PixelKind } from './textures';
 import { markerSkin } from './faceSkin';
 import { ARM, HAIR_HEX, HEAD, LEG, NECK_Y, SKIN_HEX, TORSO } from './body';
 import { BodyGear, HeadGear } from './Gear';
 import { PinMesh } from './Pin';
+import { BeerBottleMesh, LogMesh } from './HeldModels';
 import { gearFor, HAT_HEIGHT, NO_GEAR, type Gear } from './gearMix';
 
 const SHIRT_HEX = '#ece6d6';
@@ -27,9 +28,20 @@ const SEAT_DROP = 0.32;
 const SWING = Math.PI / 6;
 const STEP_RATE = 8;
 
-/** Right arm pitch: raised forward (~60 deg) while holding a pin, otherwise seated rest or walking swing. */
-export const rightArmPitch = (held: Held, seated: boolean, swing: number): number =>
-  held === 'pin' ? -1.05 : seated ? -0.35 : swing;
+/** 0..1..0 over SIP_ANIM_MS after a sip started at `sipAt` (performance.now clock); 0 outside the window. */
+export const sipPhase = (sipAt: number | undefined, now: number): number => {
+  if (sipAt === undefined) return 0;
+  const t = (now - sipAt) / SIP_ANIM_MS;
+  return t < 0 || t > 1 ? 0 : Math.sin(t * Math.PI);
+};
+
+/** Right arm pitch: pin raised (~60 deg), beer/log held out front (beer rises to the face on a sip), else rest/swing. */
+export const rightArmPitch = (held: Held, seated: boolean, swing: number, sip = 0): number => {
+  if (held === 'pin') return -1.05;
+  if (held === 'beer') return -0.6 + (-2.6 + 0.6) * sip;
+  if (held === 'log') return -0.4;
+  return seated ? -0.35 : swing;
+};
 
 const FRONT_Z = TORSO.d / 2 + 0.01;
 
@@ -151,6 +163,8 @@ export type CharacterProps = Omit<ThreeElements['group'], 'children'> & {
   seatLift?: number;
   /** What the right hand holds. */
   held?: Held;
+  /** performance.now() of the last sip (drives the drinking animation). */
+  sipAt?: number;
   showName?: boolean;
   /** When given, overrides headYaw / headPitch / walking every frame. */
   pose?: MutableRefObject<CharacterPose>;
@@ -170,6 +184,7 @@ export function Character({
   seated = false,
   seatLift = 0,
   held = null,
+  sipAt,
   showName = true,
   pose,
   gearSeed = null,
@@ -253,7 +268,7 @@ export function Character({
     }
     if (armL.current && armR.current) {
       armL.current.rotation.x = seated ? -0.35 : -swing;
-      armR.current.rotation.x = rightArmPitch(held, seated, swing);
+      armR.current.rotation.x = rightArmPitch(held, seated, swing, sipPhase(sipAt, performance.now()));
     }
     if (head.current) {
       head.current.rotation.y = p.headYaw;
@@ -295,6 +310,16 @@ export function Character({
               // Pin in the fist, tip forward: rotate the -Y pin axis onto +Z of the arm.
               <group name="held-pin" position={[0, -ARM.upper - ARM.fore - ARM.hand / 2, ARM.w / 2]} rotation-x={-Math.PI / 2}>
                 <PinMesh scale={1.4} />
+              </group>
+            )}
+            {held === 'beer' && side > 0 && (
+              <group name="held-beer" position={[0, -ARM.upper - ARM.fore - ARM.hand / 2, ARM.w / 2]} rotation-x={-Math.PI / 2}>
+                <BeerBottleMesh scale={0.9} />
+              </group>
+            )}
+            {held === 'log' && side > 0 && (
+              <group name="held-log" position={[0, -ARM.upper - ARM.fore - ARM.hand / 2, ARM.w / 2 + 0.1]}>
+                <LogMesh scale={0.4} />
               </group>
             )}
           </group>
