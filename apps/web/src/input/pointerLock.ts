@@ -10,6 +10,13 @@ const wantLock = () => !cursorVisible(useUi.getState());
 export const LOCK_ANSWER_MS = 1000;
 
 /**
+ * Delay of the re-lock after Esc is released. Chrome treats both the press and the release of Esc as "exit pointer
+ * lock", after the page's own handlers: a lock taken in either handler is dropped at once and re-lock is then
+ * refused for ~1 s.
+ */
+export const ESC_RELOCK_DELAY_MS = 150;
+
+/**
  * Keeps pointer lock on `canvas` in sync with the UI: while the cursor should be hidden the lock is
  * requested on the first user gesture (pointerdown / keydown / keyup) and right after the cursor is
  * hidden again (modal closed, Shift released); while it should be visible the lock is released.
@@ -51,7 +58,26 @@ export function usePointerLockSync(canvas: HTMLElement | null): { lockFailed: bo
         fail();
       }
     };
-    requestRef.current = () => request();
+    // Esc: the modal it closed asks for the lock at once, but Chrome would drop it (see ESC_RELOCK_DELAY_MS).
+    // The request waits until Esc is released, plus ESC_RELOCK_DELAY_MS.
+    let escHeld = false;
+    let deferred = false;
+    let relockTimer: ReturnType<typeof setTimeout> | undefined;
+    requestRef.current = () => {
+      if (escHeld) deferred = true;
+      else request();
+    };
+    const onEscDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') escHeld = true;
+    };
+    const onEscUp = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      escHeld = false;
+      if (!deferred) return;
+      deferred = false;
+      clearTimeout(relockTimer);
+      relockTimer = setTimeout(() => request(), ESC_RELOCK_DELAY_MS);
+    };
 
     const onChange = () => {
       settle();
@@ -68,14 +94,25 @@ export function usePointerLockSync(canvas: HTMLElement | null): { lockFailed: bo
 
     document.addEventListener('pointerlockchange', onChange);
     document.addEventListener('pointerlockerror', fail);
+    const onBlur = () => {
+      escHeld = false; // its keyup goes to another window
+      deferred = false;
+    };
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('keydown', onEscDown, true);
+    window.addEventListener('keyup', onEscUp, true);
     window.addEventListener('pointerdown', onGesture);
     window.addEventListener('keydown', onGesture);
     window.addEventListener('keyup', onGesture);
     return () => {
       requestRef.current = () => {};
       clearTimeout(answerTimer);
+      clearTimeout(relockTimer);
       document.removeEventListener('pointerlockchange', onChange);
       document.removeEventListener('pointerlockerror', fail);
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('keydown', onEscDown, true);
+      window.removeEventListener('keyup', onEscUp, true);
       window.removeEventListener('pointerdown', onGesture);
       window.removeEventListener('keydown', onGesture);
       window.removeEventListener('keyup', onGesture);

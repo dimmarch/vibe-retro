@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render } from '@testing-library/react';
-import { usePointerLockSync } from '../src/input/pointerLock';
+import { ESC_RELOCK_DELAY_MS, usePointerLockSync } from '../src/input/pointerLock';
 import { useUi } from '../src/state/ui';
 
 let lockFailed = false;
@@ -28,7 +28,65 @@ afterEach(() => {
 
 const click = () => window.dispatchEvent(new PointerEvent('pointerdown'));
 
+const key = (type: 'keydown' | 'keyup', k: string) => window.dispatchEvent(new KeyboardEvent(type, { key: k, code: k }));
+
 describe('usePointerLockSync', () => {
+  it('re-locks after an Esc-closed modal only a moment after Esc is released (Chrome drops a lock taken around the Esc press)', () => {
+    vi.useFakeTimers();
+    try {
+      const canvas = document.createElement('canvas');
+      const request = vi.fn(() => {
+        setLocked(canvas);
+        return Promise.resolve();
+      });
+      canvas.requestPointerLock = request as unknown as typeof canvas.requestPointerLock;
+      render(<Probe canvas={canvas} />);
+      act(() => click());
+      act(() => useUi.getState().openModal('card'));
+      act(() => {
+        key('keydown', 'Escape');
+        useUi.getState().closeModal(); // the modal's Esc handler
+      });
+      act(() => key('keyup', 'Escape'));
+      expect(request).toHaveBeenCalledTimes(1);
+      act(() => vi.advanceTimersByTime(ESC_RELOCK_DELAY_MS));
+      expect(request).toHaveBeenCalledTimes(2);
+      expect(document.pointerLockElement).toBe(canvas);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a lost Esc keyup (window blurred) does not hold back later re-locks', () => {
+    const canvas = document.createElement('canvas');
+    const request = vi.fn(() => {
+      setLocked(canvas);
+      return Promise.resolve();
+    });
+    canvas.requestPointerLock = request as unknown as typeof canvas.requestPointerLock;
+    render(<Probe canvas={canvas} />);
+    act(() => click());
+    act(() => key('keydown', 'Escape'));
+    act(() => window.dispatchEvent(new Event('blur')));
+    act(() => useUi.getState().openModal('card'));
+    act(() => useUi.getState().closeModal());
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it('re-locks at once when the modal is closed without Esc', () => {
+    const canvas = document.createElement('canvas');
+    const request = vi.fn(() => {
+      setLocked(canvas);
+      return Promise.resolve();
+    });
+    canvas.requestPointerLock = request as unknown as typeof canvas.requestPointerLock;
+    render(<Probe canvas={canvas} />);
+    act(() => click());
+    act(() => useUi.getState().openModal('card'));
+    act(() => useUi.getState().closeModal());
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
   it('re-requests the lock on the first click after an Esc-closed modal whose request the browser never answered', async () => {
     const canvas = document.createElement('canvas');
     // First request grants the lock; the one made on Esc hangs (no promise settle, no event); later ones grant.
