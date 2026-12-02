@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
+import { DEFAULT_ROOM_SETTINGS } from '@campfire/shared';
 import type { RecentRoomDto, RoomDto, UserDto } from '@campfire/shared';
 import { buildTestApp } from './helpers';
 
@@ -31,6 +32,36 @@ describe('rooms', () => {
     });
   const recent = async (userId: string) =>
     (await app.inject({ method: 'GET', url: `/api/users/${userId}/recent-rooms` })).json<RecentRoomDto[]>();
+
+  const mkRoomWith = (userId: string, settings?: Record<string, unknown>) =>
+    app.inject({
+      method: 'POST',
+      url: '/api/rooms',
+      headers: { 'x-user-id': userId },
+      payload: { name: 'R', settings },
+    });
+  const settingsOf = (r: RoomDto) => r.settings;
+
+  it('creates a room with the given settings', async () => {
+    const u = await mkUser();
+    const res = await mkRoomWith(u.id, { pinsPerUser: 7, maxVotesPerCard: 2, oneVotePerCard: true });
+    expect(res.statusCode).toBe(201);
+    expect(settingsOf(res.json<RoomDto>())).toEqual({ pinsPerUser: 7, maxVotesPerCard: 2, oneVotePerCard: true });
+  });
+
+  it('fills missing settings with defaults', async () => {
+    const u = await mkUser();
+    const partial = await mkRoomWith(u.id, { pinsPerUser: 5 });
+    expect(settingsOf(partial.json<RoomDto>())).toEqual({ ...DEFAULT_ROOM_SETTINGS, pinsPerUser: 5 });
+    const none = await mkRoomWith(u.id);
+    expect(settingsOf(none.json<RoomDto>())).toEqual(DEFAULT_ROOM_SETTINGS);
+  });
+
+  it('rejects settings out of range', async () => {
+    const u = await mkUser();
+    expect((await mkRoomWith(u.id, { pinsPerUser: 21 })).statusCode).toBe(400);
+    expect((await mkRoomWith(u.id, { maxVotesPerCard: 0 })).statusCode).toBe(400);
+  });
 
   it('creates a room and returns it on GET', async () => {
     const u = await mkUser();

@@ -78,7 +78,8 @@ export const api = {
   },
   presetPhotos: (count = 5) =>
     request<{ ids: string[] }>(`/api/presets/photos?count=${count}`),
-  createRoom: (name: string) => request<RoomDto>('/api/rooms', { method: 'POST', json: { name } }),
+  createRoom: (name: string, settings?: Partial<RoomSettings>) =>
+    request<RoomDto>('/api/rooms', { method: 'POST', json: { name, settings } }),
   getRoom: (id: string) => orNull(request<RoomDto>(`/api/rooms/${id}`)),
   recentRooms: (userId: string) => request<RecentRoomDto[]>(`/api/users/${userId}/recent-rooms`),
   listCards: (roomId: string) => request<CardDto[]>(`/api/rooms/${roomId}/cards`),

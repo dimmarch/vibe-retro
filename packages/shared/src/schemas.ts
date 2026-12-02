@@ -26,7 +26,6 @@ export const CreateUserBody = z.object({
 });
 export const UpdateUserBody = CreateUserBody.partial();
 
-export const CreateRoomBody = z.object({ name: text(LIMITS.roomName) });
 
 export const CreateCardBody = z.object({
   type: z.enum(CARD_TYPES),
@@ -49,11 +48,13 @@ export const MergeStacksBody = z.object({
 });
 
 const ranged = ([min, max]: readonly [number, number]) => z.number().int().min(min).max(max);
-export const RoomSettingsBody = z
-  .object({
-    pinsPerUser: ranged(SETTINGS_LIMITS.pinsPerUser).optional(),
-    maxVotesPerCard: ranged(SETTINGS_LIMITS.maxVotesPerCard).optional(),
-    oneVotePerCard: z.boolean().optional(),
-  })
-  .refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'at least one field is required' });
+export const RoomSettingsFields = z.object({
+  pinsPerUser: ranged(SETTINGS_LIMITS.pinsPerUser).optional(),
+  maxVotesPerCard: ranged(SETTINGS_LIMITS.maxVotesPerCard).optional(),
+  oneVotePerCard: z.boolean().optional(),
+});
+export const RoomSettingsBody = RoomSettingsFields.refine((v) => Object.values(v).some((x) => x !== undefined), {
+  message: 'at least one field is required',
+});
+export const CreateRoomBody = z.object({ name: text(LIMITS.roomName), settings: RoomSettingsFields.optional() });
 export const GrantPinsBody = z.object({ userId: z.string().uuid(), amount: ranged(SETTINGS_LIMITS.grant) });
