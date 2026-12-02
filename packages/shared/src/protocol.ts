@@ -4,7 +4,11 @@ import type { Outfit } from './outfit';
 import type { Avatar } from './schemas';
 
 export type UserDto = { id: string; name: string; avatar: Avatar; outfit: Outfit };
-export type RoomDto = { id: string; name: string; createdAt: string; adminId: string; voting: boolean; sortByVotes: boolean };
+export type RoomSettings = { pinsPerUser: number; maxVotesPerCard: number; oneVotePerCard: boolean };
+/** cardId -> how many pins the current user has put on it. Only ever sent to that user. */
+export type MyVotes = Record<string, number>;
+export type VoteResponse = { pins: number; votes: number; myVotes: MyVotes };
+export type RoomDto = { id: string; name: string; createdAt: string; adminId: string; voting: boolean; sortByVotes: boolean; settings: RoomSettings };
 export type RecentRoomDto = RoomDto & { lastVisitedAt: string };
 export type CardDto = {
   id: string;
@@ -41,7 +45,7 @@ export const ClientMessageSchema = z.discriminatedUnion('t', [
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
 
 export type ServerMessage =
-  | { t: 'welcome'; self: ParticipantDto; participants: ParticipantDto[]; seats: Record<string, string | null>; adminId: string; bans: BanDto[]; voting: boolean; sortByVotes: boolean; pins: number | null }
+  | { t: 'welcome'; self: ParticipantDto; participants: ParticipantDto[]; seats: Record<string, string | null>; adminId: string; bans: BanDto[]; voting: boolean; sortByVotes: boolean; pins: number | null; settings: RoomSettings; myVotes: MyVotes }
   /** Upsert: a newcomer, or a presence refresh (went offline within grace / came back) of an existing one. */
   | { t: 'participant_joined'; participant: ParticipantDto }
   | { t: 'participant_left'; userId: string }
@@ -57,6 +61,8 @@ export type ServerMessage =
   | { t: 'bans_changed'; bans: BanDto[] }
   | { t: 'user_updated'; user: UserDto }
   | { t: 'voting_changed'; voting: boolean; sortByVotes: boolean }
+  | { t: 'settings_changed'; settings: RoomSettings }
+  | { t: 'pins_changed'; pins: number | null; myVotes: MyVotes }
   | { t: 'votes_changed'; cards: { id: string; votes: number }[] }
   | { t: 'replaced' };
 

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { BOTTOM_KINDS, CARD_TYPES, LIMITS, PALETTE, TOP_KINDS, type ColorId } from './constants';
+import { BOTTOM_KINDS, CARD_TYPES, LIMITS, PALETTE, SETTINGS_LIMITS, TOP_KINDS, type ColorId } from './constants';
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const colorIds = PALETTE.map((c) => c.id) as [ColorId, ...ColorId[]];
@@ -47,3 +47,13 @@ export const MergeStacksBody = z.object({
   targetId: z.string().uuid(),
   whole: z.boolean(),
 });
+
+const ranged = ([min, max]: readonly [number, number]) => z.number().int().min(min).max(max);
+export const RoomSettingsBody = z
+  .object({
+    pinsPerUser: ranged(SETTINGS_LIMITS.pinsPerUser).optional(),
+    maxVotesPerCard: ranged(SETTINGS_LIMITS.maxVotesPerCard).optional(),
+    oneVotePerCard: z.boolean().optional(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'at least one field is required' });
+export const GrantPinsBody = z.object({ userId: z.string().uuid(), amount: ranged(SETTINGS_LIMITS.grant) });

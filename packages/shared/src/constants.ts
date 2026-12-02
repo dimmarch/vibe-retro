@@ -1,3 +1,5 @@
+import type { RoomSettings } from './protocol';
+
 export const LIMITS = { name: 32, roomName: 64, cardText: 500 } as const;
 
 export const TOP_KINDS = ['tshirt', 'hoodie', 'sweater', 'jacket', 'vest'] as const;
@@ -54,9 +56,13 @@ export const SCENE = {
   seatsPerLog: 2,
 } as const;
 
+export const DEFAULT_ROOM_SETTINGS: RoomSettings = { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false };
+export const SETTINGS_LIMITS = { pinsPerUser: [1, 20], maxVotesPerCard: [1, 50], grant: [1, 20] } as const;
+
 export const BAN_MS = 10 * 60 * 1000;
 export const CLOSE_BANNED = 4403;
 
+/** @deprecated use room settings */
 export const PINS_PER_BOX = 3;
 export const MAX_VOTES_PER_UNIT = 10;
 export const INVENTORY_SLOTS = 4;
