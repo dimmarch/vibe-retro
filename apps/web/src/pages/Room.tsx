@@ -26,6 +26,8 @@ import { Panel } from '../ui/Panel';
 
 /** Pause before reconnecting when a 4404 turned out to be transient (room and user both still exist). */
 const NOT_FOUND_RECONNECT_MS = 1000;
+/** The entrance gives up (shows the plain room and its HUD) if the socket's welcome has not come by then. */
+export const ENTRANCE_MAX_WAIT_MS = 8000;
 
 const wsUrl = (roomId: string, userId: string) => {
   const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
@@ -97,16 +99,29 @@ function useEntrance(ready: boolean) {
   const location = useLocation();
   const navigate = useNavigate();
   const [show, setShow] = useState(() => (location.state as { entrance?: unknown } | null)?.entrance === true);
+  const [gaveUp, setGaveUp] = useState(false);
   const joined = useRoom((s) => s.selfId !== null);
   const active = show && ready && joined;
 
-  // Once, when the effect starts (navigate's identity changes with the location it replaces).
+  // No welcome for too long (server down, connection errors): don't hold a black screen with no
+  // feedback — drop the entrance so the room and its connection indicator show.
+  useEffect(() => {
+    if (!show || joined) return;
+    const timer = setTimeout(() => {
+      setShow(false);
+      setGaveUp(true);
+    }, ENTRANCE_MAX_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [show, joined]);
+
+  // Clear the router state once, when the effect starts or is given up (navigate's identity changes
+  // with the location it replaces), so a reload does not replay it.
   const cleared = useRef(false);
   useEffect(() => {
-    if (!active || cleared.current) return;
+    if (!(active || gaveUp) || cleared.current) return;
     cleared.current = true;
     navigate(location.pathname, { replace: true, state: null });
-  }, [active, navigate, location.pathname]);
+  }, [active, gaveUp, navigate, location.pathname]);
 
   const onDone = useCallback(() => setShow(false), []);
   return { show, active, onDone };

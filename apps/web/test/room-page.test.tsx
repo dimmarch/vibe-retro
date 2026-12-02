@@ -36,7 +36,7 @@ import { act, fireEvent, waitFor } from '@testing-library/react';
 import { api } from '../src/api/client';
 import { useRoom } from '../src/state/room';
 import { useUi } from '../src/state/ui';
-import { Room } from '../src/pages/Room';
+import { ENTRANCE_MAX_WAIT_MS, Room } from '../src/pages/Room';
 import { useIdentity } from '../src/state/identity';
 
 const getRoom = vi.mocked(api.getRoom);
@@ -149,6 +149,39 @@ describe('Room page', () => {
       expect(entrance()).toHaveClass('entrance--playing');
       fireEvent.animationEnd(entrance()!);
       expect(entrance()).not.toBeInTheDocument();
+    });
+
+    it('gives up on a black screen when the welcome never comes', async () => {
+      // shouldAdvanceTime keeps waitFor polling; the 8 s cap is reached only by advancing the clock.
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        const { container } = await enterRoom({ entrance: true });
+        act(() => vi.advanceTimersByTime(ENTRANCE_MAX_WAIT_MS - 100));
+        expect(container.querySelector('.entrance')).toBeInTheDocument();
+        expect(location?.state).toEqual({ entrance: true });
+        act(() => vi.advanceTimersByTime(100));
+        expect(container.querySelector('.entrance')).not.toBeInTheDocument();
+        expect(location?.state).toBeNull();
+        // A late welcome does not bring it back.
+        welcome();
+        expect(container.querySelector('.entrance')).not.toBeInTheDocument();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('is not cut short by the cap when the welcome comes late but in time', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        const { container } = await enterRoom({ entrance: true });
+        act(() => vi.advanceTimersByTime(ENTRANCE_MAX_WAIT_MS - 1000));
+        welcome();
+        // Past the cap, still well within the 2.2 s effect.
+        act(() => vi.advanceTimersByTime(1500));
+        expect(container.querySelector('.entrance')).toHaveClass('entrance--playing');
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('has no entrance on a plain visit (link, reload)', async () => {
