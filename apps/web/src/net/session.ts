@@ -1,6 +1,7 @@
 import { SEATS, type CardDto, type Held, type ServerMessage } from '@campfire/shared';
 import { useRoom } from '../state/room';
 import { useUi } from '../state/ui';
+import { useDrunk } from '../state/drunk';
 import { RoomSocket } from './socket';
 
 type LocalTransform = { pos: [number, number]; yaw: number; pitch: number; held: Held };
@@ -73,6 +74,7 @@ export class RoomSession {
 
   sip(): void {
     useRoom.setState((s) => ({ sipAt: { ...s.sipAt, ...(s.selfId ? { [s.selfId]: performance.now() } : {}) } }));
+    useDrunk.getState().sip();
     this.socket.send({ t: 'sip' });
   }
 

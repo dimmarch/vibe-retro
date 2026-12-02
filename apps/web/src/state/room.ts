@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { useUi } from './ui';
+import { useDrunk } from './drunk';
 import { heldItemOf, slotContents } from './slots';
 import { DEFAULT_ROOM_SETTINGS, EMPTY_INVENTORY, SEATS, freshFire, fromFireDto, heldFromCode, type FireState, type Inventory, type BanDto, type CardDto, type CardStack, type MyVotes, type ParticipantDto, type RoomDto, type RoomSettings, type ServerMessage } from '@campfire/shared';
 
@@ -290,5 +291,6 @@ export const useRoom = create<RoomState>((set, get) => ({
     votesSinceFetch = null;
     set({ ...initial, fire: freshFire(performance.now()) });
     useUi.getState().setHeldSlot(null);
+    useDrunk.getState().reset();
   },
 }));

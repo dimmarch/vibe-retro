@@ -17,6 +17,7 @@ import { groupStacks, KITCHEN_CHAIR, SCENE, SEATS, SIP_ANIM_MS, type Seat, type 
 import { api, ApiError } from '../api/client';
 import { useKeys } from '../input/keys';
 import { currentSlots, selectMyUnitVotes, useRoom } from '../state/room';
+import { drunkAt, useDrunk, wobble } from '../state/drunk';
 import { heldItemOf } from '../state/slots';
 import { cursorVisible, useUi } from '../state/ui';
 import { pluralRu } from '../ui/plural';
@@ -245,6 +246,13 @@ export function LocalPlayer({ self, seats, onSit, onStand, onTransform, onTake, 
         // right = forward × up = (-fz, fx)
         let dx = fx * fwd - fz * right;
         let dz = fz * fwd + fx * right;
+        // Drunk: the walking direction wanders (standing and moving only).
+        const w = wobble(state.clock.elapsedTime, drunkAt(useDrunk.getState().drunk, performance.now()));
+        if (w) {
+          const c = Math.cos(w);
+          const sn = Math.sin(w);
+          [dx, dz] = [dx * c - dz * sn, dx * sn + dz * c];
+        }
         const len = Math.hypot(dx, dz);
         dx = (dx / len) * WALK_SPEED * dt;
         dz = (dz / len) * WALK_SPEED * dt;

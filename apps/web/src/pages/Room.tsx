@@ -7,6 +7,7 @@ import { usePointerLockSync } from '../input/pointerLock';
 import { RoomSession } from '../net/session';
 import { LocalPlayer, type LocalSelf } from '../scene/LocalPlayer';
 import { HeldItem } from '../scene/HeldItem';
+import { DrunkBlur } from '../scene/DrunkBlur';
 import { RemotePlayers } from '../scene/RemotePlayers';
 import { SceneCanvas } from '../scene/SceneCanvas';
 import { BoardCards } from '../scene/BoardCards';
@@ -156,6 +157,7 @@ function RoomScene({ room, onRoomGone }: { room: RoomDto; onRoomGone(): void }) 
           />
         )}
         {ready && <HeldItem />}
+        <DrunkBlur />
         {ready && <RemotePlayers />}
         {ready && <Ambience enabled={soundOn} />}
       </SceneCanvas>
