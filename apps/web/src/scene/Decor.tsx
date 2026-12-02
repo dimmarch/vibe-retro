@@ -364,7 +364,7 @@ function BeerCrate({ p, yaw }: { p: V3; yaw: number }) {
   const dark = mat('#3a2414');
   return (
     <group position={p} rotation-y={yaw}>
-      <B s={[w, t, d]} p={[0, t / 2, 0]} m={mat('#7a5230', 'planks')} />
+      <B s={[w - 2 * t, t, d - 2 * t]} p={[0, t / 2, 0]} m={mat('#7a5230', 'planks')} />
       {[-1, 1].map((s) => (
         <group key={s}>
           <B s={[w, h, t]} p={[0, h / 2, s * (d / 2 - t / 2)]} m={wood} />
