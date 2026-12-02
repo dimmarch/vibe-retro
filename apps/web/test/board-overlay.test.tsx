@@ -475,6 +475,40 @@ describe('BoardOverlay', () => {
       expect(screen.queryByLabelText('Текст карточки')).not.toBeInTheDocument();
     });
 
+    it('votes from the enlarged card without opening the editor', async () => {
+      setup({ voting: true, pins: 2 });
+      vi.mocked(api.vote).mockResolvedValue({ pins: 1, votes: 1 });
+      const user = userEvent.setup();
+      render(<BoardOverlay />);
+      await user.hover(screen.getByText('Пицца'));
+      const zoom = screen.getByTestId('card-zoom');
+      await user.click(within(zoom).getByRole('button', { name: 'Проголосовать' }));
+      expect(api.vote).toHaveBeenCalledWith('c3');
+      expect(screen.queryByLabelText('Текст карточки')).not.toBeInTheDocument();
+    });
+
+    it('keeps the enlarged card while the pointer is on it, closes it when the pointer leaves', async () => {
+      setup({ voting: true, pins: 2 });
+      const user = userEvent.setup();
+      render(<BoardOverlay />);
+      await user.hover(screen.getByText('Пицца'));
+      const zoom = screen.getByTestId('card-zoom');
+      await user.hover(zoom);
+      expect(screen.getByTestId('card-zoom')).toBeInTheDocument();
+      await user.unhover(zoom);
+      await waitFor(() => expect(screen.queryByTestId('card-zoom')).not.toBeInTheDocument());
+    });
+
+    it('clicking the enlarged card opens its editor', async () => {
+      setup({ voting: true, pins: 2 });
+      const user = userEvent.setup();
+      render(<BoardOverlay />);
+      await user.hover(screen.getByText('Пицца'));
+      await user.click(within(screen.getByTestId('card-zoom')).getByText('Пицца'));
+      expect(screen.getByLabelText('Текст карточки')).toHaveValue('Пицца');
+      expect(screen.queryByTestId('card-zoom')).not.toBeInTheDocument();
+    });
+
     it('before the box is taken the card shows a hint instead of the vote button', () => {
       setup({ voting: true, pins: null });
       render(<BoardOverlay />);

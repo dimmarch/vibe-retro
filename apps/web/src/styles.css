@@ -224,6 +224,8 @@ a { color: inherit; text-decoration: none; }
   position: fixed; z-index: 60; margin: 0; pointer-events: none;
   box-shadow: 6px 6px 0 #000, 0 0 0 3px rgba(255, 211, 107, 0.6); transition: transform 0.08s steps(2);
 }
+/* The enlarged copy covers the card's own vote row, so its copy of the row is the one you click. */
+.board-card-zoom .board-vote { pointer-events: auto; }
 .board-card.editing { cursor: default; display: flex; flex-direction: column; gap: 8px; }
 .board-card.editing .card-actions { margin-top: 0; }
 .board-card.editing .card-text { min-height: 100px; }

@@ -28,6 +28,8 @@ import { CardModalView, CardTextArea, cardTextValid, TypeSwitch } from './CardMo
 import { ConfirmDialog } from './ConfirmDialog';
 
 const ZOOM = 1.6;
+/** Grace period, ms, for the pointer to move between a card and its enlarged copy. */
+const ZOOM_LEAVE_MS = 80;
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
 /** HH:MM in the browser's time zone. */
@@ -250,6 +252,15 @@ function BoardOverlayView() {
   const [confirming, setConfirming] = useState(false);
   const [adding, setAdding] = useState(false);
   const [zoom, setZoom] = useState<Zoom | null>(null);
+  // Leaving the card or its enlarged copy closes the zoom a moment later; entering either cancels that, so the
+  // pointer can pass from the card onto the copy's vote row (and back) without the zoom closing.
+  const zoomTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(zoomTimer.current), []);
+  const keepZoom = () => clearTimeout(zoomTimer.current);
+  const leaveZoom = (id: string) => {
+    clearTimeout(zoomTimer.current);
+    zoomTimer.current = setTimeout(() => setZoom((z) => (z?.id === id ? null : z)), ZOOM_LEAVE_MS);
+  };
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const selfDeleting = useRef<string | null>(null);
   const isAdmin = useRoom(selectIsAdmin);
@@ -445,6 +456,7 @@ function BoardOverlayView() {
   };
 
   const zoomed = zoom && zoom.id !== editingId ? cards[zoom.id] : undefined;
+  const zoomedStack = zoomed && columns.flatMap((c) => c.stacks).find((st) => st.top.id === zoomed.id);
   const editing = editingId ? cards[editingId] : undefined;
 
   return (
@@ -511,8 +523,11 @@ function BoardOverlayView() {
                         role="button"
                         tabIndex={0}
                         style={colorStyle(top.type)}
-                        onMouseEnter={hover(top, col)}
-                        onMouseLeave={() => setZoom((z) => (z?.id === top.id ? null : z))}
+                        onMouseEnter={(e) => {
+                          keepZoom();
+                          hover(top, col)(e);
+                        }}
+                        onMouseLeave={() => leaveZoom(top.id)}
                         onClick={() => startEdit(top.id)}
                         onKeyDown={editOnEnter(top.id)}
                         {...dragSource(top, true)}
@@ -624,10 +639,14 @@ function BoardOverlayView() {
       </div>
 
       {zoomed && zoom && (
+        // Only its vote row takes the pointer (see .board-card-zoom); the rest lets clicks and drags through to the
+        // card underneath.
         <div
           className="board-card board-card-zoom"
           data-testid="card-zoom"
-          aria-hidden="true"
+          onClick={() => startEdit(zoomed.id)}
+          onMouseEnter={keepZoom}
+          onMouseLeave={() => leaveZoom(zoomed.id)}
           style={{
             ...colorStyle(zoomed.type),
             left: zoom.left,
@@ -637,7 +656,10 @@ function BoardOverlayView() {
             transformOrigin: zoom.origin,
           }}
         >
-          <CardFace card={zoomed} />
+          <div aria-hidden="true">
+            <CardFace card={zoomed} />
+          </div>
+          {zoomedStack && <VoteControls stack={zoomedStack} />}
         </div>
       )}
 
