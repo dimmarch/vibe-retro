@@ -313,6 +313,7 @@ const DECOR_DEFS: { kind: DecorKind; deg: number; dist: number; boxes: LocalBox[
     dist: 9.8,
     boxes: [
       { x: -1.05, z: 0, w: 0.7, d: 0.42 }, // cooler
+      { x: -1.05, z: 0.45, w: 0.42, d: 0.3 }, // beer crate
       { x: KITCHEN_CHAIR.x, z: KITCHEN_CHAIR.z, w: 0.5, d: 0.45, yaw: KITCHEN_CHAIR.yaw }, // chair
       { x: KITCHEN_FIRE[0], z: KITCHEN_FIRE[1], w: 1.0, d: 1.0 }, // tripod ring r 0.5
     ],

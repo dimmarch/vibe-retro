@@ -369,6 +369,17 @@ function Kitchen() {
       <B s={[0.09, 0.14, 0.09]} p={[cx + 0.18, 0.59, 0]} m={glow('#ffd36a')} />
       <B s={[0.12, 0.04, 0.12]} p={[cx + 0.18, 0.68, 0]} m={black} />
       <Stick a={[cx + 0.13, 0.7, 0]} b={[cx + 0.23, 0.7, 0]} t={0.015} m={black} />
+      {/* beer crate in front of the cooler: bottle necks poke out of the open top */}
+      <B s={[0.42, 0.24, 0.3]} p={[cx, 0.12, 0.45]} m={mat('#9a6a3a', 'planks')} />
+      <B s={[0.44, 0.02, 0.32]} p={[cx, 0.245, 0.45]} m={mat('#6e4a25', 'planks')} />
+      {[-1, 0, 1].flatMap((i) =>
+        [-1, 1].map((j) => (
+          <group key={`${i}${j}`} position={[cx + i * 0.12, 0, 0.45 + j * 0.07]}>
+            <Cy radius={0.022} h={0.09} p={[0, 0.3, 0]} m={mat('#5a3412')} />
+            <Cy radius={0.025} h={0.015} p={[0, 0.3525, 0]} m={glow('#d9a82e')} />
+          </group>
+        )),
+      )}
       {/* folding chair: X legs, armrests, canvas seat and back */}
       <group position={[KITCHEN_CHAIR.x, 0, KITCHEN_CHAIR.z]} rotation-y={KITCHEN_CHAIR.yaw}>
         {[-1, 1].map((s) => {
