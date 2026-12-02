@@ -6,6 +6,8 @@ import {
   CreateCardBody,
   MergeStacksBody,
   groupStacks,
+  orderStacks,
+  VotingBody,
   CreateUserBody,
   ClientMessageSchema,
   OutfitSchema,
@@ -140,7 +142,7 @@ describe('protocol', () => {
 
 const c = (id: string, createdAt: string, stackId: string | null = null, stackPos: number | null = null) =>
   ({ id, roomId: 'r', type: 'good', text: id, author: { id: 'u', name: 'U', avatar: { kind: 'preset', ref: 'p' } },
-     createdAt, updatedAt: createdAt, stackId, stackPos }) as CardDto;
+     createdAt, updatedAt: createdAt, stackId, stackPos, votes: 0 }) as CardDto;
 
 test('groupStacks keeps singles and orders stacks by their top card', () => {
   const s = groupStacks([c('a', '2026-01-01T00:00:03Z'), c('b', '2026-01-01T00:00:01Z', 'S', 1), c('d', '2026-01-01T00:00:02Z', 'S', 0)]);
@@ -151,4 +153,37 @@ test('groupStacks keeps singles and orders stacks by their top card', () => {
 });
 test('MergeStacksBody requires whole', () => {
   expect(MergeStacksBody.safeParse({ sourceId: randomUUID(), targetId: randomUUID() }).success).toBe(false);
+});
+
+const cv = (id: string, createdAt: string, votes: number, stackId: string | null = null, stackPos: number | null = null) =>
+  ({ ...c(id, createdAt, stackId, stackPos), votes }) as CardDto;
+
+test('groupStacks sums votes per stack', () => {
+  const s = groupStacks([
+    cv('A', '2026-01-01T00:00:01Z', 2, 's', 0),
+    cv('B', '2026-01-01T00:00:02Z', 3, 's', 1),
+    cv('C', '2026-01-01T00:00:03Z', 0),
+  ]);
+  expect(s.find((x) => x.id === 's')!.votes).toBe(5);
+  expect(s.find((x) => x.id === 'C')!.votes).toBe(0);
+});
+test('orderStacks by votes', () => {
+  const stacks = groupStacks([
+    cv('early', '2026-01-01T00:00:01Z', 1),
+    cv('top', '2026-01-01T00:00:02Z', 4),
+    cv('late', '2026-01-01T00:00:03Z', 1),
+  ]);
+  expect(orderStacks(stacks, true).map((x) => x.id)).toEqual(['top', 'early', 'late']);
+  expect(orderStacks(stacks, false).map((x) => x.id)).toEqual(['early', 'top', 'late']);
+  expect(orderStacks(stacks, true)).not.toBe(stacks);
+});
+test('transform accepts held', () => {
+  const base = { t: 'transform', pos: [0, 0], yaw: 0, pitch: 0 };
+  expect(ClientMessageSchema.safeParse({ ...base, held: 'pin' }).success).toBe(true);
+  expect(ClientMessageSchema.safeParse(base).success).toBe(true);
+  expect(ClientMessageSchema.safeParse({ ...base, held: 'axe' }).success).toBe(false);
+});
+test('VotingBody rejects empty', () => {
+  expect(VotingBody.safeParse({}).success).toBe(false);
+  expect(VotingBody.safeParse({ voting: true }).success).toBe(true);
 });

@@ -56,3 +56,7 @@ export const SCENE = {
 
 export const BAN_MS = 10 * 60 * 1000;
 export const CLOSE_BANNED = 4403;
+
+export const PINS_PER_BOX = 3;
+export const MAX_VOTES_PER_UNIT = 10;
+export const INVENTORY_SLOTS = 4;

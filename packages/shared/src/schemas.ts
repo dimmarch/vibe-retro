@@ -39,6 +39,9 @@ export const UpdateCardBody = z
 
 export const SetAdminBody = z.object({ userId: z.string().uuid() });
 export const BanBody = z.object({ userId: z.string().uuid() });
+export const VotingBody = z
+  .object({ voting: z.boolean().optional(), sortByVotes: z.boolean().optional() })
+  .refine((v) => v.voting !== undefined || v.sortByVotes !== undefined, { message: 'at least one field is required' });
 export const MergeStacksBody = z.object({
   sourceId: z.string().uuid(),
   targetId: z.string().uuid(),

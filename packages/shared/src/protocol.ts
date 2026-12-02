@@ -4,7 +4,7 @@ import type { Outfit } from './outfit';
 import type { Avatar } from './schemas';
 
 export type UserDto = { id: string; name: string; avatar: Avatar; outfit: Outfit };
-export type RoomDto = { id: string; name: string; createdAt: string; adminId: string };
+export type RoomDto = { id: string; name: string; createdAt: string; adminId: string; voting: boolean; sortByVotes: boolean };
 export type RecentRoomDto = RoomDto & { lastVisitedAt: string };
 export type CardDto = {
   id: string;
@@ -16,7 +16,9 @@ export type CardDto = {
   updatedAt: string;
   stackId: string | null;
   stackPos: number | null;
+  votes: number;
 };
+export type Held = 'pin' | null;
 export type BanDto = { userId: string; name: string; until: string };
 export type ParticipantDto = {
   user: UserDto;
@@ -25,12 +27,13 @@ export type ParticipantDto = {
   yaw: number;
   pitch: number;
   connected: boolean;
+  held: Held;
 };
 
 const num = z.number().finite();
 
 export const ClientMessageSchema = z.discriminatedUnion('t', [
-  z.object({ t: z.literal('transform'), pos: z.tuple([num, num]), yaw: num, pitch: num }),
+  z.object({ t: z.literal('transform'), pos: z.tuple([num, num]), yaw: num, pitch: num, held: z.enum(['pin']).nullable().optional() }),
   z.object({ t: z.literal('sit'), seatId: z.string().min(1) }),
   z.object({ t: z.literal('sit_auto') }),
   z.object({ t: z.literal('stand') }),
@@ -38,11 +41,11 @@ export const ClientMessageSchema = z.discriminatedUnion('t', [
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
 
 export type ServerMessage =
-  | { t: 'welcome'; self: ParticipantDto; participants: ParticipantDto[]; seats: Record<string, string | null>; adminId: string; bans: BanDto[] }
+  | { t: 'welcome'; self: ParticipantDto; participants: ParticipantDto[]; seats: Record<string, string | null>; adminId: string; bans: BanDto[]; voting: boolean; sortByVotes: boolean; pins: number | null }
   /** Upsert: a newcomer, or a presence refresh (went offline within grace / came back) of an existing one. */
   | { t: 'participant_joined'; participant: ParticipantDto }
   | { t: 'participant_left'; userId: string }
-  | { t: 'transforms'; items: [userId: string, x: number, z: number, yaw: number, pitch: number][] }
+  | { t: 'transforms'; items: [userId: string, x: number, z: number, yaw: number, pitch: number, held: 0 | 1][] }
   | { t: 'seat_changed'; seatId: string; userId: string | null }
   | { t: 'sit_rejected'; seatId: string; reason: 'taken' | 'far' | 'unknown' }
   | { t: 'sit_rejected'; reason: 'full' }
@@ -53,6 +56,8 @@ export type ServerMessage =
   | { t: 'cards_updated'; cards: CardDto[] }
   | { t: 'bans_changed'; bans: BanDto[] }
   | { t: 'user_updated'; user: UserDto }
+  | { t: 'voting_changed'; voting: boolean; sortByVotes: boolean }
+  | { t: 'votes_changed'; cards: { id: string; votes: number }[] }
   | { t: 'replaced' };
 
 export const photoUrl = (avatar: Avatar): string =>
