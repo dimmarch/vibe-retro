@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { DEFAULT_ROOM_SETTINGS, SEATS, groupStacks, type CardDto, type ParticipantDto, type ServerMessage } from '@campfire/shared';
+import { DEFAULT_ROOM_SETTINGS, fireVisualAt, SEATS, groupStacks, type CardDto, type ParticipantDto, type ServerMessage } from '@campfire/shared';
 import { useUi } from '../src/state/ui';
 import { selectIsAdmin, selectMyUnitVotes, useRoom } from '../src/state/room';
 
@@ -29,7 +29,7 @@ const card = (id: string, text: string, updatedAt = '2026-12-01T10:00:00.000Z'):
 });
 
 const A = participant('a', { seatId: 'L0S0', pos: SEATS[0]!.pos });
-const welcome: ServerMessage = { t: 'welcome', self: A, participants: [A], seats: { L0S0: 'a' }, adminId: 'a', bans: [], voting: false, sortByVotes: false, pins: null, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false }, myVotes: {} };
+const welcome: ServerMessage = { t: 'welcome', self: A, participants: [A], seats: { L0S0: 'a' }, adminId: 'a', bans: [], voting: false, sortByVotes: false, pins: null, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false }, myVotes: {}, inventory: { beerSips: null, log: false }, fire: { level: 1, extraMs: 0 } };
 const apply = (m: ServerMessage) => useRoom.getState().apply(m);
 
 beforeEach(() => useRoom.getState().reset());
@@ -54,11 +54,11 @@ describe('room settings and my votes', () => {
   });
 
   it('pins_changed updates pins and myVotes, and pins 0 clears the held slot', () => {
-    useUi.getState().setHeldSlot(1);
+    useUi.getState().setHeldSlot(0);
     apply({ t: 'pins_changed', pins: 2, myVotes: { c1: 1 } });
     expect(useRoom.getState().pins).toBe(2);
     expect(useRoom.getState().myVotes).toEqual({ c1: 1 });
-    expect(useUi.getState().heldSlot).toBe(1);
+    expect(useUi.getState().heldSlot).toBe(0);
     apply({ t: 'pins_changed', pins: 0, myVotes: { c1: 3 } });
     expect(useRoom.getState().myVotes).toEqual({ c1: 3 });
     expect(useUi.getState().heldSlot).toBeNull();
@@ -135,7 +135,7 @@ describe('useRoom.apply', () => {
   });
 
   it('participant_joined for a known participant refreshes presence without duplicating', () => {
-    apply({ t: 'welcome', self: A, participants: [A, participant('b', { connected: false })], seats: { L0S0: 'a' }, adminId: 'a', bans: [], voting: false, sortByVotes: false, pins: null, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false }, myVotes: {} });
+    apply({ t: 'welcome', self: A, participants: [A, participant('b', { connected: false })], seats: { L0S0: 'a' }, adminId: 'a', bans: [], voting: false, sortByVotes: false, pins: null, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false }, myVotes: {}, inventory: { beerSips: null, log: false }, fire: { level: 1, extraMs: 0 } });
     apply({ t: 'participant_joined', participant: participant('b', { connected: true }) });
     expect(Object.keys(useRoom.getState().participants).sort()).toEqual(['a', 'b']);
     expect(useRoom.getState().participants.b?.connected).toBe(true);
@@ -147,7 +147,7 @@ describe('useRoom.apply', () => {
     apply(welcome);
     apply({ t: 'participant_joined', participant: participant('b') });
     const B = participant('b');
-    apply({ t: 'welcome', self: A, participants: [A, B], seats: { L0S0: 'a' }, adminId: 'a', bans: [], voting: false, sortByVotes: false, pins: null, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false }, myVotes: {} });
+    apply({ t: 'welcome', self: A, participants: [A, B], seats: { L0S0: 'a' }, adminId: 'a', bans: [], voting: false, sortByVotes: false, pins: null, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false }, myVotes: {}, inventory: { beerSips: null, log: false }, fire: { level: 1, extraMs: 0 } });
     expect(Object.keys(useRoom.getState().participants).sort()).toEqual(['a', 'b']);
   });
 
@@ -382,5 +382,48 @@ describe('card fetch merge', () => {
     useRoom.getState().setCards([{ ...card('c', 'edited', '2030-01-01T00:00:00.000Z'), votes: 3, votesRev: 5 }]);
     const c = useRoom.getState().cards.c;
     expect([c?.text, c?.votes]).toEqual(['edited', 2]);
+  });
+
+  describe('items and fire', () => {
+    it('welcome stores the inventory', () => {
+      apply({ ...welcome, inventory: { beerSips: 2, log: false } } as ServerMessage);
+      expect(useRoom.getState().inventory).toEqual({ beerSips: 2, log: false });
+    });
+    it('an emptied inventory drops the held slot', () => {
+      apply({ ...welcome, inventory: { beerSips: 2, log: false } } as ServerMessage);
+      useUi.getState().setHeldSlot(1);
+      apply({ t: 'inventory', inventory: { beerSips: null, log: false } });
+      expect(useUi.getState().heldSlot).toBeNull();
+    });
+    it('transforms map held codes', () => {
+      apply(welcome);
+      apply({ t: 'participant_joined', participant: participant('b') });
+      apply({ t: 'transforms', items: [['b', 1, 1, 0, 0, 3]] });
+      expect(useRoom.getState().participants['b']!.held).toBe('log');
+    });
+    it('fire with flare stamps fireFlareAt', () => {
+      apply({ t: 'fire', fire: { level: 1.2, extraMs: 0 }, flare: false });
+      expect(useRoom.getState().fireFlareAt).toBe(-Infinity);
+      apply({ t: 'fire', fire: { level: 1.2, extraMs: 0 }, flare: true });
+      expect(useRoom.getState().fireFlareAt).toBeGreaterThan(-Infinity);
+    });
+    it('fire in extra is 2 during it and melts to ~0.8 after extraMs + 60s', () => {
+      const now = performance.now();
+      apply({ t: 'fire', fire: { level: 1, extraMs: 1000 }, flare: false });
+      const f = useRoom.getState().fire;
+      expect(fireVisualAt(f, now + 500)).toBe(2);
+      expect(fireVisualAt(f, now + 1000 + 60_000)).toBeCloseTo(0.8, 1);
+    });
+    it('sip from someone else is recorded', () => {
+      apply({ t: 'sip', userId: 'b' });
+      expect(useRoom.getState().sipAt['b']).toBeGreaterThan(-Infinity);
+    });
+    it('reset clears the new fields', () => {
+      apply({ t: 'sip', userId: 'b' });
+      apply({ t: 'inventory', inventory: { beerSips: 1, log: true } });
+      useRoom.getState().reset();
+      expect(useRoom.getState().sipAt).toEqual({});
+      expect(useRoom.getState().inventory).toEqual({ beerSips: null, log: false });
+    });
   });
 });

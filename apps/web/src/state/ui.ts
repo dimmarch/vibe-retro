@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { CardType } from '@campfire/shared';
 import type { Interaction } from '../scene/interaction';
+import type { SlotContent } from './slots';
 
 export type ModalKind = 'intro' | 'card' | 'board' | 'confirm' | 'replaced' | 'banned' | 'settings';
 
@@ -52,8 +53,8 @@ type UiState = {
   hideToast(): void;
   pokeStandHint(): void;
   setHeldSlot(n: number | null): void;
-  /** Take a non-empty slot into hand, or put it away if it is already held (empty slot → empty hands). Slot 0 holds pins. */
-  toggleSlot(slot: number, pins: number | null): void;
+  /** Take a non-empty slot into hand, or put it away if it is already held (empty slot → empty hands). See `slotContents`. */
+  toggleSlot(slot: number, contents: SlotContent[]): void;
 };
 
 export const useUi = create<UiState>((set, get) => ({
@@ -113,10 +114,8 @@ export const useUi = create<UiState>((set, get) => ({
   setHeldSlot(heldSlot) {
     if (get().heldSlot !== heldSlot) set({ heldSlot });
   },
-  toggleSlot(slot, pins) {
-    // Twin of slotContents (ui/Hotbar.tsx): keep the "slot is non-empty" rule in sync.
-    const filled = slot === 0 && pins !== null && pins > 0;
-    get().setHeldSlot(filled && get().heldSlot !== slot ? slot : null);
+  toggleSlot(slot, contents) {
+    get().setHeldSlot(contents[slot] && get().heldSlot !== slot ? slot : null);
   },
 }));
 

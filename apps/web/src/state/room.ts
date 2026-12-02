@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { useUi } from './ui';
-import { DEFAULT_ROOM_SETTINGS, SEATS, type BanDto, type CardDto, type CardStack, type MyVotes, type ParticipantDto, type RoomDto, type RoomSettings, type ServerMessage } from '@campfire/shared';
+import { heldItemOf, slotContents } from './slots';
+import { DEFAULT_ROOM_SETTINGS, EMPTY_INVENTORY, SEATS, freshFire, fromFireDto, heldFromCode, type FireState, type Inventory, type BanDto, type CardDto, type CardStack, type MyVotes, type ParticipantDto, type RoomDto, type RoomSettings, type ServerMessage } from '@campfire/shared';
 
 export type Connection = 'idle' | 'connecting' | 'open' | 'closed' | 'replaced' | 'not_found' | 'banned';
 
@@ -23,6 +24,15 @@ type RoomState = {
   settings: RoomSettings;
   /** Our own votes per card id (only ours: other people's never reach the client). */
   myVotes: MyVotes;
+  /** Our bottle and log. */
+  inventory: Inventory;
+  /** Campfire strength; its times are `performance.now()` clock. */
+  fire: FireState;
+  /** `performance.now()` of the last flare (a log thrown in); -Infinity = never. */
+  fireFlareAt: number;
+  /** userId → `performance.now()` of their last sip (ours included). */
+  sipAt: Record<string, number>;
+  applyInventory(inv: Inventory): void;
   /** Sets the pins in hand (and our votes when given); no pins left drops the held slot. */
   applyPins(pins: number | null, myVotes?: MyVotes): void;
   apply(m: ServerMessage): void;
@@ -51,7 +61,19 @@ const initial = {
   pins: null as number | null,
   settings: DEFAULT_ROOM_SETTINGS as RoomSettings,
   myVotes: {} as MyVotes,
+  inventory: EMPTY_INVENTORY as Inventory,
+  fireFlareAt: -Infinity,
+  sipAt: {} as Record<string, number>,
 };
+
+/** Slots as the hotbar shows them. */
+export const currentSlots = (s: Pick<RoomState, 'pins' | 'inventory'>) => slotContents(s.pins, s.inventory);
+
+/** Puts the held slot away once it has nothing in it (pins spent, bottle emptied, log thrown). */
+function dropEmptyHeld(): void {
+  const ui = useUi.getState();
+  if (heldItemOf(ui.heldSlot, currentSlots(useRoom.getState())) === null) ui.setHeldSlot(null);
+}
 
 /** Our votes on a board unit: the sum over its cards. */
 export const selectMyUnitVotes = (myVotes: MyVotes, stack: CardStack): number =>
@@ -102,6 +124,7 @@ const without = <T>(rec: Record<string, T>, key: string): Record<string, T> => {
 /** Live state of the current room, driven by server messages (`apply`). */
 export const useRoom = create<RoomState>((set, get) => ({
   ...initial,
+  fire: freshFire(performance.now()),
 
   apply(m) {
     const s = get();
@@ -111,8 +134,8 @@ export const useRoom = create<RoomState>((set, get) => ({
         const participants: Record<string, ParticipantDto> = {};
         for (const p of m.participants) participants[p.user.id] = p;
         participants[m.self.user.id] = m.self;
-        set({ selfId: m.self.user.id, participants, seats: { ...m.seats }, adminId: m.adminId, bans: m.bans, bannedUntil: null, voting: m.voting, sortByVotes: m.sortByVotes, pins: m.pins, settings: m.settings, myVotes: m.myVotes });
-        if (!m.pins) useUi.getState().setHeldSlot(null);
+        set({ selfId: m.self.user.id, participants, seats: { ...m.seats }, adminId: m.adminId, bans: m.bans, bannedUntil: null, voting: m.voting, sortByVotes: m.sortByVotes, pins: m.pins, settings: m.settings, myVotes: m.myVotes, inventory: m.inventory, fire: fromFireDto(m.fire, performance.now()) });
+        dropEmptyHeld();
         return;
       }
       case 'participant_joined':
@@ -131,7 +154,7 @@ export const useRoom = create<RoomState>((set, get) => ({
           const p = (participants ?? s.participants)[userId];
           if (!p) continue;
           participants ??= { ...s.participants };
-          participants[userId] = { ...p, pos: [x, z], yaw, pitch, held: held === 1 ? 'pin' : null };
+          participants[userId] = { ...p, pos: [x, z], yaw, pitch, held: heldFromCode(held) };
         }
         if (participants) set({ participants });
         return;
@@ -196,6 +219,17 @@ export const useRoom = create<RoomState>((set, get) => ({
       case 'pins_changed':
         get().applyPins(m.pins, m.myVotes);
         return;
+      case 'inventory':
+        get().applyInventory(m.inventory);
+        return;
+      case 'sip':
+        set({ sipAt: { ...s.sipAt, [m.userId]: performance.now() } });
+        return;
+      case 'fire': {
+        const now = performance.now();
+        set(m.flare ? { fire: fromFireDto(m.fire, now), fireFlareAt: now } : { fire: fromFireDto(m.fire, now) });
+        return;
+      }
       case 'replaced':
         set({ connection: 'replaced' });
         return;
@@ -235,7 +269,11 @@ export const useRoom = create<RoomState>((set, get) => ({
   },
   applyPins(pins, myVotes) {
     set(myVotes ? { pins, myVotes } : { pins });
-    if (!pins) useUi.getState().setHeldSlot(null);
+    dropEmptyHeld();
+  },
+  applyInventory(inventory) {
+    set({ inventory });
+    dropEmptyHeld();
   },
   setRoom(room) {
     set(room ? { room, adminId: room.adminId } : { room });
@@ -250,7 +288,7 @@ export const useRoom = create<RoomState>((set, get) => ({
     touchedSinceFetch = new Set();
     deletedSinceFetch = new Set();
     votesSinceFetch = null;
-    set({ ...initial });
+    set({ ...initial, fire: freshFire(performance.now()) });
     useUi.getState().setHeldSlot(null);
   },
 }));

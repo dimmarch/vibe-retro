@@ -57,6 +57,8 @@ const welcome = (p: ParticipantDto): ServerMessage => ({
   pins: null,
   settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false },
   myVotes: {},
+  inventory: { beerSips: null, log: false },
+  fire: { level: 1, extraMs: 0 },
 });
 const card = (id: string): CardDto => ({
   id,
@@ -92,6 +94,16 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('RoomSession', () => {
+  it('sends take, sip and feed_fire, and marks our own sip locally', () => {
+    const { session } = make();
+    last().receive(welcome(self()));
+    session.take('log');
+    session.sip();
+    session.feedFire();
+    expect(last().sent).toEqual([{ t: 'take', item: 'log' }, { t: 'sip' }, { t: 'feed_fire' }]);
+    expect(useRoom.getState().sipAt['a']).toBeGreaterThan(-Infinity);
+  });
+
   it('re-sends the last local transform on a welcome after reconnect (standing)', async () => {
     const { session } = make();
     last().receive(welcome(self()));

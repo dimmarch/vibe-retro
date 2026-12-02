@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Hotbar, slotContents } from '../src/ui/Hotbar';
+import { EMPTY_INVENTORY } from '@campfire/shared';
+import { Hotbar } from '../src/ui/Hotbar';
+import { slotContents, heldItemOf } from '../src/state/slots';
 import { useRoom } from '../src/state/room';
 import { useUi } from '../src/state/ui';
 
@@ -13,25 +15,45 @@ beforeEach(() => {
 
 describe('slotContents', () => {
   it('is four empty slots without pins', () => {
-    expect(slotContents(null)).toEqual([null, null, null, null]);
-    expect(slotContents(0)[0]).toBeNull();
+    expect(slotContents(null, EMPTY_INVENTORY)).toEqual([null, null, null, null]);
+    expect(slotContents(0, EMPTY_INVENTORY)[0]).toBeNull();
   });
-  it('puts pins into slot 0', () => {
-    expect(slotContents(3)[0]).toEqual({ item: 'pin', count: 3 });
+  it('puts pins, beer and a log into slots 0-2', () => {
+    expect(slotContents(2, { beerSips: 3, log: true })).toEqual([
+      { item: 'pin', count: 2 },
+      { item: 'beer', count: 3 },
+      { item: 'log' },
+      null,
+    ]);
+  });
+  it('heldItemOf names the held item', () => {
+    const slots = slotContents(2, { beerSips: 3, log: true });
+    expect(heldItemOf(null, slots)).toBeNull();
+    expect(heldItemOf(1, slots)).toBe('beer');
+    expect(heldItemOf(2, slots)).toBe('log');
+    expect(heldItemOf(3, slots)).toBeNull();
   });
 });
 
 describe('toggleSlot', () => {
   it('takes a non-empty slot, then puts it away', () => {
-    useUi.getState().toggleSlot(0, 3);
+    const slots = slotContents(3, { beerSips: 2, log: false });
+    useUi.getState().toggleSlot(0, slots);
     expect(useUi.getState().heldSlot).toBe(0);
-    useUi.getState().toggleSlot(0, 3);
+    useUi.getState().toggleSlot(0, slots);
+    expect(useUi.getState().heldSlot).toBeNull();
+  });
+  it('takes beer from slot 1', () => {
+    const slots = slotContents(null, { beerSips: 2, log: false });
+    useUi.getState().toggleSlot(1, slots);
+    expect(useUi.getState().heldSlot).toBe(1);
+    useUi.getState().toggleSlot(1, slots);
     expect(useUi.getState().heldSlot).toBeNull();
   });
   it('ignores empty slots', () => {
-    useUi.getState().toggleSlot(1, 3);
+    useUi.getState().toggleSlot(1, slotContents(3, EMPTY_INVENTORY));
     expect(useUi.getState().heldSlot).toBeNull();
-    useUi.getState().toggleSlot(0, 0);
+    useUi.getState().toggleSlot(0, slotContents(0, EMPTY_INVENTORY));
     expect(useUi.getState().heldSlot).toBeNull();
   });
 });
@@ -45,6 +67,11 @@ describe('Hotbar', () => {
     expect(slots[0]).toHaveTextContent('1');
     expect(slots[0]).toHaveTextContent('3');
     expect(slots[3]).toHaveTextContent('4');
+  });
+  it('shows the sip count of the beer in slot 2', () => {
+    act(() => useRoom.getState().applyInventory({ beerSips: 3, log: false }));
+    render(<Hotbar />);
+    expect(screen.getAllByRole('button')[1]).toHaveTextContent('3');
   });
   it('always renders four empty slots and ignores clicks on an empty one', async () => {
     render(<Hotbar />);

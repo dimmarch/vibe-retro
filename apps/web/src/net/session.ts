@@ -67,6 +67,19 @@ export class RoomSession {
     this.socket.send({ t: 'stand' });
   }
 
+  take(item: 'beer' | 'log'): void {
+    this.socket.send({ t: 'take', item });
+  }
+
+  sip(): void {
+    useRoom.setState((s) => ({ sipAt: { ...s.sipAt, ...(s.selfId ? { [s.selfId]: performance.now() } : {}) } }));
+    this.socket.send({ t: 'sip' });
+  }
+
+  feedFire(): void {
+    this.socket.send({ t: 'feed_fire' });
+  }
+
   private onMessage(m: ServerMessage): void {
     useRoom.getState().apply(m);
     if (m.t === 'sit_rejected') {

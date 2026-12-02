@@ -16,7 +16,8 @@ import {
 import { groupStacks, KITCHEN_CHAIR, SCENE, SEATS, type Seat, type CardDto, type Held, type MyVotes, type ParticipantDto } from '@campfire/shared';
 import { api, ApiError } from '../api/client';
 import { useKeys } from '../input/keys';
-import { selectMyUnitVotes, useRoom } from '../state/room';
+import { currentSlots, selectMyUnitVotes, useRoom } from '../state/room';
+import { heldItemOf } from '../state/slots';
 import { cursorVisible, useUi } from '../state/ui';
 import { pluralRu } from '../ui/plural';
 import { resolveMove } from './collision';
@@ -177,7 +178,7 @@ export function LocalPlayer({ self, seats, onSit, onStand, onTransform }: Props)
     }
     const slot = DIGIT_SLOTS.indexOf(code);
     if (slot >= 0) {
-      useUi.getState().toggleSlot(slot, useRoom.getState().pins);
+      useUi.getState().toggleSlot(slot, currentSlots(useRoom.getState()));
       return true;
     }
     if (code !== 'KeyF') return false;
@@ -257,7 +258,8 @@ export function LocalPlayer({ self, seats, onSit, onStand, onTransform }: Props)
     raycaster.setFromCamera(SCREEN_CENTRE, camera);
     raycaster.far = SCENE.interactDistance;
     const room = useRoom.getState();
-    const targets = aimTargets(interactables.current.list, room.voting && ui.heldSlot !== null);
+    const heldItem = heldItemOf(ui.heldSlot, currentSlots(room));
+    const targets = aimTargets(interactables.current.list, room.voting && heldItem === 'pin');
     const hit = ui.modal === null ? raycaster.intersectObjects(targets, false)[0] : undefined;
     if (room.cards !== unitVotes.current.cards || room.myVotes !== unitVotes.current.myVotes) {
       unitVotes.current = { cards: room.cards, myVotes: room.myVotes, ...unitVotesOf(room.cards, room.myVotes) };
@@ -267,7 +269,7 @@ export function LocalPlayer({ self, seats, onSit, onStand, onTransform }: Props)
       seated: !!seat,
       pins: room.pins,
       voting: room.voting,
-      holdingPin: ui.heldSlot !== null,
+      holdingPin: heldItem === 'pin',
       unitVotes: unitVotes.current.votes,
       maxVotes: room.settings.maxVotesPerCard,
       myUnitVotes: unitVotes.current.mine,
@@ -299,7 +301,7 @@ export function LocalPlayer({ self, seats, onSit, onStand, onTransform }: Props)
         !(Math.hypot(s.pos[0] - last.pos[0], s.pos[1] - last.pos[1]) < EPS_POS) ||
         !(Math.abs(wrapAngle(s.yaw - last.yaw)) < EPS_ANGLE) ||
         !(Math.abs(s.pitch - last.pitch) < EPS_ANGLE);
-      const held: Held = ui.heldSlot !== null ? 'pin' : null;
+      const held: Held = heldItem;
       if (moved || held !== last.held) {
         sent.current = { pos: [...s.pos], yaw: s.yaw, pitch: s.pitch, at: now, held };
         props.current.onTransform([...s.pos], s.yaw, s.pitch, held);
