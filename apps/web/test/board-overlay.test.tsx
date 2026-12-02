@@ -327,6 +327,21 @@ describe('BoardOverlay', () => {
       expect(target).not.toHaveClass('drop-target');
     });
 
+    it('admin drags a single card by its enlarged copy; the copy hides during the drag and closes at its end', async () => {
+      asAdmin();
+      const user = userEvent.setup();
+      render(<BoardOverlay />);
+      await user.hover(screen.getByText('Кофе'));
+      const zoom = screen.getByTestId('card-zoom');
+      expect(zoom).toHaveAttribute('draggable', 'true');
+      const dt = fakeTransfer();
+      fireEvent.dragStart(zoom, { dataTransfer: dt });
+      expect(JSON.parse(dt.data[MIME]!)).toEqual({ cardId: 'c4', type: 'good', whole: true });
+      await waitFor(() => expect(screen.getByTestId('card-zoom')).toHaveClass('dragging'));
+      fireEvent.dragEnd(screen.getByTestId('card-zoom'));
+      expect(screen.queryByTestId('card-zoom')).not.toBeInTheDocument();
+    });
+
     it('dragging the closed stack pile sends whole=true with the top card', () => {
       asAdmin();
       render(<BoardOverlay />);
@@ -482,7 +497,11 @@ describe('BoardOverlay', () => {
       render(<BoardOverlay />);
       await user.hover(screen.getByText('Пицца'));
       const zoom = screen.getByTestId('card-zoom');
-      await user.click(within(zoom).getByRole('button', { name: 'Проголосовать' }));
+      // A visual duplicate for the pointer: hidden from assistive tech, its button out of the tab order.
+      expect(zoom).toHaveAttribute('aria-hidden', 'true');
+      const btn = within(zoom).getByRole('button', { name: 'Проголосовать', hidden: true });
+      expect(btn).toHaveAttribute('tabindex', '-1');
+      await user.click(btn);
       expect(api.vote).toHaveBeenCalledWith('c3');
       expect(screen.queryByLabelText('Текст карточки')).not.toBeInTheDocument();
     });

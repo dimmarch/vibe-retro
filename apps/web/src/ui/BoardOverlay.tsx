@@ -83,7 +83,8 @@ function CardFace({ card }: { card: CardDto }) {
 }
 
 /** «★ N» (stack sum) and, while voting, the button that pins a vote on the stack's top card. */
-function VoteControls({ stack }: { stack: CardStack }) {
+/** `tabIndex`: -1 for the enlarged copy's duplicate controls (keyboard users vote on the card itself). */
+function VoteControls({ stack, tabIndex }: { stack: CardStack; tabIndex?: number }) {
   const voting = useRoom((s) => s.voting);
   const pins = useRoom((s) => s.pins);
   const [busy, setBusy] = useState(false);
@@ -109,6 +110,7 @@ function VoteControls({ stack }: { stack: CardStack }) {
       {voting && pins !== null && (
         <Button
           className="btn-small"
+          tabIndex={tabIndex}
           disabled={pins <= 0 || stack.votes >= MAX_VOTES_PER_UNIT || busy}
           onClick={() => void vote()}
         >
@@ -384,7 +386,8 @@ function BoardOverlayView() {
     return key !== null && key !== target.id;
   };
 
-  const dragSource = (card: CardDto, whole: boolean) =>
+  /** `fromZoom`: the source is the enlarged copy, which must stay mounted (hidden) until the drag ends. */
+  const dragSource = (card: CardDto, whole: boolean, fromZoom = false) =>
     isAdmin
       ? {
           draggable: true,
@@ -394,7 +397,7 @@ function BoardOverlayView() {
             dragging.current = payload;
             e.dataTransfer.setData(DRAG_MIME, JSON.stringify(payload));
             e.dataTransfer.effectAllowed = 'move';
-            setZoom(null);
+            if (!fromZoom) setZoom(null);
             // After the browser took the drag image: changing the dragged element during dragstart can cancel the drag.
             clearTimeout(dragTimer.current);
             dragTimer.current = setTimeout(() => setDragActive(true));
@@ -405,6 +408,7 @@ function BoardOverlayView() {
             setDragActive(false);
             setDropTargetId(null);
             closeFan(); // no mouse events fire during a drag, so the fan's mouseleave never came
+            setZoom(null);
           },
         }
       : {};
@@ -639,11 +643,13 @@ function BoardOverlayView() {
       </div>
 
       {zoomed && zoom && (
-        // Only its vote row takes the pointer (see .board-card-zoom); the rest lets clicks and drags through to the
-        // card underneath.
+        // Stands in for the card while it covers it: click opens the editor, the admin drags it, its vote row votes.
+        // A duplicate for the pointer only: hidden from assistive tech, which uses the card itself.
         <div
-          className="board-card board-card-zoom"
+          className={`board-card board-card-zoom${dragActive ? ' dragging' : ''}`}
           data-testid="card-zoom"
+          aria-hidden="true"
+          {...dragSource(zoomed, true, true)}
           onClick={() => startEdit(zoomed.id)}
           onMouseEnter={keepZoom}
           onMouseLeave={() => leaveZoom(zoomed.id)}
@@ -656,10 +662,8 @@ function BoardOverlayView() {
             transformOrigin: zoom.origin,
           }}
         >
-          <div aria-hidden="true">
-            <CardFace card={zoomed} />
-          </div>
-          {zoomedStack && <VoteControls stack={zoomedStack} />}
+          <CardFace card={zoomed} />
+          {zoomedStack && <VoteControls stack={zoomedStack} tabIndex={-1} />}
         </div>
       )}
 

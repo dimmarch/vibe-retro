@@ -128,7 +128,8 @@ a { color: inherit; text-decoration: none; }
 .hud-participants li.offline { opacity: 0.45; }
 .hud-participants img { width: 24px; height: 24px; border: 2px solid var(--wood-edge); background: #e0a878; object-fit: cover; }
 .hud-actions {
-  position: fixed; right: 16px; bottom: 16px; z-index: 3;
+  /* above the hotbar: the export dropdown opens leftwards over the bottom band */
+  position: fixed; right: 16px; bottom: 16px; z-index: 4;
   display: flex; flex-direction: column; align-items: stretch; gap: 10px;
 }
 .hud-actions .export-menu > .btn { width: 100%; }
@@ -221,11 +222,11 @@ a { color: inherit; text-decoration: none; }
 .board-card-meta img { width: 20px; height: 20px; border: 2px solid var(--wood-edge); background: #e0a878; object-fit: cover; }
 .board-card-author { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
 .board-card-zoom {
-  position: fixed; z-index: 60; margin: 0; pointer-events: none;
+  position: fixed; z-index: 60; margin: 0;
   box-shadow: 6px 6px 0 #000, 0 0 0 3px rgba(255, 211, 107, 0.6); transition: transform 0.08s steps(2);
 }
-/* The enlarged copy covers the card's own vote row, so its copy of the row is the one you click. */
-.board-card-zoom .board-vote { pointer-events: auto; }
+/* Being dragged: invisible and let through, so the cards under it get the dragover / drop. */
+.board-card-zoom.dragging { opacity: 0; pointer-events: none; }
 .board-card.editing { cursor: default; display: flex; flex-direction: column; gap: 8px; }
 .board-card.editing .card-actions { margin-top: 0; }
 .board-card.editing .card-text { min-height: 100px; }
