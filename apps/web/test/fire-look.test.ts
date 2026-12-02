@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { easeToward, fireLook, flareBoost } from '../src/scene/fireLook';
+import { easeToward, fireLook, flareBoost, withFlare } from '../src/scene/fireLook';
 import { FIRE_LIGHT } from '../src/scene/Campfire';
 
 describe('fireLook', () => {
@@ -38,5 +38,21 @@ describe('easeToward', () => {
     const v = easeToward(0, 1, 0.1);
     expect(v).toBeGreaterThan(0);
     expect(v).toBeLessThan(1);
+  });
+});
+
+describe('withFlare', () => {
+  it('no boost leaves the look unchanged', () => {
+    expect(withFlare(fireLook(1), 0)).toEqual(fireLook(1));
+  });
+  it('a flare brightens the light and speeds the sparks, also at full strength (v=2)', () => {
+    for (const v of [0.5, 1, 2]) {
+      const base = fireLook(v);
+      const flared = withFlare(base, 0.6);
+      expect(flared.light).toBeGreaterThan(base.light * 1.4);
+      expect(flared.sparkSpeed).toBeGreaterThan(base.sparkSpeed * 1.4);
+      expect(flared.flameScale).toBeGreaterThan(base.flameScale);
+      expect(flared.halo).toBeGreaterThan(base.halo);
+    }
   });
 });

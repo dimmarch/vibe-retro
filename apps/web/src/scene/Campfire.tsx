@@ -17,7 +17,7 @@ import {
 import { fireVisualAt } from '@campfire/shared';
 import { useRoom } from '../state/room';
 import { makePixelTexture } from './textures';
-import { FIRE_LIGHT, easeToward, fireLook, flareBoost } from './fireLook';
+import { FIRE_LIGHT, easeToward, fireLook, flareBoost, withFlare } from './fireLook';
 
 export { FIRE_LIGHT };
 
@@ -169,8 +169,9 @@ export function Campfire() {
 
     const { fire, fireFlareAt } = useRoom.getState();
     const now = performance.now();
-    strength.current = easeToward(strength.current, fireVisualAt(fire, now) + flareBoost(now - fireFlareAt), dt);
-    const look = fireLook(strength.current);
+    // Only the base strength is eased; the flare is a short burst on top, so it is neither smoothed away nor clamped.
+    strength.current = easeToward(strength.current, fireVisualAt(fire, now), dt);
+    const look = withFlare(fireLook(strength.current), flareBoost(now - fireFlareAt));
 
     if (halo.current) halo.current.scale.set(look.halo, look.halo, 1);
     if (light.current) {

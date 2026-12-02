@@ -47,3 +47,21 @@ export const FLARE_MS = 1200;
 /** +0.6 at the moment a log is thrown, linearly down to 0 over 1200 ms. */
 export const flareBoost = (sinceMs: number): number =>
   sinceMs < 0 || sinceMs >= FLARE_MS ? 0 : 0.6 * (1 - sinceMs / FLARE_MS);
+
+/**
+ * A thrown log's burst on top of the (eased) look, outside fireLook's [0, 2] clamp so it shows at full strength
+ * too: light and spark speed ×(1 + boost), flames and halo ×(1 + boost / 2). boost 0 = unchanged.
+ */
+export function withFlare(look: FireLook, boost: number): FireLook {
+  if (boost <= 0) return look;
+  const strong = 1 + boost;
+  const soft = 1 + boost / 2;
+  return {
+    flameHeight: look.flameHeight * soft,
+    flameScale: look.flameScale * soft,
+    light: look.light * strong,
+    distance: look.distance * soft,
+    sparkSpeed: look.sparkSpeed * strong,
+    halo: look.halo * soft,
+  };
+}
