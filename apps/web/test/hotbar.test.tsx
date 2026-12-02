@@ -73,6 +73,23 @@ describe('Hotbar', () => {
     render(<Hotbar />);
     expect(screen.getAllByRole('button')[1]).toHaveTextContent('3');
   });
+  it('draws beer with its sip count in slot 2 and a log without a count in slot 3', () => {
+    act(() => useRoom.getState().applyInventory({ beerSips: 3, log: true }));
+    const { container } = render(<Hotbar />);
+    const slots = screen.getAllByRole('button');
+    const beer = slots[1]!.querySelector('svg');
+    expect(beer).toHaveAttribute('data-item', 'beer');
+    expect(slots[1]!.querySelector('.slot-count')).toHaveTextContent('3');
+    const log = slots[2]!.querySelector('svg');
+    expect(log).toHaveAttribute('data-item', 'log');
+    expect(slots[2]!.querySelector('.slot-count')).toBeNull();
+    expect(container.querySelectorAll('svg[data-item="pin"]')).toHaveLength(0);
+  });
+  it('draws the pin icon with data-item="pin" in slot 1', () => {
+    act(() => useRoom.getState().applyPins(3));
+    render(<Hotbar />);
+    expect(screen.getAllByRole('button')[0]!.querySelector('svg')).toHaveAttribute('data-item', 'pin');
+  });
   it('always renders four empty slots and ignores clicks on an empty one', async () => {
     render(<Hotbar />);
     const slots = screen.getAllByRole('button');
