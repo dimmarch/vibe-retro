@@ -4,11 +4,18 @@ import { cursorVisible, useUi } from '../state/ui';
 const wantLock = () => !cursorVisible(useUi.getState());
 
 /**
+ * A request the browser has not answered by then counts as refused. Chrome can leave a request made without
+ * user activation (e.g. right after Esc closed a modal) unanswered: no promise settle, no event.
+ */
+export const LOCK_ANSWER_MS = 1000;
+
+/**
  * Keeps pointer lock on `canvas` in sync with the UI: while the cursor should be hidden the lock is
  * requested on the first user gesture (pointerdown / keydown / keyup) and right after the cursor is
  * hidden again (modal closed, Shift released); while it should be visible the lock is released.
  * `lockFailed` is set when the browser refused or the user dropped the lock (Esc) — the caller shows
- * a "click the scene" hint; the next gesture retries (Chrome refuses re-lock for ~1 s after Esc).
+ * a "click the scene" hint; the next gesture retries (Chrome refuses re-lock for ~1 s after Esc). A request the
+ * browser leaves unanswered for LOCK_ANSWER_MS also counts as failed, and never blocks a gesture's retry.
  */
 export function usePointerLockSync(canvas: HTMLElement | null): { lockFailed: boolean } {
   const [lockFailed, setLockFailed] = useState(false);
@@ -18,14 +25,24 @@ export function usePointerLockSync(canvas: HTMLElement | null): { lockFailed: bo
   useEffect(() => {
     if (!canvas) return;
     let pending = false;
+    let answerTimer: ReturnType<typeof setTimeout> | undefined;
+    const settle = () => {
+      pending = false;
+      clearTimeout(answerTimer);
+    };
     const locked = () => document.pointerLockElement === canvas;
     const fail = () => {
-      pending = false;
+      settle();
       if (wantLock()) setLockFailed(true);
     };
-    const request = (want = wantLock()) => {
-      if (!want || locked() || pending) return;
+    /** `gesture`: a user gesture always retries, even over an unanswered earlier request. */
+    const request = (want = wantLock(), gesture = false) => {
+      if (!want || locked() || (pending && !gesture)) return;
       pending = true;
+      clearTimeout(answerTimer);
+      answerTimer = setTimeout(() => {
+        if (pending && !locked()) fail();
+      }, LOCK_ANSWER_MS);
       try {
         // Promise in modern browsers, undefined in older ones (errors then arrive as `pointerlockerror`).
         const r = canvas.requestPointerLock() as unknown;
@@ -37,7 +54,7 @@ export function usePointerLockSync(canvas: HTMLElement | null): { lockFailed: bo
     requestRef.current = () => request();
 
     const onChange = () => {
-      pending = false;
+      settle();
       if (locked()) setLockFailed(false);
       else if (wantLock()) setLockFailed(true); // dropped by the user (Esc) or the browser
     };
@@ -46,7 +63,7 @@ export function usePointerLockSync(canvas: HTMLElement | null): { lockFailed: bo
       // The event carries the up-to-date Shift state even if the store has not caught up yet.
       const ui = useUi.getState();
       if (e.shiftKey || ui.modal !== null || ui.menuOpen) return;
-      request(true);
+      request(true, true);
     };
 
     document.addEventListener('pointerlockchange', onChange);
@@ -56,6 +73,7 @@ export function usePointerLockSync(canvas: HTMLElement | null): { lockFailed: bo
     window.addEventListener('keyup', onGesture);
     return () => {
       requestRef.current = () => {};
+      clearTimeout(answerTimer);
       document.removeEventListener('pointerlockchange', onChange);
       document.removeEventListener('pointerlockerror', fail);
       window.removeEventListener('pointerdown', onGesture);
