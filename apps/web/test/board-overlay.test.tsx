@@ -287,6 +287,31 @@ describe('BoardOverlay', () => {
       expect(fan.style.bottom).toBe(`${window.innerHeight - 600}px`);
     });
 
+    it('opens the stack fan enlarged, anchored like the card zoom', async () => {
+      const user = userEvent.setup();
+      render(<BoardOverlay />);
+      vi.spyOn(stackEl(), 'getBoundingClientRect').mockReturnValue(rect(100, 180));
+      await user.hover(screen.getByText('Релиз'));
+      const fan = stackEl().querySelector('.board-stack-fan') as HTMLElement;
+      expect(fan.style.transform).toBe('scale(1.6)');
+      expect(fan.style.transformOrigin.startsWith('left')).toBe(true);
+      expect(fan.style.transformOrigin.endsWith('top')).toBe(true);
+    });
+
+    it('anchors the enlarged fan of a last-column stack to the right', async () => {
+      const user = userEvent.setup();
+      useRoom.getState().setCards([
+        inStack(mk('i1', 'idea', 'Идея А', 1), 's9', 0),
+        inStack(mk('i2', 'idea', 'Идея Б', 2), 's9', 1),
+      ]);
+      render(<BoardOverlay />);
+      vi.spyOn(stackEl(), 'getBoundingClientRect').mockReturnValue(rect(100, 180));
+      await user.hover(screen.getByText('Идея А'));
+      const fan = stackEl().querySelector('.board-stack-fan') as HTMLElement;
+      expect(fan.style.transform).toBe('scale(1.6)');
+      expect(fan.style.transformOrigin.startsWith('right')).toBe(true);
+    });
+
     it('focusing a stack opens its fan for the keyboard', async () => {
       const user = userEvent.setup();
       render(<BoardOverlay />);

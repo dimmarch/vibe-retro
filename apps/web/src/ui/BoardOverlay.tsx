@@ -199,8 +199,16 @@ function VotingHead({ roomId }: { roomId: string | undefined }) {
 
 type Zoom = { id: string; left: number; top: number; width: number; origin: string };
 
-/** Open fan of stack `id`, in viewport px: hangs from `top` (below the stack) or rises from `bottom` (above it). */
-type Fan = { id: string; left: number; width: number; maxHeight: number; top?: number; bottom?: number };
+/** Open fan of stack `id` (scaled by ZOOM around `origin`, like a zoomed card), in viewport px: hangs from `top` (below the stack) or rises from `bottom` (above it). */
+type Fan = {
+  id: string;
+  left: number;
+  width: number;
+  maxHeight: number;
+  origin: string;
+  top?: number;
+  bottom?: number;
+};
 
 /** Unsaved edits of one card; `type: null` = not changed locally (follows the card's current type). */
 type Draft = { text: string; type: CardType | null };
@@ -404,12 +412,23 @@ function BoardOverlayView() {
   };
   // The fan hangs right under the stack (or right above it in the lower half of the screen), touching it, so
   // the pointer can move from the stack onto the fan without leaving the stack's element (the fan is its child).
-  const openFan = (id: string, el: HTMLElement) => {
+  // Enlarged like a single card: scaled around the edge touching the stack, so it still touches it. The layout box
+  // is ZOOM times shorter than the room it needs on screen, hence the divided maxHeight.
+  const openFan = (id: string, el: HTMLElement, col: number) => {
     const r = el.getBoundingClientRect();
     const up = r.top + r.height / 2 > window.innerHeight / 2;
+    const x = col === 0 ? 'left' : col === CARD_TYPES.length - 1 ? 'right' : 'center';
+    const origin = `${x} ${up ? 'bottom' : 'top'}`;
     const next: Fan = up
-      ? { id, left: r.left, width: r.width, maxHeight: r.top - FAN_MARGIN, bottom: window.innerHeight - r.top }
-      : { id, left: r.left, width: r.width, maxHeight: window.innerHeight - r.bottom - FAN_MARGIN, top: r.bottom };
+      ? { id, left: r.left, width: r.width, maxHeight: (r.top - FAN_MARGIN) / ZOOM, origin, bottom: window.innerHeight - r.top }
+      : {
+          id,
+          left: r.left,
+          width: r.width,
+          maxHeight: (window.innerHeight - r.bottom - FAN_MARGIN) / ZOOM,
+          origin,
+          top: r.bottom,
+        };
     setZoom(null);
     // Functional: a leave+enter pair may be batched into one render, so the rendered `fan` can be stale here.
     setFan((f) => (f?.id === id ? f : next));
@@ -586,9 +605,9 @@ function BoardOverlayView() {
                       key={stack.id}
                       className={`board-stack${dropClass}`}
                       style={colorStyle(top.type)}
-                      onMouseEnter={(e) => openFan(stack.id, e.currentTarget)}
+                      onMouseEnter={(e) => openFan(stack.id, e.currentTarget, col)}
                       onMouseLeave={() => closeFan(stack.id)}
-                      onFocus={(e) => openFan(stack.id, e.currentTarget)}
+                      onFocus={(e) => openFan(stack.id, e.currentTarget, col)}
                       onBlur={(e) => {
                         if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)))
                           closeFan(stack.id);
@@ -630,6 +649,8 @@ function BoardOverlayView() {
                             maxHeight: fan.maxHeight,
                             top: fan.top,
                             bottom: fan.bottom,
+                            transform: `scale(${ZOOM})`,
+                            transformOrigin: fan.origin,
                           }}
                         >
                           {stack.cards.map((card) => (
