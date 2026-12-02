@@ -10,6 +10,7 @@ const participant = (id: string, over: Partial<ParticipantDto> = {}): Participan
   yaw: 0,
   pitch: 0,
   connected: true,
+  held: null,
   ...over,
 });
 const card = (id: string, text: string, updatedAt = '2026-12-01T10:00:00.000Z'): CardDto => ({
@@ -22,10 +23,11 @@ const card = (id: string, text: string, updatedAt = '2026-12-01T10:00:00.000Z'):
   updatedAt,
   stackId: null,
   stackPos: null,
+  votes: 0,
 });
 
 const A = participant('a', { seatId: 'L0S0', pos: SEATS[0]!.pos });
-const welcome: ServerMessage = { t: 'welcome', self: A, participants: [A], seats: { L0S0: 'a' }, adminId: 'a', bans: [] };
+const welcome: ServerMessage = { t: 'welcome', self: A, participants: [A], seats: { L0S0: 'a' }, adminId: 'a', bans: [], voting: false, sortByVotes: false, pins: null };
 const apply = (m: ServerMessage) => useRoom.getState().apply(m);
 
 beforeEach(() => useRoom.getState().reset());
@@ -82,7 +84,7 @@ describe('useRoom.apply', () => {
   });
 
   it('participant_joined for a known participant refreshes presence without duplicating', () => {
-    apply({ t: 'welcome', self: A, participants: [A, participant('b', { connected: false })], seats: { L0S0: 'a' }, adminId: 'a', bans: [] });
+    apply({ t: 'welcome', self: A, participants: [A, participant('b', { connected: false })], seats: { L0S0: 'a' }, adminId: 'a', bans: [], voting: false, sortByVotes: false, pins: null });
     apply({ t: 'participant_joined', participant: participant('b', { connected: true }) });
     expect(Object.keys(useRoom.getState().participants).sort()).toEqual(['a', 'b']);
     expect(useRoom.getState().participants.b?.connected).toBe(true);
@@ -94,7 +96,7 @@ describe('useRoom.apply', () => {
     apply(welcome);
     apply({ t: 'participant_joined', participant: participant('b') });
     const B = participant('b');
-    apply({ t: 'welcome', self: A, participants: [A, B], seats: { L0S0: 'a' }, adminId: 'a', bans: [] });
+    apply({ t: 'welcome', self: A, participants: [A, B], seats: { L0S0: 'a' }, adminId: 'a', bans: [], voting: false, sortByVotes: false, pins: null });
     expect(Object.keys(useRoom.getState().participants).sort()).toEqual(['a', 'b']);
   });
 
@@ -126,8 +128,8 @@ describe('useRoom.apply', () => {
     apply({
       t: 'transforms',
       items: [
-        ['a', 9, 9, 1, 1],
-        ['b', 2, 3, 0.5, 0.25],
+        ['a', 9, 9, 1, 1, 0],
+        ['b', 2, 3, 0.5, 0.25, 0],
       ],
     });
     const s = useRoom.getState();
@@ -142,7 +144,7 @@ describe('useRoom.apply', () => {
     apply(welcome);
     apply({ t: 'participant_joined', participant: participant('b') });
     const user = useRoom.getState().participants.b!.user;
-    apply({ t: 'transforms', items: [['b', 2, 3, 0, 0]] });
+    apply({ t: 'transforms', items: [['b', 2, 3, 0, 0, 0]] });
     expect(useRoom.getState().participants.b!.user).toBe(user);
   });
 
@@ -234,5 +236,40 @@ describe('card fetch merge', () => {
     beginCardsFetch();
     setCards([card('c2', 'two')]);
     expect(Object.keys(useRoom.getState().cards)).toEqual(['c2']);
+  });
+  it('welcome sets voting, sortByVotes and pins', () => {
+    apply({ ...welcome, voting: true, sortByVotes: true, pins: 2 } as ServerMessage);
+    const s = useRoom.getState();
+    expect([s.voting, s.sortByVotes, s.pins]).toEqual([true, true, 2]);
+  });
+
+  it('voting_changed updates both flags', () => {
+    apply({ t: 'voting_changed', voting: true, sortByVotes: true });
+    expect([useRoom.getState().voting, useRoom.getState().sortByVotes]).toEqual([true, true]);
+  });
+
+  it('votes_changed patches known cards and ignores unknown ids', () => {
+    useRoom.getState().setCards([card('c1', 'one')]);
+    apply({ t: 'votes_changed', cards: [{ id: 'c1', votes: 3 }, { id: 'nope', votes: 9 }] });
+    const s = useRoom.getState();
+    expect(s.cards.c1?.votes).toBe(3);
+    expect(Object.keys(s.cards)).toEqual(['c1']);
+  });
+
+  it('votes_changed during a cards fetch survives a stale REST list with the same updatedAt', () => {
+    useRoom.getState().setCards([card('c', 'x')]);
+    useRoom.getState().beginCardsFetch();
+    apply({ t: 'votes_changed', cards: [{ id: 'c', votes: 4 }] });
+    useRoom.getState().setCards([card('c', 'x')]);
+    expect(useRoom.getState().cards.c?.votes).toBe(4);
+  });
+
+  it('transforms map held 1 to pin and 0 to null', () => {
+    apply(welcome);
+    apply({ t: 'participant_joined', participant: participant('b') });
+    apply({ t: 'transforms', items: [['b', 2, 3, 0, 0, 1]] });
+    expect(useRoom.getState().participants.b?.held).toBe('pin');
+    apply({ t: 'transforms', items: [['b', 2, 3, 0, 0, 0]] });
+    expect(useRoom.getState().participants.b?.held).toBeNull();
   });
 });

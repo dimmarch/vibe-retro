@@ -1,9 +1,9 @@
-import { SEATS, type CardDto, type ServerMessage } from '@campfire/shared';
+import { SEATS, type CardDto, type Held, type ServerMessage } from '@campfire/shared';
 import { useRoom } from '../state/room';
 import { useUi } from '../state/ui';
 import { RoomSocket } from './socket';
 
-type LocalTransform = { pos: [number, number]; yaw: number; pitch: number };
+type LocalTransform = { pos: [number, number]; yaw: number; pitch: number; held: Held };
 
 type Options = {
   url: string;
@@ -50,9 +50,9 @@ export class RoomSession {
     this.socket.connect();
   }
 
-  transform(pos: [number, number], yaw: number, pitch: number): void {
-    this.last = { pos: [pos[0], pos[1]], yaw, pitch };
-    this.socket.send({ t: 'transform', pos, yaw, pitch });
+  sendTransform(pos: [number, number], yaw: number, pitch: number, held: Held): void {
+    this.last = { pos: [pos[0], pos[1]], yaw, pitch, held };
+    this.socket.send({ t: 'transform', pos, yaw, pitch, held });
   }
 
   sitAuto(): void {
@@ -86,7 +86,7 @@ export class RoomSession {
     // Seated: the server pins us to the seat and only takes yaw/pitch.
     const seat = seatId ? SEATS.find((s) => s.id === seatId) : undefined;
     const pos: [number, number] = seat ? [seat.pos[0], seat.pos[1]] : last.pos;
-    this.socket.send({ t: 'transform', pos, yaw: last.yaw, pitch: last.pitch });
+    this.socket.send({ t: 'transform', pos, yaw: last.yaw, pitch: last.pitch, held: last.held });
   }
 
   private async refetchCards(): Promise<void> {

@@ -42,6 +42,7 @@ const self = (over: Partial<ParticipantDto> = {}): ParticipantDto => ({
   yaw: 0,
   pitch: 0,
   connected: true,
+  held: null,
   ...over,
 });
 const welcome = (p: ParticipantDto): ServerMessage => ({
@@ -51,6 +52,9 @@ const welcome = (p: ParticipantDto): ServerMessage => ({
   seats: p.seatId ? { [p.seatId]: p.user.id } : {},
   adminId: p.user.id,
   bans: [],
+  voting: false,
+  sortByVotes: false,
+  pins: null,
 });
 const card = (id: string): CardDto => ({
   id,
@@ -62,6 +66,7 @@ const card = (id: string): CardDto => ({
   updatedAt: '2026-12-01T10:00:00.000Z',
   stackId: null,
   stackPos: null,
+  votes: 0,
 });
 
 function make(listCards = vi.fn(async () => [] as CardDto[])) {
@@ -88,23 +93,23 @@ describe('RoomSession', () => {
     const { session } = make();
     last().receive(welcome(self()));
     expect(last().sent).toEqual([]); // nothing to re-send yet
-    session.transform([1, 2], 0.5, 0.1);
+    session.sendTransform([1, 2], 0.5, 0.1, null);
 
     last().drop(1006);
-    session.transform([3, 4], 0.7, 0.2); // dropped: the socket is down
+    session.sendTransform([3, 4], 0.7, 0.2, null); // dropped: the socket is down
     vi.advanceTimersByTime(500);
     last().open();
     // The server forgot us and spawned us elsewhere.
     last().receive(welcome(self({ pos: [9, 9] })));
-    expect(last().sent).toEqual([{ t: 'transform', pos: [3, 4], yaw: 0.7, pitch: 0.2 }]);
+    expect(last().sent).toEqual([{ t: 'transform', pos: [3, 4], yaw: 0.7, pitch: 0.2, held: null }]);
   });
 
   it('re-sends yaw/pitch with the seat position when the welcome has us seated', () => {
     const { session } = make();
-    session.transform([1, 2], 0.5, 0.1);
+    session.sendTransform([1, 2], 0.5, 0.1, null);
     const seat = SEATS[4]!;
     last().receive(welcome(self({ seatId: seat.id, pos: seat.pos })));
-    expect(last().sent.at(-1)).toEqual({ t: 'transform', pos: seat.pos, yaw: 0.5, pitch: 0.1 });
+    expect(last().sent.at(-1)).toEqual({ t: 'transform', pos: seat.pos, yaw: 0.5, pitch: 0.1, held: null });
   });
 
   it('re-fetches cards on every welcome and merges them', async () => {
@@ -155,5 +160,17 @@ describe('RoomSession', () => {
     make();
     last().receive({ t: 'sit_rejected', reason: 'full' });
     expect(useUi.getState().toast?.text).toBe('Все места заняты');
+  });
+
+  it('sendTransform sends held and the reconnect re-send keeps the last held', () => {
+    const { session } = make();
+    last().receive(welcome(self()));
+    session.sendTransform([1, 2], 0.5, 0.1, 'pin');
+    expect(last().sent.at(-1)).toEqual({ t: 'transform', pos: [1, 2], yaw: 0.5, pitch: 0.1, held: 'pin' });
+    last().drop(1006);
+    vi.advanceTimersByTime(500);
+    last().open();
+    last().receive(welcome(self()));
+    expect(last().sent).toEqual([{ t: 'transform', pos: [1, 2], yaw: 0.5, pitch: 0.1, held: 'pin' }]);
   });
 });

@@ -37,6 +37,8 @@ type UiState = {
   aim: Interaction | null;
   /** Short message at the bottom of the screen; `id` changes on every show to restart its timer. */
   toast: { id: number; text: string } | null;
+  /** Inventory slot in hand (0-based), null = empty hands. */
+  heldSlot: number | null;
   openModal(m: ModalKind, opts?: { type?: CardType }): void;
   closeModal(): void;
   setShift(held: boolean): void;
@@ -46,6 +48,7 @@ type UiState = {
   setAim(aim: Interaction | null): void;
   showToast(text: string): void;
   hideToast(): void;
+  setHeldSlot(n: number | null): void;
 };
 
 export const useUi = create<UiState>((set, get) => ({
@@ -57,6 +60,7 @@ export const useUi = create<UiState>((set, get) => ({
   soundOn: readSoundOn(),
   aim: null,
   toast: null,
+  heldSlot: null,
   openModal(modal, opts) {
     set({ modal, cardDraftType: opts?.type ?? null });
   },
@@ -96,6 +100,9 @@ export const useUi = create<UiState>((set, get) => ({
   },
   hideToast() {
     set({ toast: null });
+  },
+  setHeldSlot(heldSlot) {
+    if (get().heldSlot !== heldSlot) set({ heldSlot });
   },
 }));
 

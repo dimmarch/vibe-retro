@@ -18,6 +18,7 @@ function card(type: CardType, minute = seq): CardDto {
     updatedAt: at,
     stackId: null,
     stackPos: null,
+    votes: 0,
   };
 }
 

@@ -95,6 +95,10 @@ export const api = {
     request<CardDto[]>(`/api/rooms/${roomId}/stacks/merge`, { method: 'POST', json: body }),
   unstackCard: (id: string) => request<CardDto[]>(`/api/cards/${id}/unstack`, { method: 'POST' }),
   stackTop: (id: string) => request<CardDto[]>(`/api/cards/${id}/stack-top`, { method: 'POST' }),
+  setVoting: (roomId: string, body: { voting?: boolean; sortByVotes?: boolean }) =>
+    request<RoomDto>(`/api/rooms/${roomId}/voting`, { method: 'PATCH', json: body }),
+  takePins: (roomId: string) => request<{ pins: number }>(`/api/rooms/${roomId}/pins`, { method: 'POST' }),
+  vote: (cardId: string) => request<{ pins: number; votes: number }>(`/api/cards/${cardId}/vote`, { method: 'POST' }),
   exportUrl: (roomId: string, format: 'md' | 'html', tz: string) =>
     `/api/rooms/${roomId}/export?format=${format}&tz=${encodeURIComponent(tz)}`,
 };

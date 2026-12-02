@@ -18,10 +18,11 @@ const me = (seatId: string | null) => ({
   yaw: 0,
   pitch: 0,
   connected: true,
+  held: null,
 });
 
 function setup(seats: Record<string, string | null>, seatId: string | null = null) {
-  useRoom.setState({ room: { id: 'r', name: 'R', createdAt: '', adminId: 'me' }, selfId: 'me', participants: { me: me(seatId) }, seats });
+  useRoom.setState({ room: { id: 'r', name: 'R', createdAt: '', adminId: 'me', voting: false, sortByVotes: false }, selfId: 'me', participants: { me: me(seatId) }, seats });
   const props = { onSitAuto: vi.fn(), onStand: vi.fn(), onReconnect: vi.fn() };
   render(<Hud {...props} />);
   return props;
@@ -81,7 +82,7 @@ describe('Hud room admin', () => {
   const other = { ...me(null), user: { ...me(null).user, id: 'b', name: 'Боря' } };
   const setupAdmin = (adminId: string, extra: Record<string, unknown> = {}) => {
     useRoom.setState({
-      room: { id: 'r', name: 'R', createdAt: '', adminId },
+      room: { id: 'r', name: 'R', createdAt: '', adminId, voting: false, sortByVotes: false },
       selfId: 'me',
       adminId,
       participants: { me: me(null), b: other },

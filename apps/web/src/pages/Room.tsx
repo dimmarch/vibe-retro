@@ -51,7 +51,7 @@ function useRealtime(room: RoomDto, userId: string | null, onRoomGone: () => voi
   }, [room.id, userId]);
 
   const onTransform = useCallback((pos: [number, number], yaw: number, pitch: number) => {
-    session.current?.transform(pos, yaw, pitch);
+    session.current?.sendTransform(pos, yaw, pitch, useUi.getState().heldSlot !== null ? 'pin' : null);
   }, []);
   const onSit = useCallback((seatId: string) => session.current?.sit(seatId), []);
   const onSitAuto = useCallback(() => session.current?.sitAuto(), []);

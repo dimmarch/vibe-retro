@@ -31,6 +31,7 @@ const mk = (id: string, type: CardType, text: string, minute: number): CardDto =
     updatedAt: at,
     stackId: null,
     stackPos: null,
+    votes: 0,
   };
 };
 
@@ -43,7 +44,7 @@ beforeEach(() => {
   vi.mocked(api.unstackCard).mockReset();
   vi.mocked(api.stackTop).mockReset();
   useRoom.getState().reset();
-  useRoom.getState().setRoom({ id: 'r1', name: 'Ретро', createdAt: '2026-12-01T09:00:00.000Z', adminId: 'me' });
+  useRoom.getState().setRoom({ id: 'r1', name: 'Ретро', createdAt: '2026-12-01T09:00:00.000Z', adminId: 'me', voting: false, sortByVotes: false });
   useRoom.getState().setCards(cards);
   useUi.setState({ toast: null });
   act(() => useUi.getState().openModal('board'));
@@ -216,7 +217,7 @@ describe('BoardOverlay', () => {
 
     beforeEach(() => {
       useRoom.getState().reset();
-      useRoom.getState().setRoom({ id: 'r1', name: 'Ретро', createdAt: '2026-12-01T09:00:00.000Z', adminId: 'boss' });
+      useRoom.getState().setRoom({ id: 'r1', name: 'Ретро', createdAt: '2026-12-01T09:00:00.000Z', adminId: 'boss', voting: false, sortByVotes: false });
       useRoom.getState().setCards(stacked);
       useRoom.setState({ selfId: 'me' });
     });

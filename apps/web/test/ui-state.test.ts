@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useRoom } from '../src/state/room';
 import { cursorVisible, HINTS_KEY, SOUND_KEY, useUi } from '../src/state/ui';
 
 const initial = useUi.getState();
@@ -74,5 +75,12 @@ describe('useUi', () => {
     expect(fresh.getState().soundOn).toBe(true);
     expect(() => fresh.getState().toggleSound()).not.toThrow();
     expect(fresh.getState().soundOn).toBe(false);
+  });
+
+  it('drops the held pin when pins run out', () => {
+    useRoom.getState().setPins(2);
+    useUi.getState().setHeldSlot(1);
+    useRoom.getState().setPins(0);
+    expect(useUi.getState().heldSlot).toBeNull();
   });
 });

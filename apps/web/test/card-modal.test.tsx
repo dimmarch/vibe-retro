@@ -22,12 +22,13 @@ const created: CardDto = {
   updatedAt: '2026-12-01T10:00:00.000Z',
   stackId: null,
   stackPos: null,
+  votes: 0,
 };
 
 beforeEach(() => {
   vi.mocked(api.createCard).mockReset();
   useRoom.getState().reset();
-  useRoom.getState().setRoom({ id: 'r1', name: 'Ретро', createdAt: '2026-12-01T09:00:00.000Z', adminId: 'me' });
+  useRoom.getState().setRoom({ id: 'r1', name: 'Ретро', createdAt: '2026-12-01T09:00:00.000Z', adminId: 'me', voting: false, sortByVotes: false });
   act(() => useUi.getState().openModal('card'));
 });
 

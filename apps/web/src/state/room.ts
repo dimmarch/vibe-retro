@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { useUi } from './ui';
 import { SEATS, type BanDto, type CardDto, type ParticipantDto, type RoomDto, type ServerMessage } from '@campfire/shared';
 
 export type Connection = 'idle' | 'connecting' | 'open' | 'closed' | 'replaced' | 'not_found' | 'banned';
@@ -15,6 +16,11 @@ type RoomState = {
   bans: BanDto[];
   /** ISO time until which we are banned from this room (set on close 4403). */
   bannedUntil: string | null;
+  voting: boolean;
+  sortByVotes: boolean;
+  /** Pins in our hand (null = not taken yet / voting off). */
+  pins: number | null;
+  setPins(n: number | null): void;
   apply(m: ServerMessage): void;
   /** Marks the start of a REST card fetch: card events from now on win over its (older) result. */
   beginCardsFetch(): void;
@@ -36,6 +42,9 @@ const initial = {
   adminId: null as string | null,
   bans: [] as BanDto[],
   bannedUntil: null as string | null,
+  voting: false,
+  sortByVotes: false,
+  pins: null as number | null,
 };
 
 export const selectIsAdmin = (s: Pick<RoomState, 'selfId' | 'adminId'>): boolean =>
@@ -81,7 +90,8 @@ export const useRoom = create<RoomState>((set, get) => ({
         const participants: Record<string, ParticipantDto> = {};
         for (const p of m.participants) participants[p.user.id] = p;
         participants[m.self.user.id] = m.self;
-        set({ selfId: m.self.user.id, participants, seats: { ...m.seats }, adminId: m.adminId, bans: m.bans, bannedUntil: null });
+        set({ selfId: m.self.user.id, participants, seats: { ...m.seats }, adminId: m.adminId, bans: m.bans, bannedUntil: null, voting: m.voting, sortByVotes: m.sortByVotes });
+        get().setPins(m.pins);
         return;
       }
       case 'participant_joined':
@@ -95,12 +105,12 @@ export const useRoom = create<RoomState>((set, get) => ({
       }
       case 'transforms': {
         let participants: Record<string, ParticipantDto> | null = null;
-        for (const [userId, x, z, yaw, pitch] of m.items) {
+        for (const [userId, x, z, yaw, pitch, held] of m.items) {
           if (userId === s.selfId) continue; // our own transform is authoritative locally
           const p = (participants ?? s.participants)[userId];
           if (!p) continue;
           participants ??= { ...s.participants };
-          participants[userId] = { ...p, pos: [x, z], yaw, pitch };
+          participants[userId] = { ...p, pos: [x, z], yaw, pitch, held: held === 1 ? 'pin' : null };
         }
         if (participants) set({ participants });
         return;
@@ -140,6 +150,23 @@ export const useRoom = create<RoomState>((set, get) => ({
         set({ cards: upsertCards(s.cards, m.cards) });
         return;
       }
+      case 'voting_changed':
+        set({ voting: m.voting, sortByVotes: m.sortByVotes });
+        return;
+      case 'votes_changed': {
+        const cards = { ...s.cards };
+        let changed = false;
+        for (const { id, votes } of m.cards) {
+          const c = cards[id];
+          if (!c) continue;
+          // Votes never bump updatedAt, so mark the card: a stale REST list must not overwrite them.
+          touchedSinceFetch.add(id);
+          cards[id] = { ...c, votes };
+          changed = true;
+        }
+        if (changed) set({ cards });
+        return;
+      }
       case 'replaced':
         set({ connection: 'replaced' });
         return;
@@ -159,11 +186,17 @@ export const useRoom = create<RoomState>((set, get) => ({
     for (const c of list) {
       if (!deletedSinceFetch.has(c.id)) cards[c.id] = newer(c, cur[c.id]);
     }
+    // Events since the fetch started are newer than the list, even when updatedAt ties (votes never bump it).
     for (const id of touchedSinceFetch) {
       const c = cur[id];
-      if (c && !cards[id]) cards[id] = c;
+      const fetched = cards[id];
+      if (c && !(fetched && Date.parse(fetched.updatedAt) > Date.parse(c.updatedAt))) cards[id] = c;
     }
     set({ cards });
+  },
+  setPins(pins) {
+    set({ pins });
+    if (!pins) useUi.getState().setHeldSlot(null);
   },
   setRoom(room) {
     set(room ? { room, adminId: room.adminId } : { room });
@@ -178,5 +211,6 @@ export const useRoom = create<RoomState>((set, get) => ({
     touchedSinceFetch = new Set();
     deletedSinceFetch = new Set();
     set({ ...initial });
+    useUi.getState().setHeldSlot(null);
   },
 }));
