@@ -294,6 +294,7 @@ export function LocalPlayer({ self, seats, onSit, onStand, onTransform, onTake, 
       maxVotes: room.settings.maxVotesPerCard,
       myUnitVotes: unitVotes.current.mine,
       oneVotePerCard: room.settings.oneVotePerCard,
+      pos: s.pos,
     });
     target.current = interaction ? { interaction, object: interaction.kind === 'sip' ? null : (hit?.object ?? null) } : null;
     ui.setAim(interaction);

@@ -1,4 +1,4 @@
-import { CARD_TYPES, SCENE, SEATS, type CardType, type Held, type Inventory } from '@campfire/shared';
+import { CARD_TYPES, FIRE, SCENE, SEATS, type CardType, type Held, type Inventory } from '@campfire/shared';
 
 export type Interaction =
   | { kind: 'seat'; seatId: string }
@@ -40,6 +40,8 @@ export type InteractionContext = {
   myUnitVotes: Record<string, number>;
   /** The room allows one vote per unit per person (settings.oneVotePerCard). */
   oneVotePerCard: boolean;
+  /** My horizontal position (x, z): the fire takes a log only within FIRE.reach of its centre, as on the server. */
+  pos: [number, number];
 };
 
 const ALREADY_VOTED = 'Вы уже проголосовали';
@@ -97,7 +99,7 @@ function pickAimed(object: HitObject, ctx: InteractionContext): Interaction | nu
   if (!tag) return null;
   if (tag === 'woodpile') return { kind: 'woodpile', has: ctx.inventory.log };
   if (tag === 'crate') return { kind: 'crate', has: ctx.inventory.beerSips !== null };
-  if (tag === 'fire') return ctx.held === 'log' ? { kind: 'fire' } : null;
+  if (tag === 'fire') return ctx.held === 'log' && Math.hypot(ctx.pos[0], ctx.pos[1]) <= FIRE.reach ? { kind: 'fire' } : null;
   if (tag === 'board') return { kind: 'board' };
   if (tag === 'pinbox') return { kind: 'pinbox', taken: ctx.pins !== null };
   const [kind, arg = ''] = tag.split(':');

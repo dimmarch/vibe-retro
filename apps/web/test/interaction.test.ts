@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Held, Inventory } from '@campfire/shared';
+import { FIRE, type Held, type Inventory } from '@campfire/shared';
 import { aimTargets, interactionLabel, pickInteraction, runInteraction } from '../src/scene/interaction';
 
 const NO_ITEMS: Inventory = { beerSips: null, log: false };
 const hit = (interact: string, distance: number) => ({ object: { userData: { interact }, parent: null }, distance });
 
 describe('pickInteraction', () => {
-  const free = { seats: {}, seated: false, pins: null, voting: false, held: null as Held, inventory: NO_ITEMS, unitVotes: {}, maxVotes: 10, myUnitVotes: {}, oneVotePerCard: false };
+  const free = { seats: {}, seated: false, pins: null, voting: false, held: null as Held, inventory: NO_ITEMS, unitVotes: {}, maxVotes: 10, myUnitVotes: {}, oneVotePerCard: false, pos: [0, 0] as [number, number] };
 
   it('offers a free seat in reach while standing', () => {
     expect(pickInteraction(hit('seat:L0S0', 2.0), free)).toEqual({ kind: 'seat', seatId: 'L0S0' });
@@ -50,6 +50,7 @@ describe('pinbox', () => {
     maxVotes: 10,
     myUnitVotes: {},
     oneVotePerCard: false,
+    pos: [0, 0] as [number, number],
   });
   it('is available while pins are not taken (null) and taken once pins is a number', () => {
     expect(pickInteraction(hit('pinbox', 1.5), ctx(null))).toEqual({ kind: 'pinbox', taken: false });
@@ -130,6 +131,7 @@ describe('card (vote)', () => {
     maxVotes: 10,
     myUnitVotes: {},
     oneVotePerCard: false,
+    pos: [0, 0] as [number, number],
     ...extra,
   });
 
@@ -204,7 +206,7 @@ describe('aimTargets', () => {
 });
 
 describe('items and fire', () => {
-  const base = { seats: {}, seated: false, pins: null, voting: false, held: null as Held, inventory: NO_ITEMS, unitVotes: {}, maxVotes: 10, myUnitVotes: {}, oneVotePerCard: false };
+  const base = { seats: {}, seated: false, pins: null, voting: false, held: null as Held, inventory: NO_ITEMS, unitVotes: {}, maxVotes: 10, myUnitVotes: {}, oneVotePerCard: false, pos: [0, 0] as [number, number] };
   const hs = () => ({ sit: vi.fn(), openCard: vi.fn(), openBoard: vi.fn(), takePins: vi.fn(), vote: vi.fn(), toast: vi.fn(), take: vi.fn(), sip: vi.fn(), feedFire: vi.fn() });
 
   it('woodpile and crate carry has from the inventory', () => {
@@ -226,6 +228,14 @@ describe('items and fire', () => {
     expect(pickInteraction(hit('fire', 2.4), { ...base, held: 'log' })).toEqual({ kind: 'fire' });
     expect(pickInteraction(hit('fire', 2.4), { ...base, held: 'beer' })).toEqual({ kind: 'sip' });
     expect(pickInteraction(hit('fire', 2.4), base)).toBeNull();
+  });
+  it('fire only within the server\'s FIRE.reach of the centre (by player position)', () => {
+    const log = { ...base, held: 'log' as Held };
+    // A seated player (~2.84 m) can throw; one standing behind a log (~3.3 m) cannot, though the hitbox is in reach.
+    expect(pickInteraction(hit('fire', 1.2), { ...log, pos: [2.84, 0] })).toEqual({ kind: 'fire' });
+    expect(pickInteraction(hit('fire', 1.2), { ...log, pos: [0, -FIRE.reach] })).toEqual({ kind: 'fire' });
+    expect(pickInteraction(hit('fire', 1.2), { ...log, pos: [3.3, 0] })).toBeNull();
+    expect(pickInteraction(hit('fire', 1.2), { ...log, pos: [2.4, 2.4] })).toBeNull();
   });
   it('sip fallback with beer in hand', () => {
     const b = { ...base, held: 'beer' as Held };
