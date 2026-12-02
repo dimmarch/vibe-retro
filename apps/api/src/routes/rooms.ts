@@ -8,6 +8,12 @@ import { newRoomId } from '../services/ids';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const RECENT_LIMIT = 10;
+const CREATE_ATTEMPTS = 5;
+
+const isUniqueViolation = (err: unknown): boolean => {
+  const e = err as { code?: unknown; cause?: { code?: unknown } } | null;
+  return e?.code === '23505' || e?.cause?.code === '23505';
+};
 
 export const toRoomSettings = (row: typeof rooms.$inferSelect): RoomSettings => ({
   pinsPerUser: row.pinsPerUser,
@@ -39,11 +45,22 @@ export async function roomRoutes(api: FastifyInstance): Promise<void> {
   api.post('/rooms', async (req, reply) => {
     const userId = await requireUserId(req);
     const body = CreateRoomBody.parse(req.body);
-    const row = await db.transaction(async (tx) => {
-      const [created] = await tx.insert(rooms).values({ id: newRoomId(), name: body.name, createdBy: userId, adminId: userId, ...body.settings }).returning();
-      await tx.insert(roomAdmins).values({ roomId: created!.id, userId });
-      return created;
-    });
+    const create = () =>
+      db.transaction(async (tx) => {
+        const [created] = await tx.insert(rooms).values({ id: newRoomId(), name: body.name, createdBy: userId, adminId: userId, ...body.settings }).returning();
+        await tx.insert(roomAdmins).values({ roomId: created!.id, userId });
+        return created;
+      });
+    // Short ids collide rarely; a collision aborts the transaction, so each attempt opens a new one.
+    let row: Awaited<ReturnType<typeof create>>;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        row = await create();
+        break;
+      } catch (err) {
+        if (attempt >= CREATE_ATTEMPTS || !isUniqueViolation(err)) throw err;
+      }
+    }
     await upsertVisit(userId, row!.id);
     return reply.status(201).send(toRoomDto(row!));
   });
