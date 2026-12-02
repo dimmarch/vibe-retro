@@ -381,3 +381,17 @@ body.entrance-playing :is(.scene-canvas, .crosshair, .lock-hint) { animation: en
   body.entrance-playing :is(.scene-canvas, .crosshair, .lock-hint) { animation: none; }
 }
 @keyframes entrance-fade { from { background-color: #000; } to { background-color: rgba(0, 0, 0, 0); } }
+
+.checkbox {
+  appearance: none; -webkit-appearance: none;
+  width: 20px; height: 20px; margin: 0; flex-shrink: 0;
+  background: var(--wood-dark); border: 3px solid var(--wood-edge); box-shadow: inset 2px 2px 0 #000;
+  cursor: pointer; display: grid; place-content: center;
+}
+.checkbox:checked::after {
+  content: ''; width: 10px; height: 6px;
+  border-left: 3px solid var(--fire-hot); border-bottom: 3px solid var(--fire-hot);
+  transform: translateY(-1px) rotate(-45deg);
+}
+.checkbox:hover { border-color: var(--fire); }
+.checkbox:focus-visible { outline: 3px solid var(--fire); outline-offset: 0; }

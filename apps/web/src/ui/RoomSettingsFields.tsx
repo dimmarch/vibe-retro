@@ -46,7 +46,7 @@ export function RoomSettingsFields({ value, onChange }: { value: SettingsDraft; 
         />
       </label>
       <label className="settings-row settings-check">
-        <input type="checkbox" checked={value.one} onChange={(e) => onChange({ ...value, one: e.target.checked })} />
+        <input className="checkbox" type="checkbox" checked={value.one} onChange={(e) => onChange({ ...value, one: e.target.checked })} />
         <span className="field-label">Один голос на карточку</span>
       </label>
     </>
