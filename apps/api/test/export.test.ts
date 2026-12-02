@@ -97,6 +97,36 @@ describe('export rendering', () => {
   });
 });
 
+describe('export votes', () => {
+  const voted = (c: CardDto, votes: number): CardDto => ({ ...c, votes });
+  const fx = (cards: CardDto[], sortByVotes: boolean): ExportData => {
+    const f = fixture(cards);
+    return { ...f, room: { ...f.room, sortByVotes } };
+  };
+
+  it('prints ★ N after the stack marker, in md and html', () => {
+    const t = { ...voted(mkCard('t', 'good', 'Верх', 'Аня', '2026-12-01T10:05:00Z'), 1), stackId: 's1', stackPos: 0 };
+    const o = { ...voted(mkCard('o', 'good', 'Низ', 'Боря', '2026-12-01T10:06:00Z'), 2), stackId: 's1', stackPos: 1 };
+    const plain = mkCard('p', 'good', 'Без', 'Аня', '2026-12-01T10:07:00Z');
+    const md = renderMarkdown(fx([t, o, plain], false));
+    expect(md).toContain('- Верх — *Аня*, 13:05 (×2) ★ 3\n');
+    expect(md).not.toContain('★ 0');
+    expect(renderHtml(fx([t, o, plain], false))).toContain('Аня, 13:05 (×2) ★ 3</div>');
+    expect(renderMarkdown(fx([voted(plain, 3)], false))).toContain('13:07 ★ 3\n');
+  });
+
+  it('orders units by votes when sortByVotes is on', () => {
+    const old = mkCard('1', 'good', 'Старая', 'Аня', '2026-12-01T10:05:00Z');
+    const fresh = voted(mkCard('2', 'good', 'Новая', 'Аня', '2026-12-01T10:06:00Z'), 2);
+    const byTime = renderMarkdown(fx([old, fresh], false));
+    expect(byTime.indexOf('Старая')).toBeLessThan(byTime.indexOf('Новая'));
+    const byVotes = renderMarkdown(fx([old, fresh], true));
+    expect(byVotes.indexOf('Новая')).toBeLessThan(byVotes.indexOf('Старая'));
+    const html = renderHtml(fx([old, fresh], true));
+    expect(html.indexOf('Новая')).toBeLessThan(html.indexOf('Старая'));
+  });
+});
+
 describe('export route', () => {
   let app: FastifyInstance;
   beforeAll(async () => {

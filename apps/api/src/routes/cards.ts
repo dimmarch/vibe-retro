@@ -9,6 +9,7 @@ import { getCardWithAuthor, getCardsWithAuthor, listRoomCards } from '../service
 import { detachCard, lockStacks, mergeStacks, moveToTop, unstackCard } from '../services/stacks';
 import { assertNotBanned, requireRoomAdmin } from './admin';
 import { ROOM_ID_RE } from './rooms';
+import { assertVotesEditable } from './voting';
 
 export { toCardDto, listRoomCards } from '../services/cards';
 
@@ -64,7 +65,10 @@ export async function cardRoutes(api: FastifyInstance): Promise<void> {
         // a card that changes type leaves its stack (detachCard is a no-op for a single card).
         const card = (await lockStacks(tx, [id])).find((r) => r.id === id);
         if (!card) throw new HttpError(404, NO_CARD);
-        if (body.type !== card.type) ids = await detachCard(tx, userId, id);
+        if (body.type !== card.type) {
+          await assertVotesEditable(tx, userId, card);
+          ids = await detachCard(tx, userId, id);
+        }
       }
       const updated = await tx
         .update(cards)
@@ -97,6 +101,10 @@ export async function cardRoutes(api: FastifyInstance): Promise<void> {
     if (!existing) throw new HttpError(404, NO_CARD);
     assertNotBanned(moderator, existing.roomId, userId);
     const { roomId, collapsed } = await db.transaction(async (tx) => {
+      // Checked under the card's row lock, so a vote landing meanwhile cannot slip past.
+      const card = (await lockStacks(tx, [id])).find((r) => r.id === id);
+      if (!card) throw new HttpError(404, NO_CARD);
+      await assertVotesEditable(tx, userId, card);
       // Detaching first dissolves a stack that would be left with a single card.
       const ids = await detachCard(tx, userId, id);
       const [row] = await tx.delete(cards).where(eq(cards.id, id)).returning({ roomId: cards.roomId });

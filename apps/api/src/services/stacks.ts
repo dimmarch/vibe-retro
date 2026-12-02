@@ -16,8 +16,9 @@ const stackColumns = {
   type: cards.type,
   stackId: cards.stackId,
   stackPos: cards.stackPos,
+  votes: cards.votes,
 };
-type StackRow = { id: string; roomId: string; type: string; stackId: string | null; stackPos: number | null };
+type StackRow = { id: string; roomId: string; type: string; stackId: string | null; stackPos: number | null; votes: number };
 
 /**
  * Locks the given cards together with every card of their stacks in a single

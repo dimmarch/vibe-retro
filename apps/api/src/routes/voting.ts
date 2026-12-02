@@ -4,6 +4,7 @@ import { PINS_PER_BOX, VotingBody } from '@campfire/shared';
 import { requireUserId } from '../app';
 import { cards, rooms } from '../db/schema';
 import { HttpError } from '../errors';
+import type { Db } from '../db/client';
 import { castVote, takePins } from '../services/pins';
 import { assertNotBanned, requireRoomAdmin } from './admin';
 import { ROOM_ID_RE, toRoomDto } from './rooms';
@@ -11,6 +12,27 @@ import { ROOM_ID_RE, toRoomDto } from './rooms';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NO_ROOM = 'Комната не найдена';
 const NO_CARD = 'Карточка не найдена';
+
+/**
+ * While voting is on, only the room admin may delete a card with votes or change its type.
+ * Takes the already-authenticated caller id (not the request) so it never queries outside a transaction.
+ * Call it with the vote count read under the card's row lock so a concurrent vote cannot slip past.
+ */
+export async function assertVotesEditable(
+  db: Pick<Db, 'select'>,
+  userId: string,
+  card: { roomId: string; votes: number },
+): Promise<void> {
+  if (card.votes <= 0) return;
+  const [room] = await db
+    .select({ voting: rooms.voting, adminId: rooms.adminId })
+    .from(rooms)
+    .where(eq(rooms.id, card.roomId))
+    .limit(1);
+  if (room?.voting && room.adminId !== userId) {
+    throw new HttpError(403, 'Во время голосования карточку с голосами может менять только админ');
+  }
+}
 
 export async function votingRoutes(api: FastifyInstance): Promise<void> {
   const { db, broadcaster, moderator } = api.deps;

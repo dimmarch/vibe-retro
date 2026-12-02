@@ -1,4 +1,4 @@
-import { CARD_TYPES, CARD_TYPE_COLORS, CARD_TYPE_LABELS, groupStacks, type CardDto, type RoomDto } from '@campfire/shared';
+import { CARD_TYPES, CARD_TYPE_COLORS, CARD_TYPE_LABELS, groupStacks, orderStacks, type CardDto, type RoomDto } from '@campfire/shared';
 
 export type ExportData = { room: RoomDto; cards: CardDto[]; exportedAt: Date; tz: string };
 
@@ -57,6 +57,8 @@ export function escapeHtml(s: string): string {
     .replace(/'/g, '&#39;');
 }
 
+const votesSuffix = (n: number): string => (n > 0 ? ` ★ ${n}` : '');
+
 const mdItem = (c: CardDto, indent: string, suffix: string, tz: string): string => {
   const text = escapeMd(c.text.replace(/\r\n?/g, '\n')).split('\n').join(`\n${indent}  `);
   return `${indent}- ${text} — *${escapeMd(c.author.name)}*, ${formatTime(new Date(c.createdAt), tz)}${suffix}`;
@@ -80,9 +82,9 @@ export function renderMarkdown({ room, cards, exportedAt, tz }: ExportData): str
       out.push('_Нет карточек_');
       continue;
     }
-    for (const stack of groupStacks(items)) {
+    for (const stack of orderStacks(groupStacks(items), room.sortByVotes)) {
       const count = stack.cards.length;
-      out.push(mdItem(stack.top, '', count > 1 ? ` (×${count})` : '', tz));
+      out.push(mdItem(stack.top, '', `${count > 1 ? ` (×${count})` : ''}${votesSuffix(stack.votes)}`, tz));
       for (const c of stack.cards.slice(1)) out.push(mdItem(c, '  ', '', tz));
     }
   }
@@ -93,13 +95,13 @@ export function renderHtml({ room, cards, exportedAt, tz }: ExportData): string 
   const columns = CARD_TYPES.map((type) => {
     const items = cards.filter((c) => c.type === type);
     const body = items.length
-      ? groupStacks(items)
+      ? orderStacks(groupStacks(items), room.sortByVotes)
           .map((stack) => {
             const rest = stack.cards.slice(1);
             const nested = rest.length
               ? `<ul class="stack">${rest.map((c) => htmlItem(c, '', '', tz)).join('')}</ul>`
               : '';
-            return htmlItem(stack.top, rest.length ? ` (×${stack.cards.length})` : '', nested, tz);
+            return htmlItem(stack.top, `${rest.length ? ` (×${stack.cards.length})` : ''}${votesSuffix(stack.votes)}`, nested, tz);
           })
           .join('')
       : '<li class="empty">Нет карточек</li>';

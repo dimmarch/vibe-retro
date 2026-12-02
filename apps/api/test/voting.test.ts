@@ -259,4 +259,45 @@ describe('voting', () => {
     expect((await vote('00000000-0000-4000-8000-000000000000', a.id)).statusCode).toBe(404);
     expect((await vote('nope', a.id)).statusCode).toBe(404);
   });
+  const del = (cardId: string, userId: string) =>
+    app.inject({ method: 'DELETE', url: `/api/cards/${cardId}`, headers: { 'x-user-id': userId } });
+  const patch = (cardId: string, userId: string, payload: Record<string, unknown>) =>
+    app.inject({ method: 'PATCH', url: `/api/cards/${cardId}`, headers: { 'x-user-id': userId }, payload });
+  const LOCKED = 'Во время голосования карточку с голосами может менять только админ';
+
+  it('non-admin cannot delete a voted card while voting; admin can', async () => {
+    const { a, b, room } = await votingRoom();
+    const card = await addCard(room.id, a.id);
+    await setVotes(card.id, 1);
+    const denied = await del(card.id, b.id);
+    expect(denied.statusCode).toBe(403);
+    expect(denied.json()).toEqual({ error: LOCKED });
+    expect((await del(card.id, a.id)).statusCode).toBe(204);
+  });
+
+  it('non-admin can delete a voted card when voting is off', async () => {
+    const { a, b, room } = await votingRoom();
+    const card = await addCard(room.id, a.id);
+    await setVotes(card.id, 2);
+    expect((await setVoting(room.id, a.id, { voting: false })).statusCode).toBe(200);
+    expect((await del(card.id, b.id)).statusCode).toBe(204);
+  });
+
+  it('non-admin can delete a card without votes while voting', async () => {
+    const { a, b, room } = await votingRoom();
+    const card = await addCard(room.id, a.id);
+    expect((await del(card.id, b.id)).statusCode).toBe(204);
+  });
+
+  it('non-admin cannot change the type of a voted card while voting, but can edit text', async () => {
+    const { a, b, room } = await votingRoom();
+    const card = await addCard(room.id, a.id);
+    await setVotes(card.id, 1);
+    const denied = await patch(card.id, b.id, { type: 'bad' });
+    expect(denied.statusCode).toBe(403);
+    expect(denied.json()).toEqual({ error: LOCKED });
+    expect((await patch(card.id, b.id, { text: 'new' })).statusCode).toBe(200);
+    expect((await patch(card.id, b.id, { type: 'good' })).statusCode).toBe(200);
+    expect((await patch(card.id, a.id, { type: 'bad' })).statusCode).toBe(200);
+  });
 });
