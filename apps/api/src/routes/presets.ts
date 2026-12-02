@@ -1,7 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { z } from 'zod';
 import { HttpError } from '../errors';
 
 /** Old DiceBear preset ids still stored on users: each now shows a pixel face (fun-emoji-1 → human-1 … big-smile-5 → human-20). */
@@ -11,7 +10,17 @@ export const LEGACY_PRESETS: Readonly<Record<string, string>> = Object.fromEntri
     .map((old, i) => [old, `human-${i + 1}`]),
 );
 
-const Query = z.object({ count: z.coerce.number().int().min(1).max(20).default(5) });
+const HUMAN = /^human-(\d+)$/;
+
+/** `human-N` by ascending N first, then everything else alphabetically. */
+const compareIds = (a: string, b: string): number => {
+  const ha = HUMAN.exec(a);
+  const hb = HUMAN.exec(b);
+  if (ha && hb) return Number(ha[1]) - Number(hb[1]);
+  if (ha) return -1;
+  if (hb) return 1;
+  return a.localeCompare(b);
+};
 
 export async function presetRoutes(api: FastifyInstance): Promise<void> {
   const { presetsDir } = api.deps.config;
@@ -21,16 +30,7 @@ export async function presetRoutes(api: FastifyInstance): Promise<void> {
     return files.filter((f) => f.endsWith('.png')).map((f) => f.slice(0, -4));
   };
 
-  api.get('/presets/photos', async (req) => {
-    const { count } = Query.parse(req.query);
-    const ids = await listIds();
-    // Partial Fisher-Yates: `count` distinct random ids.
-    for (let i = 0; i < Math.min(count, ids.length); i++) {
-      const j = i + Math.floor(Math.random() * (ids.length - i));
-      [ids[i], ids[j]] = [ids[j]!, ids[i]!];
-    }
-    return { ids: ids.slice(0, count) };
-  });
+  api.get('/presets/photos', async () => ({ ids: (await listIds()).sort(compareIds) }));
 
   api.get<{ Params: { id: string } }>('/presets/photos/:id', async (req, reply) => {
     const id = LEGACY_PRESETS[req.params.id] ?? req.params.id;

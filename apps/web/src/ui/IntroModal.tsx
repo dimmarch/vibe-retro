@@ -60,7 +60,7 @@ function IntroForm({ mode, onDone }: { mode: Mode; onDone(user: UserDto): void }
 
   const loadPresets = useCallback(async () => {
     try {
-      const { ids } = await api.presetPhotos(5);
+      const { ids } = await api.presetPhotos();
       setPresets(ids);
     } catch (e) {
       setError(errorText(e, 'Не удалось загрузить фото'));

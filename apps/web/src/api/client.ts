@@ -76,8 +76,7 @@ export const api = {
     form.append('file', file);
     return request<{ ref: string }>('/api/uploads/photo', { method: 'POST', body: form });
   },
-  presetPhotos: (count = 5) =>
-    request<{ ids: string[] }>(`/api/presets/photos?count=${count}`),
+  presetPhotos: () => request<{ ids: string[] }>('/api/presets/photos'),
   createRoom: (name: string, settings?: Partial<RoomSettings>) =>
     request<RoomDto>('/api/rooms', { method: 'POST', json: { name, settings } }),
   getRoom: (id: string) => orNull(request<RoomDto>(`/api/rooms/${id}`)),

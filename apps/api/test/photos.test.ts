@@ -97,19 +97,20 @@ describe('presets', () => {
     expect(fs.readdirSync(realPresets).filter((f) => f.endsWith('.png'))).toHaveLength(26);
   });
 
-  it('returns 5 unique ids by default, all servable as png', async () => {
-    const res = await app.inject({ method: 'GET', url: '/api/presets/photos?count=5' });
+  it('lists every preset in a stable order', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/presets/photos' });
     expect(res.statusCode).toBe(200);
     const { ids } = res.json<{ ids: string[] }>();
-    expect(ids).toHaveLength(5);
-    expect(new Set(ids).size).toBe(5);
+    expect(ids).toHaveLength(26);
+    expect(ids.slice(0, 3)).toEqual(['human-1', 'human-2', 'human-3']);
+    expect(ids[19]).toBe('human-20');
+    expect(ids.slice(20)).toEqual(['animal-bear', 'animal-cat', 'animal-fox', 'animal-frog', 'animal-owl', 'animal-raccoon']);
+    expect((await app.inject({ method: 'GET', url: '/api/presets/photos' })).json().ids).toEqual(ids);
     for (const id of ids) {
       const img = await app.inject({ method: 'GET', url: `/api/presets/photos/${id}` });
       expect(img.statusCode).toBe(200);
       expect(img.headers['content-type']).toBe('image/png');
     }
-    const def = await app.inject({ method: 'GET', url: '/api/presets/photos' });
-    expect(def.json<{ ids: string[] }>().ids).toHaveLength(5);
   });
 
   it('maps every old DiceBear id to a human face', () => {
@@ -127,14 +128,11 @@ describe('presets', () => {
   });
 
   it('never lists legacy ids', async () => {
-    const { ids } = (await app.inject({ method: 'GET', url: '/api/presets/photos?count=20' })).json<{ ids: string[] }>();
+    const { ids } = (await app.inject({ method: 'GET', url: '/api/presets/photos' })).json<{ ids: string[] }>();
     expect(ids.filter((id) => /^(fun-emoji|bottts|thumbs|big-smile)-/.test(id))).toEqual([]);
   });
 
-  it('validates count and ids', async () => {
-    expect((await app.inject({ method: 'GET', url: '/api/presets/photos?count=20' })).json().ids).toHaveLength(20);
-    expect((await app.inject({ method: 'GET', url: '/api/presets/photos?count=0' })).statusCode).toBe(400);
-    expect((await app.inject({ method: 'GET', url: '/api/presets/photos?count=21' })).statusCode).toBe(400);
+  it('validates ids', async () => {
     expect((await app.inject({ method: 'GET', url: '/api/presets/photos/nope' })).statusCode).toBe(404);
     expect((await app.inject({ method: 'GET', url: '/api/presets/photos/..%2Fpackage.json' })).statusCode).toBe(404);
   });
