@@ -10,8 +10,8 @@ const MASTER_GAIN = 0.35;
 
 /** Inverse distance model: gain = ref / (ref + rolloff * (d - ref)) beyond `ref`. */
 type Voice = { ref: number; rolloff: number; volume: number };
-/** Loudest on the logs (~0.6 at 3 m), faint at the clearing edge (~0.12 at 12 m). */
-const FIRE: Voice = { ref: 2, rolloff: 1.5, volume: 1 };
+/** Loudest on the logs (~1.0 at 3 m), faint at the clearing edge (~0.23 at 12 m). */
+const FIRE: Voice = { ref: 2, rolloff: 1.2, volume: 1.6 };
 const CRICKET: Voice = { ref: 3, rolloff: 1, volume: 0.25 };
 const OWL: Voice = { ref: 8, rolloff: 1, volume: 0.6 };
 const BIRD: Voice = { ref: 8, rolloff: 1, volume: 0.5 };

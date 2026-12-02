@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import { MeshBasicMaterial, Texture, Vector3, type Mesh, type Object3D } from 'three';
+import { Matrix4, MeshBasicMaterial, Texture, Vector3, type Mesh, type Object3D, type PointLight } from 'three';
 import { BOARD, CARD_TYPES, SEATS, TABLE, type CardDto } from '@campfire/shared';
 
 // drei's <Stars> builds a ShaderMaterial; keep it out of the headless renderer.
@@ -10,6 +10,7 @@ import { INTERACTABLE_NAMES, World } from '../src/scene/World';
 import { boardTextMaterial } from '../src/scene/Board';
 import { BoardCards } from '../src/scene/BoardCards';
 import { useRoom } from '../src/state/room';
+import { TABLE_TOP_SIZE } from '../src/scene/layout';
 import { creatureLayout, decorLayout, LOG_CENTRE_Y, owlSpot, type CreatureSpot } from '../src/scene/layout';
 import { makeLogEndTexture } from '../src/scene/textures';
 import { FIRE_LIGHT } from '../src/scene/Campfire';
@@ -427,5 +428,38 @@ describe('my votes on the 3D board', () => {
     expect(names).toEqual(['card-mine:c']);
     await r.unmount();
     useRoom.getState().reset();
+  });
+
+  it('keeps the big pin box on the table, clear of the stacks, with a warm lantern light beside it', async () => {
+    const r = await ReactThreeTestRenderer.create(<World />);
+    const found = collectInteract(r.scene.instance);
+    r.scene.instance.updateMatrixWorld(true);
+    const hit = found.get('pinbox') as Mesh;
+    // Everything in the table group's local frame (x across the top, z across its depth).
+    const tableGroup = hit.parent!.parent!;
+    const toTable = new Matrix4().copy(tableGroup.matrixWorld).invert();
+    const localBox = (m: Mesh) => {
+      m.geometry.computeBoundingBox();
+      return m.geometry.boundingBox!.clone().applyMatrix4(new Matrix4().multiplyMatrices(toTable, m.matrixWorld));
+    };
+    const box = localBox(hit);
+    expect(box.min.x).toBeGreaterThanOrEqual(-TABLE_TOP_SIZE.w / 2);
+    expect(box.max.x).toBeLessThanOrEqual(TABLE_TOP_SIZE.w / 2);
+    expect(box.min.z).toBeGreaterThanOrEqual(-TABLE_TOP_SIZE.d / 2);
+    expect(box.max.z).toBeLessThanOrEqual(TABLE_TOP_SIZE.d / 2);
+    expect(box.max.x - box.min.x).toBeGreaterThanOrEqual(0.45);
+    // No overlap with any card-stack hitbox.
+    for (const t of CARD_TYPES) expect(box.intersectsBox(localBox(found.get(`table:${t}`) as Mesh))).toBe(false);
+    const lights: Object3D[] = [];
+    r.scene.instance.traverse((o) => {
+      if (o.type === 'PointLight' && (o as PointLight).color.getHexString() === 'ffc27a') lights.push(o);
+    });
+    const bc = box.getCenter(new Vector3());
+    const near = lights
+      .map((l) => l.getWorldPosition(new Vector3()).applyMatrix4(toTable))
+      .filter((lp) => Math.hypot(lp.x - bc.x, lp.z - bc.z) < 0.5);
+    expect(near).toHaveLength(1);
+    expect(Math.abs(near[0]!.x)).toBeLessThan(Math.abs(bc.x));
+    await r.unmount();
   });
 });

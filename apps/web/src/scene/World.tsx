@@ -67,10 +67,11 @@ const geo = {
   stack: new BoxGeometry(0.38, 0.06, 0.38),
   card: new BoxGeometry(0.26, 0.02, 0.26),
   wall: new CylinderGeometry(FOREST_WALL.radius, FOREST_WALL.radius, FOREST_WALL.height, 48, 1, true),
-  lantern: new BoxGeometry(0.12, 0.16, 0.12),
-  pinBox: new BoxGeometry(0.16, 0.05, 0.1),
+  lantern: new BoxGeometry(0.18, 0.24, 0.18),
+  pinBox: new BoxGeometry(0.4, 0.12, 0.25),
+  pinBoxLid: new BoxGeometry(0.42, 0.02, 0.27),
   /** Invisible aim target over the pin box. */
-  pinBoxHit: new BoxGeometry(0.22, 0.12, 0.16),
+  pinBoxHit: new BoxGeometry(0.5, 0.25, 0.26),
 };
 
 function groundTexture(): CanvasTexture {
@@ -94,6 +95,7 @@ const mat = {
   logEnd: new MeshLambertMaterial({ map: makeLogEndTexture() }),
   hitbox: new MeshBasicMaterial({ visible: false }),
   pinBox: new MeshLambertMaterial({ color: '#7a5230' }),
+  pinBoxLid: new MeshLambertMaterial({ color: '#d9b36a', emissive: new Color('#d9b36a'), emissiveIntensity: 0.2 }),
   trunk: new MeshLambertMaterial({ map: makeTiledTexture('bark', '#5a3c22', 1, 3, 9) }),
   leaves: new MeshLambertMaterial({ map: makeTiledTexture('leaves', '#ffffff', 2, 2, 11) }),
   rock: new MeshLambertMaterial({ map: makePixelTexture('stone', '#948d82', 6) }),
@@ -117,7 +119,7 @@ const stackMaterials = Object.fromEntries(
     }),
   ]),
 ) as Record<CardType, MeshLambertMaterial>;
-const lanternGlow = glowSpriteMaterial('#ffc27a', 0.55);
+const lanternGlow = glowSpriteMaterial('#ffc27a', 0.6);
 
 // ---- static pieces --------------------------------------------------------------------------
 function Logs() {
@@ -186,23 +188,26 @@ function Table() {
         </group>
       ))}
       {/* Pin box at the far-left corner seen from the fire side (+Z is the fire side, so far = -Z, left = -X). */}
-      <group position={[-(TABLE_TOP_SIZE.w / 2 - 0.12), TABLE_TOP_Y + 0.04, -(TABLE_TOP_SIZE.d / 2 - 0.1)]}>
-        <mesh geometry={geo.pinBox} material={mat.pinBox} position-y={0.025} />
-        {[-0.05, 0, 0.05].map((x, i) => (
-          <group key={x} position={[x, 0.03, 0]} rotation-z={(1 - i) * 0.25}>
-            <PinMesh scale={0.5} />
+      <group position={[-(TABLE_TOP_SIZE.w / 2 - 0.3), TABLE_TOP_Y + 0.04, -0.26]}>
+        <mesh geometry={geo.pinBox} material={mat.pinBox} position-y={0.06} />
+        <mesh geometry={geo.pinBoxLid} material={mat.pinBoxLid} position-y={0.13} />
+        {[-0.12, 0, 0.12].map((x, i) => (
+          <group key={x} position={[x, 0.14, 0]} rotation-z={(1 - i) * 0.25}>
+            <PinMesh scale={1} />
           </group>
         ))}
         <mesh
           geometry={geo.pinBoxHit}
           material={mat.hitbox}
-          position-y={0.06}
+          position-y={0.125}
           userData={{ interact: INTERACTABLE_NAMES.pinbox }}
         />
       </group>
-      <group position={[0, TABLE_TOP_Y + 0.04 + 0.08, -0.27]}>
+      {/* Lantern beside the box, towards the table centre; its warm light also lights the box. */}
+      <group position={[-0.16, TABLE_TOP_Y + 0.04 + 0.12, -0.26]}>
         <mesh geometry={geo.lantern} material={mat.lantern} />
-        <sprite material={lanternGlow} scale={[1, 1, 1]} />
+        <sprite material={lanternGlow} scale={[1.4, 1.4, 1.4]} />
+        <pointLight color="#ffc27a" distance={2.5} intensity={1.5} decay={2} position-y={0.2} />
       </group>
     </group>
   );

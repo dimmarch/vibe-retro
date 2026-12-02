@@ -18,6 +18,7 @@ import { api, ApiError } from '../api/client';
 import { useKeys } from '../input/keys';
 import { selectMyUnitVotes, useRoom } from '../state/room';
 import { cursorVisible, useUi } from '../state/ui';
+import { pluralRu } from '../ui/plural';
 import { resolveMove } from './collision';
 import { aimTargets, pickInteraction, runInteraction, type Interaction } from './interaction';
 
@@ -71,7 +72,7 @@ function takePinsFromBox() {
     .takePins(roomId)
     .then((res) => {
       useRoom.getState().applyPins(res.pins);
-      useUi.getState().showToast(`+${res.pins} булавки`);
+      useUi.getState().showToast(`+${res.pins} ${pluralRu(res.pins, 'булавка', 'булавки', 'булавок')}`);
     })
     .catch((e: unknown) => {
       useUi.getState().showToast(e instanceof ApiError ? e.message : 'Не удалось взять булавки');
