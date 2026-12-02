@@ -38,6 +38,15 @@ describe("stepHuman", () => {
     expect(Math.cos(a)).toBeCloseTo(Math.cos(b));
     expect(Math.sin(a)).toBeCloseTo(Math.sin(b));
   };
+  it("charges in about 20% of aimed encounters", () => {
+    const rand = rng(12345);
+    const input = { gazeActive: true, angleToEyes: 0.02, camForward, camPos: [0, 0] as [number, number] };
+    let charging = 0;
+    const N = 10000;
+    for (let i = 0; i < N; i++) if (stepHuman(humanAt(spots, 0), 0.016, input, spots, rand).phase === "charging") charging++;
+    expect(charging / N).toBeGreaterThanOrEqual(0.18);
+    expect(charging / N).toBeLessThanOrEqual(0.22);
+  });
   it("one aimed frame starts leaving", () => {
     expect(run(start, 1, 0.1, true, 0.02, leaveRand).phase).toBe("leaving");
   });

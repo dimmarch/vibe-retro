@@ -100,6 +100,12 @@ function Owl({ spot }: { spot: CreatureSpot }) {
   );
 }
 
+declare global {
+  interface Window {
+    __stranger?: { leaving: number; charging: number };
+  }
+}
+
 function Human({ spots }: { spots: CreatureSpot[] }) {
   const ref = useRef<Group>(null);
   const state = useRef<HumanState>(humanAt(spots, Math.floor(Math.random() * spots.length)));
@@ -124,6 +130,10 @@ function Human({ spots }: { spots: CreatureSpot[] }) {
       spots,
       Math.random,
     );
+    if (import.meta.env.DEV && state.current.phase === 'idle' && (next.phase === 'leaving' || next.phase === 'charging')) {
+      const c = (window.__stranger ??= { leaving: 0, charging: 0 });
+      c[next.phase]++;
+    }
     state.current = next;
     g.position.set(next.pos[0], 0, next.pos[1]);
     g.rotation.y = next.yaw;
