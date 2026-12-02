@@ -35,22 +35,43 @@ export const sipPhase = (sipAt: number | undefined, now: number): number => {
   return t < 0 || t > 1 ? 0 : Math.sin(t * Math.PI);
 };
 
-/** Arm pitch at the peak of a sip: the hand at the mouth (−2.6 put the bottle beside the top of the head). */
-const SIP_ARM_PITCH = -2.15;
+/**
+ * Right arm held with a bent elbow (beer only): shoulder rotation.x (pitch) / rotation.z (roll, negative swings the
+ * hand in toward the body's centre line), elbow bend (forearm forward of the upper arm), and the bottle's wrist
+ * rotation.x / rotation.z inside the forearm.
+ */
+export type ArmPose = { shoulderPitch: number; shoulderRoll: number; elbowBend: number; wristPitch: number; wristRoll: number };
+
+/** At rest: upper arm a little forward, forearm level and pointing forward, the bottle upright in the fist. */
+const BEER_REST: ArmPose = { shoulderPitch: -0.3, shoulderRoll: 0, elbowBend: Math.PI / 2 - 0.3, wristPitch: Math.PI / 2, wristRoll: 0 };
+/**
+ * Peak of a sip: the upper arm comes up and in, the elbow bends more, and the bottle tips base-up with its cap at the
+ * mouth (solved numerically against the mouth point; pinned by character-pose.test.ts). Arms and head share the
+ * seated offset, so the same pose works seated.
+ */
+const BEER_SIP: ArmPose = { shoulderPitch: -1.1, shoulderRoll: -0.6, elbowBend: 1.4, wristPitch: 0, wristRoll: 0.9 };
+
+/** The beer arm `sip` (0..1) of the way from rest to the peak of a sip. */
+export const beerArmPose = (sip: number): ArmPose => {
+  const at = (k: keyof ArmPose) => BEER_REST[k] + (BEER_SIP[k] - BEER_REST[k]) * sip;
+  return { shoulderPitch: at('shoulderPitch'), shoulderRoll: at('shoulderRoll'), elbowBend: at('elbowBend'), wristPitch: at('wristPitch'), wristRoll: at('wristRoll') };
+};
 
 /** Right arm pitch: pin raised (~60 deg), beer/log held out front (beer rises to the face on a sip), else rest/swing. */
 export const rightArmPitch = (held: Held, seated: boolean, swing: number, sip = 0): number => {
   if (held === 'pin') return -1.05;
-  if (held === 'beer') return -0.6 + (SIP_ARM_PITCH + 0.6) * sip;
+  if (held === 'beer') return beerArmPose(sip).shoulderPitch;
   if (held === 'log') return -0.4;
   return seated ? -0.35 : swing;
 };
 
-/**
- * Wrist rotation.x of the bottle (its +Y axis is the neck) inside the arm: upright at rest (wrist + arm = 0), and at
- * the peak of a sip tipped 0.9 rad from vertical toward the face (wrist + arm = 0.9).
- */
-export const bottleWristPitch = (sip: number): number => 0.6 + (0.9 - SIP_ARM_PITCH - 0.6) * sip;
+/** BeerBottleMesh height at the third-person scale (base to cap). */
+const BEER_SCALE = 0.9;
+export const BEER_BOTTLE_LEN = 0.342 * BEER_SCALE;
+/** The fist grips the bottle round the middle of its body, not by the base... */
+const BEER_GRIP = 0.1;
+/** ...just past the knuckles (the bottle's radius), so the fist does not swallow it. */
+const BEER_REACH = ARM.fore + ARM.hand + 0.05;
 /** The log lies along Z; this cancels the -0.4 arm pitch so it stays horizontal. */
 export const LOG_WRIST_PITCH = 0.4;
 
@@ -205,6 +226,7 @@ export function Character({
   const head = useRef<Group>(null);
   const armL = useRef<Group>(null);
   const armR = useRef<Group>(null);
+  const elbowR = useRef<Group>(null);
   const beerRef = useRef<Group>(null);
   const legL = useRef<Group>(null);
   const legR = useRef<Group>(null);
@@ -278,15 +300,20 @@ export function Character({
       kneeL.current.rotation.x = seated ? Math.PI / 2 : 0;
       kneeR.current.rotation.x = seated ? Math.PI / 2 : 0;
     }
+    const sip = held === 'beer' ? sipPhase(sipAt, performance.now()) : 0;
     if (armL.current && armR.current) {
       armL.current.rotation.x = seated ? -0.35 : -swing;
-      const sip = sipPhase(sipAt, performance.now());
       armR.current.rotation.x = rightArmPitch(held, seated, swing, sip);
-      if (beerRef.current) beerRef.current.rotation.x = bottleWristPitch(sip);
+      // Only the beer bends the elbow; every other pose keeps the straight arm (roll and bend reset to 0).
+      const beer = held === 'beer' ? beerArmPose(sip) : null;
+      armR.current.rotation.z = beer?.shoulderRoll ?? 0;
+      if (elbowR.current) elbowR.current.rotation.x = beer ? -beer.elbowBend : 0;
+      if (beerRef.current && beer) beerRef.current.rotation.set(beer.wristPitch, 0, beer.wristRoll);
     }
     if (head.current) {
-      head.current.rotation.y = p.headYaw;
-      head.current.rotation.x = -p.headPitch;
+      // A sip straightens the head so the bottle (aimed at the body-forward mouth) meets the face.
+      head.current.rotation.y = p.headYaw * (1 - sip);
+      head.current.rotation.x = -p.headPitch * (1 - sip);
     }
   });
 
@@ -318,24 +345,34 @@ export function Character({
         {([-1, 1] as const).map((side) => (
           <group key={`arm${side}`} ref={side < 0 ? armL : armR} position={[side * ARM.x, ARM.shoulderY, 0]}>
             <mesh name="armUpper" geometry={geo.armUpper} material={look.armUpper} position-y={-ARM.upper / 2} />
-            <mesh name="armFore" geometry={geo.armFore} material={look.armFore} position-y={-ARM.upper - ARM.fore / 2} />
-            <mesh name="hand" geometry={geo.hand} material={skin} position-y={-ARM.upper - ARM.fore - ARM.hand / 2} />
-            {held === 'pin' && side > 0 && (
-              // Pin in the fist, tip forward: rotate the -Y pin axis onto +Z of the arm.
-              <group name="held-pin" position={[0, -ARM.upper - ARM.fore - ARM.hand / 2, ARM.w / 2]} rotation-x={-Math.PI / 2}>
-                <PinMesh scale={1.4} />
-              </group>
-            )}
-            {held === 'beer' && side > 0 && (
-              <group ref={beerRef} name="held-beer" position={[0, -ARM.upper - ARM.fore - ARM.hand / 2, ARM.w / 2]} rotation-x={bottleWristPitch(0)}>
-                <BeerBottleMesh scale={0.9} />
-              </group>
-            )}
-            {held === 'log' && side > 0 && (
-              <group name="held-log" position={[0, -ARM.upper - ARM.fore - ARM.hand / 2, ARM.w / 2 + 0.1]} rotation-x={LOG_WRIST_PITCH}>
-                <LogMesh scale={0.4} />
-              </group>
-            )}
+            {/* Elbow joint: the forearm, hand and held item pivot at the end of the upper arm. */}
+            <group ref={side > 0 ? elbowR : undefined} name={side > 0 ? 'elbowR' : 'elbowL'} position-y={-ARM.upper}>
+              <mesh name="armFore" geometry={geo.armFore} material={look.armFore} position-y={-ARM.fore / 2} />
+              <mesh name="hand" geometry={geo.hand} material={skin} position-y={-ARM.fore - ARM.hand / 2} />
+              {held === 'pin' && side > 0 && (
+                // Pin in the fist, tip forward: rotate the -Y pin axis onto +Z of the arm.
+                <group name="held-pin" position={[0, -ARM.fore - ARM.hand / 2, ARM.w / 2]} rotation-x={-Math.PI / 2}>
+                  <PinMesh scale={1.4} />
+                </group>
+              )}
+              {held === 'beer' && side > 0 && (
+                <group
+                  ref={beerRef}
+                  name="held-beer"
+                  position-y={-BEER_REACH}
+                  rotation={[beerArmPose(0).wristPitch, 0, beerArmPose(0).wristRoll]}
+                >
+                  <group name="held-beer-bottle" position-y={-BEER_GRIP}>
+                    <BeerBottleMesh scale={BEER_SCALE} />
+                  </group>
+                </group>
+              )}
+              {held === 'log' && side > 0 && (
+                <group name="held-log" position={[0, -ARM.fore - ARM.hand / 2, ARM.w / 2 + 0.1]} rotation-x={LOG_WRIST_PITCH}>
+                  <LogMesh scale={0.4} />
+                </group>
+              )}
+            </group>
           </group>
         ))}
 
