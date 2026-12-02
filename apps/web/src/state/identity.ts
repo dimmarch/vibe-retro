@@ -5,10 +5,12 @@ import { api, USER_ID_KEY } from '../api/client';
 /** Backoff for re-checking the stored user after a server/network error (last value repeats). */
 export const IDENTITY_RETRY_MS = [1000, 2000, 4000, 8000] as const;
 
+export type IdentityStatus = 'loading' | 'anonymous' | 'ready';
+
 type IdentityState = {
   userId: string | null;
   user: UserDto | null;
-  status: 'loading' | 'anonymous' | 'ready';
+  status: IdentityStatus;
   /**
    * Resolves the stored user id. Only a 404 forgets it (→ anonymous); any other failure keeps the id and
    * the current status and retries with backoff, so a flaky backend never costs the user their identity.

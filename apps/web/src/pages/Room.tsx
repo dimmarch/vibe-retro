@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import type { Held, RoomDto } from '@campfire/shared';
 import { api } from '../api/client';
 import { Ambience } from '../audio/Ambience';
@@ -11,7 +11,7 @@ import { RemotePlayers } from '../scene/RemotePlayers';
 import { SceneCanvas } from '../scene/SceneCanvas';
 import { BoardCards } from '../scene/BoardCards';
 import { World } from '../scene/World';
-import { useIdentity } from '../state/identity';
+import { useIdentity, type IdentityStatus } from '../state/identity';
 import { useRoom } from '../state/room';
 import { useUi } from '../state/ui';
 import { BoardOverlay } from '../ui/BoardOverlay';
@@ -91,37 +91,23 @@ function useRealtime(room: RoomDto, userId: string | null, onRoomGone: () => voi
 }
 
 /**
- * The eye-opening entrance after creating a room on Home (router state `{ entrance: true }`).
- * Black until we are in the room (identity ready — after the intro for a new user — and the socket's
- * welcome received), then it plays once; the router state is cleared so a reload does not replay it.
+ * The eye-opening entrance on every room entry (link, reload, Home). Black until we are in the room
+ * (identity ready — after the intro for a new user — and the socket's welcome received), then it plays once.
  */
-function useEntrance(ready: boolean) {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const [show, setShow] = useState(() => (location.state as { entrance?: unknown } | null)?.entrance === true);
-  const [gaveUp, setGaveUp] = useState(false);
+function useEntrance(status: IdentityStatus) {
+  const [show, setShow] = useState(true);
   const joined = useRoom((s) => s.selfId !== null);
-  const active = show && ready && joined;
+  const active = show && status === 'ready' && joined;
 
   // No welcome for too long (server down, connection errors): don't hold a black screen with no
-  // feedback — drop the entrance so the room and its connection indicator show.
+  // feedback — drop the entrance so the room and its connection indicator show. Paused while the
+  // intro is open: a new user may take as long as they like to introduce themselves.
+  const waiting = show && !joined && status !== 'anonymous';
   useEffect(() => {
-    if (!show || joined) return;
-    const timer = setTimeout(() => {
-      setShow(false);
-      setGaveUp(true);
-    }, ENTRANCE_MAX_WAIT_MS);
+    if (!waiting) return;
+    const timer = setTimeout(() => setShow(false), ENTRANCE_MAX_WAIT_MS);
     return () => clearTimeout(timer);
-  }, [show, joined]);
-
-  // Clear the router state once, when the effect starts or is given up (navigate's identity changes
-  // with the location it replaces), so a reload does not replay it.
-  const cleared = useRef(false);
-  useEffect(() => {
-    if (!(active || gaveUp) || cleared.current) return;
-    cleared.current = true;
-    navigate(location.pathname, { replace: true, state: null });
-  }, [active, gaveUp, navigate, location.pathname]);
+  }, [waiting]);
 
   const onDone = useCallback(() => setShow(false), []);
   return { show, active, onDone };
@@ -136,7 +122,7 @@ function RoomScene({ room, onRoomGone }: { room: RoomDto; onRoomGone(): void }) 
   const ready = status === 'ready';
   const { lockFailed } = usePointerLockSync(ready ? canvas : null);
   const rt = useRealtime(room, ready ? userId : null, onRoomGone);
-  const entrance = useEntrance(ready);
+  const entrance = useEntrance(status);
 
   useEffect(() => {
     useRoom.getState().setRoom(room);
@@ -193,7 +179,6 @@ function RoomScene({ room, onRoomGone }: { room: RoomDto; onRoomGone(): void }) 
 
 export function Room() {
   const { roomId = '' } = useParams();
-  const location = useLocation();
   // undefined = loading, null = 404, 'error' = anything else (offer a retry).
   const [room, setRoom] = useState<RoomDto | null | 'error' | undefined>(undefined);
   const [attempt, setAttempt] = useState(0);
@@ -212,15 +197,12 @@ export function Room() {
   }, [roomId, attempt]);
 
   if (room && room !== 'error') return <RoomScene room={room} onRoomGone={onRoomGone} />;
-  // Coming from «Создать комнату» the screen is already black: keep it so until RoomScene's Entrance takes over.
-  if (room === undefined && (location.state as { entrance?: unknown } | null)?.entrance === true) {
-    return <div className="entrance" aria-hidden="true" />;
-  }
+  // Black while loading (Home has already faded out): RoomScene's Entrance takes over from here.
+  if (room === undefined) return <div className="entrance" aria-hidden="true" />;
 
   return (
     <main className="screen night">
       <Panel className="menu">
-        {room === undefined && <p>Загрузка…</p>}
         {room === null && (
           <>
             <h1>Комната не найдена</h1>

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 vi.mock('../src/api/client', () => ({
   api: { getRoom: vi.fn(), getUser: vi.fn(), listCards: vi.fn() },
@@ -44,26 +44,11 @@ const getUser = vi.mocked(api.getUser);
 const ROOM = { id: 'AbCd1234', name: 'Ретро 42', createdAt: '', adminId: 'me', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false } };
 const USER = { id: 'u1', name: 'Аня', avatar: { kind: 'preset' as const, ref: 'p1' }, outfit: {} as never };
 
-/** Exposes the router location (its state is cleared once the entrance starts). */
-let location: ReturnType<typeof useLocation> | null = null;
-function LocationProbe() {
-  location = useLocation();
-  return null;
-}
-
-const renderRoom = (state?: unknown) =>
+const renderRoom = () =>
   render(
-    <MemoryRouter initialEntries={[{ pathname: '/r/AbCd1234', state }]}>
+    <MemoryRouter initialEntries={['/r/AbCd1234']}>
       <Routes>
-        <Route
-          path="/r/:roomId"
-          element={
-            <>
-              <Room />
-              <LocationProbe />
-            </>
-          }
-        />
+        <Route path="/r/:roomId" element={<Room />} />
       </Routes>
     </MemoryRouter>,
   );
@@ -78,11 +63,11 @@ beforeEach(() => {
 });
 
 /** Renders the room for a ready user with a live (fake) session. */
-const enterRoom = async (state?: unknown) => {
+const enterRoom = async () => {
   localStorage.setItem('campfire.userId', 'u1');
   useIdentity.setState({ userId: 'u1', user: USER, status: 'ready' });
   getRoom.mockResolvedValue(ROOM);
-  const r = renderRoom(state);
+  const r = renderRoom();
   await waitFor(() => expect(sessions).toHaveLength(1));
   return r;
 };
@@ -97,21 +82,13 @@ describe('Room page', () => {
     expect(await screen.findByText('Комната не найдена')).toBeInTheDocument();
   });
 
-  it('stays black (no loading panel) while a just-created room loads, and still reports a missing one', async () => {
+  it('reports a missing room after the black loading screen', async () => {
     let resolve!: (r: null) => void;
     getRoom.mockReturnValue(new Promise((r) => (resolve = r)));
-    const { container } = renderRoom({ entrance: true });
+    const { container } = renderRoom();
     expect(container.querySelector('.entrance')).toBeInTheDocument();
-    expect(screen.queryByText('Загрузка…')).not.toBeInTheDocument();
     await act(async () => resolve(null));
     expect(await screen.findByText('Комната не найдена')).toBeInTheDocument();
-    expect(container.querySelector('.entrance')).not.toBeInTheDocument();
-  });
-
-  it('shows the loading panel on a plain visit', () => {
-    getRoom.mockReturnValue(new Promise(() => {}));
-    const { container } = renderRoom();
-    expect(screen.getByText('Загрузка…')).toBeInTheDocument();
     expect(container.querySelector('.entrance')).not.toBeInTheDocument();
   });
 
@@ -152,34 +129,55 @@ describe('Room page', () => {
     });
   });
 
-  describe('entrance into a new room', () => {
-    it('stays black until joined, then opens the eyes and clears the router state', async () => {
-      const { container } = await enterRoom({ entrance: true });
+  describe('entrance', () => {
+    it('stays black while the room loads', () => {
+      getRoom.mockReturnValue(new Promise(() => {}));
+      const { container } = renderRoom();
+      expect(container.querySelector('.entrance')).toBeInTheDocument();
+      expect(screen.queryByText('Загрузка…')).not.toBeInTheDocument();
+    });
+
+    it('plays on a plain visit once joined', async () => {
+      const { container } = await enterRoom();
       const entrance = () => container.querySelector('.entrance');
       expect(entrance()).toBeInTheDocument();
       expect(entrance()).not.toHaveClass('entrance--playing');
-      expect(location?.state).toEqual({ entrance: true });
       welcome();
-      expect(entrance()).toHaveClass('entrance--playing');
-      await waitFor(() => expect(location?.state).toBeNull());
-      expect(location?.pathname).toBe('/r/AbCd1234');
-      // Clearing the state does not cut the effect short; it ends on its own animation.
       expect(entrance()).toHaveClass('entrance--playing');
       fireEvent.animationEnd(entrance()!);
       expect(entrance()).not.toBeInTheDocument();
+    });
+
+    it('waits for the intro before playing, however long it takes', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        getRoom.mockResolvedValue(ROOM);
+        useIdentity.setState({ userId: null, user: null, status: 'anonymous' });
+        const { container } = renderRoom();
+        await waitFor(() => expect(useUi.getState().modal).toBe('intro'));
+        act(() => vi.advanceTimersByTime(ENTRANCE_MAX_WAIT_MS * 3));
+        expect(container.querySelector('.entrance')).toBeInTheDocument();
+        expect(container.querySelector('.entrance')).not.toHaveClass('entrance--playing');
+        // The intro is saved: the user is ready and the socket welcomes us.
+        localStorage.setItem('campfire.userId', 'u1');
+        act(() => useIdentity.setState({ userId: 'u1', user: USER, status: 'ready' }));
+        await waitFor(() => expect(sessions).toHaveLength(1));
+        welcome();
+        expect(container.querySelector('.entrance')).toHaveClass('entrance--playing');
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('gives up on a black screen when the welcome never comes', async () => {
       // shouldAdvanceTime keeps waitFor polling; the 8 s cap is reached only by advancing the clock.
       vi.useFakeTimers({ shouldAdvanceTime: true });
       try {
-        const { container } = await enterRoom({ entrance: true });
+        const { container } = await enterRoom();
         act(() => vi.advanceTimersByTime(ENTRANCE_MAX_WAIT_MS - 100));
         expect(container.querySelector('.entrance')).toBeInTheDocument();
-        expect(location?.state).toEqual({ entrance: true });
         act(() => vi.advanceTimersByTime(100));
         expect(container.querySelector('.entrance')).not.toBeInTheDocument();
-        expect(location?.state).toBeNull();
         // A late welcome does not bring it back.
         welcome();
         expect(container.querySelector('.entrance')).not.toBeInTheDocument();
@@ -191,7 +189,7 @@ describe('Room page', () => {
     it('is not cut short by the cap when the welcome comes late but in time', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       try {
-        const { container } = await enterRoom({ entrance: true });
+        const { container } = await enterRoom();
         act(() => vi.advanceTimersByTime(ENTRANCE_MAX_WAIT_MS - 1000));
         welcome();
         // Past the cap, still well within the 2.2 s effect.
@@ -200,12 +198,6 @@ describe('Room page', () => {
       } finally {
         vi.useRealTimers();
       }
-    });
-
-    it('has no entrance on a plain visit (link, reload)', async () => {
-      const { container } = await enterRoom();
-      welcome();
-      expect(container.querySelector('.entrance')).not.toBeInTheDocument();
     });
   });
 });

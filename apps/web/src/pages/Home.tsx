@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { DEFAULT_ROOM_SETTINGS, LIMITS } from '@campfire/shared';
 import { api, ApiError } from '../api/client';
@@ -13,7 +13,7 @@ import { World } from '../scene/World';
 
 const ROOM_ID_RE = /([0-9A-Za-z]{8})\/?(?:[?#].*)?$/;
 
-/** The world fades to black over this long before the new room opens (matches `.fade-to-black` in styles.css). */
+/** The world fades to black over this long before a room opens (matches `.fade-to-black` in styles.css). */
 export const FADE_OUT_MS = 600;
 
 export function parseRoomId(input: string): string | null {
@@ -31,16 +31,24 @@ export function Home() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [introOpen, setIntroOpen] = useState(false);
-  // Set once the room exists: the screen fades to black, then the room opens with its entrance effect.
+  // The room being entered: the screen fades to black, then the room opens with its entrance effect.
   const [leavingTo, setLeavingTo] = useState<string | null>(null);
+  const leaving = useRef(false);
   const navigated = useRef(false);
+
+  /** The one way into a room from Home («Создать», «Войти», «Последние комнаты»); later calls during the fade are ignored. */
+  const leaveTo = useCallback((roomId: string) => {
+    if (leaving.current) return;
+    leaving.current = true;
+    setLeavingTo(roomId);
+  }, []);
 
   useEffect(() => {
     if (!leavingTo) return;
     const timer = setTimeout(() => {
       if (navigated.current) return;
       navigated.current = true;
-      navigate(`/r/${leavingTo}`, { state: { entrance: true } });
+      navigate(`/r/${leavingTo}`);
     }, FADE_OUT_MS);
     return () => clearTimeout(timer);
   }, [leavingTo, navigate]);
@@ -61,7 +69,7 @@ export function Home() {
     try {
       const room = await api.createRoom(roomName.trim(), parsed);
       // Stays busy through the fade: the form must not create a second room.
-      setLeavingTo(room.id);
+      leaveTo(room.id);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Не удалось создать комнату');
       setBusy(false);
@@ -71,7 +79,7 @@ export function Home() {
   const settingsValid = parseDraft(settings) !== null;
   const joinId = parseRoomId(joinValue);
   const join = () => {
-    if (joinId) navigate(`/r/${joinId}`);
+    if (joinId) leaveTo(joinId);
   };
 
   return (
@@ -140,7 +148,7 @@ export function Home() {
           )}
           {error && <p className="error">{error}</p>}
         </Panel>
-        {status === 'ready' && userId && <RecentRooms userId={userId} />}
+        {status === 'ready' && userId && <RecentRooms userId={userId} onOpen={leaveTo} />}
         <IntroModal
           open={introOpen}
           mode="create"

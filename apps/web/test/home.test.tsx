@@ -76,15 +76,6 @@ describe('Home', () => {
     expect(await screen.findByText('Пока пусто')).toBeInTheDocument();
   });
 
-  it.each(['http://host/r/AbCd1234', 'AbCd1234'])('joins by %s', async (value) => {
-    const user = userEvent.setup();
-    renderHome();
-    await user.click(screen.getByRole('button', { name: 'Войти в комнату' }));
-    await user.type(screen.getByLabelText('Ссылка или код комнаты'), value);
-    await user.click(screen.getByRole('button', { name: 'Войти' }));
-    expect(navigate).toHaveBeenCalledWith('/r/AbCd1234');
-  });
-
   it('disables creation with an empty room name', async () => {
     const user = userEvent.setup();
     renderHome();
@@ -151,7 +142,7 @@ describe('Home', () => {
     await user.click(screen.getByRole('button', { name: 'intro-done' }));
     expect(api.createRoom).toHaveBeenCalledWith('Ретро', { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false });
     finishFade();
-    expect(navigate).toHaveBeenCalledWith('/r/Room0001', { state: { entrance: true } });
+    expect(navigate).toHaveBeenCalledWith('/r/Room0001');
     expect(api.createUser).not.toHaveBeenCalled();
   });
 
@@ -166,7 +157,7 @@ describe('Home', () => {
     expect(screen.queryByRole('button', { name: 'intro-done' })).not.toBeInTheDocument();
     expect(api.createRoom).toHaveBeenCalledWith('Ретро', { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false });
     finishFade();
-    expect(navigate).toHaveBeenCalledWith('/r/Room0002', { state: { entrance: true } });
+    expect(navigate).toHaveBeenCalledWith('/r/Room0002');
   });
 
   it('fades to black before entering the new room, navigating once', async () => {
@@ -185,9 +176,58 @@ describe('Home', () => {
     expect(navigate).not.toHaveBeenCalled();
     act(() => vi.advanceTimersByTime(1));
     expect(navigate).toHaveBeenCalledOnce();
-    expect(navigate).toHaveBeenCalledWith('/r/Room0003', { state: { entrance: true } });
+    expect(navigate).toHaveBeenCalledWith('/r/Room0003');
     act(() => vi.advanceTimersByTime(FADE_OUT_MS * 3));
     expect(navigate).toHaveBeenCalledOnce();
+  });
+
+  it.each(['http://host/r/AbCd1234', 'AbCd1234'])('joins by %s', async (value) => {
+    const user = fakeTimers();
+    renderHome();
+    await user.click(screen.getByRole('button', { name: 'Войти в комнату' }));
+    await user.type(screen.getByLabelText('Ссылка или код комнаты'), value);
+    await user.click(screen.getByRole('button', { name: 'Войти' }));
+    finishFade();
+    expect(navigate).toHaveBeenCalledWith('/r/AbCd1234');
+  });
+
+  it('fades out before joining by link or code', async () => {
+    const user = fakeTimers();
+    const { container } = renderHome();
+    await user.click(screen.getByRole('button', { name: 'Войти в комнату' }));
+    await user.type(screen.getByLabelText('Ссылка или код комнаты'), 'AbCd1234');
+    await user.click(screen.getByRole('button', { name: 'Войти' }));
+    expect(container.querySelector('.fade-to-black')).toBeInTheDocument();
+    expect(navigate).not.toHaveBeenCalled();
+    // A second submit during the fade does not add a navigation.
+    await user.click(screen.getByRole('button', { name: 'Войти' }));
+    finishFade();
+    expect(navigate).toHaveBeenCalledOnce();
+    expect(navigate).toHaveBeenCalledWith('/r/AbCd1234');
+    act(() => vi.advanceTimersByTime(FADE_OUT_MS * 3));
+    expect(navigate).toHaveBeenCalledOnce();
+  });
+
+  it('fades out before opening a recent room', async () => {
+    vi.mocked(api.recentRooms).mockResolvedValue([
+      { id: 'Room0005', name: 'Ретро 5', createdAt: '2026-01-01T00:00:00Z', adminId: 'me', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false }, lastVisitedAt: new Date().toISOString() },
+      { id: 'Room0006', name: 'Ретро 6', createdAt: '2026-01-01T00:00:00Z', adminId: 'me', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false }, lastVisitedAt: new Date().toISOString() },
+    ]);
+    useIdentity.setState({ userId: 'u1', status: 'ready', user: null });
+    const { container } = renderHome();
+    // The list loads on real timers; the fade runs on fake ones.
+    const link = await screen.findByRole('link', { name: /Ретро 5/ });
+    const user = fakeTimers();
+    // Still a real link: it can be opened in a new tab.
+    expect(link).toHaveAttribute('href', '/r/Room0005');
+    await user.click(link);
+    expect(container.querySelector('.fade-to-black')).toBeInTheDocument();
+    expect(navigate).not.toHaveBeenCalled();
+    // Another room clicked during the fade is ignored.
+    await user.click(screen.getByRole('link', { name: /Ретро 6/ }));
+    finishFade();
+    expect(navigate).toHaveBeenCalledOnce();
+    expect(navigate).toHaveBeenCalledWith('/r/Room0005');
   });
 
   it('does not fade when creation fails', async () => {

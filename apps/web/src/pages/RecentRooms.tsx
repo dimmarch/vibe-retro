@@ -21,7 +21,8 @@ export function relativeTime(iso: string, now = Date.now()): string {
   return 'только что';
 }
 
-export function RecentRooms({ userId }: { userId: string }) {
+/** Rooms stay real links (open in a new tab); a plain click goes through `onOpen` (Home fades out first). */
+export function RecentRooms({ userId, onOpen }: { userId: string; onOpen(roomId: string): void }) {
   const [rooms, setRooms] = useState<RecentRoomDto[] | null>(null);
 
   useEffect(() => {
@@ -44,7 +45,14 @@ export function RecentRooms({ userId }: { userId: string }) {
         <ul className="recent-list">
           {rooms.map((r) => (
             <li key={r.id}>
-              <Link to={`/r/${r.id}`}>
+              <Link
+                to={`/r/${r.id}`}
+                onClick={(e) => {
+                  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                  e.preventDefault();
+                  onOpen(r.id);
+                }}
+              >
                 <span>{r.name}</span> <small>{relativeTime(r.lastVisitedAt)}</small>
               </Link>
             </li>
