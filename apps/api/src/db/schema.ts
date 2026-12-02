@@ -12,19 +12,29 @@ export const users = pgTable('users', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
-export const rooms = pgTable('rooms', {
-  id: text('id').primaryKey(),
-  name: text('name').notNull(),
-  createdBy: uuid('created_by')
-    .notNull()
-    .references(() => users.id),
-  adminId: uuid('admin_id')
-    .notNull()
-    .references(() => users.id),
-  voting: boolean('voting').notNull().default(false),
-  sortByVotes: boolean('sort_by_votes').notNull().default(false),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-});
+export const rooms = pgTable(
+  'rooms',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id),
+    adminId: uuid('admin_id')
+      .notNull()
+      .references(() => users.id),
+    voting: boolean('voting').notNull().default(false),
+    sortByVotes: boolean('sort_by_votes').notNull().default(false),
+    pinsPerUser: integer('pins_per_user').notNull().default(3),
+    maxVotesPerCard: integer('max_votes_per_card').notNull().default(10),
+    oneVotePerCard: boolean('one_vote_per_card').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('rooms_pins_per_user_check', sql`${t.pinsPerUser} between 1 and 20`),
+    check('rooms_max_votes_per_card_check', sql`${t.maxVotesPerCard} between 1 and 50`),
+  ],
+);
 
 export const roomVisits = pgTable(
   'room_visits',
@@ -80,10 +90,28 @@ export const roomPins = pgTable(
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id),
-    pinsLeft: integer('pins_left').notNull(),
+    bonus: integer('bonus').notNull().default(0),
   },
   (t) => [
     primaryKey({ columns: [t.roomId, t.userId] }),
-    check('room_pins_pins_left_check', sql`${t.pinsLeft} between 0 and 3`),
+    check('room_pins_bonus_check', sql`${t.bonus} >= 0`),
+  ],
+);
+
+export const cardVotes = pgTable(
+  'card_votes',
+  {
+    cardId: uuid('card_id')
+      .notNull()
+      .references(() => cards.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    count: integer('count').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.cardId, t.userId] }),
+    index('card_votes_user_idx').on(t.userId),
+    check('card_votes_count_check', sql`${t.count} > 0`),
   ],
 );
