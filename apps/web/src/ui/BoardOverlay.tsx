@@ -138,11 +138,11 @@ function VotingHead({ roomId }: { roomId: string | undefined }) {
       {voting && <span className="board-overlay-hint">{pins === null ? 'Возьми булавки на столе' : `Булавок: ${pins}`}</span>}
       {isAdmin && (
         <>
-          <Button className="btn-small" aria-pressed={voting} onClick={() => void toggle({ voting: !voting })}>
+          <Button className="btn-small btn-toggle" aria-pressed={voting} onClick={() => void toggle({ voting: !voting })}>
             Голосование
           </Button>
           <Button
-            className="btn-small"
+            className="btn-small btn-toggle"
             aria-pressed={sortByVotes}
             onClick={() => void toggle({ sortByVotes: !sortByVotes })}
           >
