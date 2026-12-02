@@ -107,6 +107,7 @@ export const useUi = create<UiState>((set, get) => ({
     if (get().heldSlot !== heldSlot) set({ heldSlot });
   },
   toggleSlot(slot, pins) {
+    // Twin of slotContents (ui/Hotbar.tsx): keep the "slot is non-empty" rule in sync.
     const filled = slot === 0 && pins !== null && pins > 0;
     get().setHeldSlot(filled && get().heldSlot !== slot ? slot : null);
   },

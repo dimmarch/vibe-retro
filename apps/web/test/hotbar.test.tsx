@@ -46,6 +46,13 @@ describe('Hotbar', () => {
     expect(slots[0]).toHaveTextContent('3');
     expect(slots[3]).toHaveTextContent('4');
   });
+  it('always renders four empty slots and ignores clicks on an empty one', async () => {
+    render(<Hotbar />);
+    const slots = screen.getAllByRole('button');
+    expect(slots).toHaveLength(4);
+    await userEvent.click(slots[0]!);
+    expect(slots[0]).toHaveAttribute('aria-pressed', 'false');
+  });
   it('marks the held slot and toggles on click', async () => {
     act(() => useRoom.getState().setPins(3));
     render(<Hotbar />);

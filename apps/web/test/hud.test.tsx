@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SEATS } from '@campfire/shared';
 import { Hud } from '../src/ui/Hud';
@@ -188,12 +188,10 @@ describe('Hud room admin', () => {
 });
 
 describe('Hud hotbar', () => {
-  it('shows the inventory hotbar only while holding pins', () => {
-    const { unmount } = render(<Hud onSitAuto={vi.fn()} onStand={vi.fn()} onReconnect={vi.fn()} />);
-    expect(screen.queryByLabelText('Инвентарь')).toBeNull();
-    unmount();
-    useRoom.getState().setPins(2);
+  it('always shows the four-slot inventory, empty without pins', () => {
     render(<Hud onSitAuto={vi.fn()} onStand={vi.fn()} onReconnect={vi.fn()} />);
-    expect(screen.getByLabelText('Инвентарь')).toBeInTheDocument();
+    const bar = screen.getByLabelText('Инвентарь');
+    expect(within(bar).getAllByRole('button')).toHaveLength(4);
+    expect(bar).toHaveTextContent('1234');
   });
 });

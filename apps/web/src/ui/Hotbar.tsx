@@ -25,11 +25,10 @@ function PinIcon() {
   );
 }
 
-/** Four inventory slots at the bottom centre; keys 1–4 or a click take the item in hand. Hidden when voting is off. */
+/** Four inventory slots at the bottom centre; keys 1–4 or a click take the item in hand. Always visible; empty until pins are taken. */
 export function Hotbar() {
   const pins = useRoom((s) => s.pins);
   const heldSlot = useUi((s) => s.heldSlot);
-  if (pins === null) return null;
   return (
     <div className="hotbar" role="group" aria-label="Инвентарь">
       {slotContents(pins).map((content, i) => (
