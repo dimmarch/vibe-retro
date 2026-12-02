@@ -151,7 +151,7 @@ describe('voting', () => {
       const res = await vote(card.id, a.id);
       expect(res.statusCode).toBe(200);
       expect(res.json()).toEqual({ pins, votes, myVotes: { [card.id]: votes } });
-      expect(broadcasts.at(-1)).toEqual({ roomId: room.id, msg: { t: 'votes_changed', cards: [{ id: card.id, votes }] } });
+      expect(broadcasts.at(-1)).toEqual({ roomId: room.id, msg: { t: 'votes_changed', cards: [{ id: card.id, votes, votesRev: votes }] } });
     }
     const fourth = await vote(card.id, a.id);
     expect(fourth.statusCode).toBe(409);
@@ -190,7 +190,7 @@ describe('voting', () => {
       expect(res.statusCode).toBe(200);
       expect(res.json()).toEqual({ pins: 2, votes: 5 + i, myVotes: { [top.id]: 1 } });
     }
-    expect(broadcasts.at(-1)!.msg).toEqual({ t: 'votes_changed', cards: [{ id: top.id, votes: 6 }] });
+    expect(broadcasts.at(-1)!.msg).toEqual({ t: 'votes_changed', cards: [{ id: top.id, votes: 6, votesRev: 6 }] });
     const eleventh = await vote(top.id, a.id);
     expect(eleventh.statusCode).toBe(409);
     expect(eleventh.json()).toEqual({ error: 'На карточке максимум булавок' });
@@ -270,7 +270,7 @@ describe('voting', () => {
     const msg = broadcasts.at(-1)!.msg;
     expect(Object.keys(msg).sort()).toEqual(['cards', 't']);
     if (msg.t !== 'votes_changed') throw new Error('expected votes_changed');
-    for (const c of msg.cards) expect(Object.keys(c).sort()).toEqual(['id', 'votes']);
+    for (const c of msg.cards) expect(Object.keys(c).sort()).toEqual(['id', 'votes', 'votesRev']);
   });
 
   it('vote for a missing card is 404', async () => {
@@ -393,6 +393,7 @@ describe('voting', () => {
       roomId: room.id,
       cardId: card.id,
       cardVotes: 1,
+      cardVotesRev: 3,
       unitVotes: 1,
       pins: 2,
       myVotes: { [card.id]: 1 },
@@ -582,7 +583,24 @@ describe('voting', () => {
     const res = await retract(card.id, a.id);
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ pins: 3, votes: 0, myVotes: {} });
-    expect(broadcasts.at(-1)).toEqual({ roomId: room.id, msg: { t: 'votes_changed', cards: [{ id: card.id, votes: 0 }] } });
+    expect(broadcasts.at(-1)).toEqual({ roomId: room.id, msg: { t: 'votes_changed', cards: [{ id: card.id, votes: 0, votesRev: 2 }] } });
+  });
+
+  it('votesRev grows with every vote and retract', async () => {
+    const { a, room } = await votingRoom();
+    const card = await addCard(room.id, a.id);
+    const seen: [number, number][] = [];
+    for (const act of [vote, vote, retract]) {
+      expect((await act(card.id, a.id)).statusCode).toBe(200);
+      const msg = broadcasts.at(-1)!.msg;
+      if (msg.t !== 'votes_changed') throw new Error('expected votes_changed');
+      seen.push([msg.cards[0]!.votes, msg.cards[0]!.votesRev]);
+    }
+    expect(seen).toEqual([
+      [1, 1],
+      [2, 2],
+      [1, 3],
+    ]);
   });
 
   it('DELETE vote on the stack top takes the vote from the lower card', async () => {
@@ -594,7 +612,7 @@ describe('voting', () => {
     const res = await retract(top.id, a.id);
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ pins: 3, votes: 0, myVotes: {} });
-    expect(broadcasts.at(-1)!.msg).toEqual({ t: 'votes_changed', cards: [{ id: low.id, votes: 0 }] });
+    expect(broadcasts.at(-1)!.msg).toEqual({ t: 'votes_changed', cards: [{ id: low.id, votes: 0, votesRev: 2 }] });
   });
 
   it('deleting a voted card returns pins to every voter and tells them', async () => {

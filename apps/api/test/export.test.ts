@@ -15,6 +15,7 @@ const mkCard = (id: string, type: CardDto['type'], text: string, author: string,
   stackId: null,
   stackPos: null,
   votes: 0,
+  votesRev: 0,
 });
 
 const fixture = (cards: CardDto[], tz = 'Europe/Moscow'): ExportData => ({

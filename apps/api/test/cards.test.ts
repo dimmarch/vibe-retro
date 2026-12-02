@@ -42,7 +42,7 @@ describe('cards', () => {
     const res = await addCard(room.id, a.id);
     expect(res.statusCode).toBe(201);
     const card = res.json<CardDto>();
-    expect(card).toMatchObject({ roomId: room.id, type: 'good', text: 'hello', stackId: null, stackPos: null, votes: 0 });
+    expect(card).toMatchObject({ roomId: room.id, type: 'good', text: 'hello', stackId: null, stackPos: null, votes: 0, votesRev: 0 });
     expect(card.author).toEqual({ id: a.id, name: 'Аня', avatar: a.avatar });
     expect(broadcasts).toContainEqual({ roomId: room.id, msg: { t: 'card_created', card } });
     expect(await list(room.id)).toEqual([card]);

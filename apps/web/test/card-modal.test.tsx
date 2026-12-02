@@ -23,6 +23,7 @@ const created: CardDto = {
   stackId: null,
   stackPos: null,
   votes: 0,
+  votesRev: 0,
 };
 
 beforeEach(() => {

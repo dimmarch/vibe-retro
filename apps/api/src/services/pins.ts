@@ -72,6 +72,7 @@ export type VoteResult = {
   roomId: string;
   cardId: string;
   cardVotes: number;
+  cardVotesRev: number;
   unitVotes: number;
   pins: number;
   myVotes: MyVotes;
@@ -127,9 +128,16 @@ async function lockPins(tx: Tx, roomId: string, userId: string): Promise<number 
   return (await getPinsState(tx, roomId, userId)).pins;
 }
 
-async function result(tx: Tx, roomId: string, userId: string, cardId: string, cardVotes: number, unitVotes: number) {
+async function result(
+  tx: Tx,
+  roomId: string,
+  userId: string,
+  cardId: string,
+  card: { votes: number; votesRev: number },
+  unitVotes: number,
+) {
   const state = await getPinsState(tx, roomId, userId);
-  return { roomId, cardId, cardVotes, unitVotes, pins: state.pins ?? 0, myVotes: state.myVotes };
+  return { roomId, cardId, cardVotes: card.votes, cardVotesRev: card.votesRev, unitVotes, pins: state.pins ?? 0, myVotes: state.myVotes };
 }
 
 /**
@@ -165,10 +173,10 @@ export async function castVote(db: Db, userId: string, cardId: string): Promise<
       .onConflictDoUpdate({ target: [cardVotes.cardId, cardVotes.userId], set: { count: sql`${cardVotes.count} + 1` } });
     const [voted] = await tx
       .update(cards)
-      .set({ votes: sql`${cards.votes} + 1` })
+      .set({ votes: sql`${cards.votes} + 1`, votesRev: sql`${cards.votesRev} + 1` })
       .where(eq(cards.id, cardId))
-      .returning({ votes: cards.votes });
-    return result(tx, card.roomId, userId, cardId, voted!.votes, unitVotes + 1);
+      .returning({ votes: cards.votes, votesRev: cards.votesRev });
+    return result(tx, card.roomId, userId, cardId, voted!, unitVotes + 1);
   });
 }
 
@@ -203,10 +211,10 @@ export async function retractVote(db: Db, userId: string, cardId: string): Promi
     }
     const [left] = await tx
       .update(cards)
-      .set({ votes: sql`${cards.votes} - 1` })
+      .set({ votes: sql`${cards.votes} - 1`, votesRev: sql`${cards.votesRev} + 1` })
       .where(eq(cards.id, from))
-      .returning({ votes: cards.votes });
+      .returning({ votes: cards.votes, votesRev: cards.votesRev });
     const unitVotes = unit.reduce((sum, r) => sum + r.votes, 0) - 1;
-    return result(tx, card.roomId, userId, from, left!.votes, unitVotes);
+    return result(tx, card.roomId, userId, from, left!, unitVotes);
   });
 }

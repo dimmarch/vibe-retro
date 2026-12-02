@@ -73,6 +73,8 @@ export const cards = pgTable(
     stackId: uuid('stack_id'),
     stackPos: integer('stack_pos'),
     votes: integer('votes').notNull().default(0),
+    // Bumped with every change to votes (same UPDATE), so clients can order vote counts.
+    votesRev: integer('votes_rev').notNull().default(0),
   },
   (t) => [
     index('cards_room_id_idx').on(t.roomId),

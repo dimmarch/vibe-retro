@@ -21,6 +21,8 @@ export type CardDto = {
   stackId: string | null;
   stackPos: number | null;
   votes: number;
+  /** Grows with every change to `votes`: of two vote counts for a card, the higher rev is the newer. */
+  votesRev: number;
 };
 export type Held = 'pin' | null;
 export type BanDto = { userId: string; name: string; until: string };
@@ -63,7 +65,7 @@ export type ServerMessage =
   | { t: 'voting_changed'; voting: boolean; sortByVotes: boolean }
   | { t: 'settings_changed'; settings: RoomSettings }
   | { t: 'pins_changed'; pins: number | null; myVotes: MyVotes }
-  | { t: 'votes_changed'; cards: { id: string; votes: number }[] }
+  | { t: 'votes_changed'; cards: { id: string; votes: number; votesRev: number }[] }
   | { t: 'replaced' };
 
 export const photoUrl = (avatar: Avatar): string =>

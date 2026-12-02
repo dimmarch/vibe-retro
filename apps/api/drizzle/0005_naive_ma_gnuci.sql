@@ -1,0 +1,1 @@
+ALTER TABLE "cards" ADD COLUMN "votes_rev" integer DEFAULT 0 NOT NULL;

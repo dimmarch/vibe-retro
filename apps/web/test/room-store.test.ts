@@ -25,6 +25,7 @@ const card = (id: string, text: string, updatedAt = '2026-12-01T10:00:00.000Z'):
   stackId: null,
   stackPos: null,
   votes: 0,
+  votesRev: 0,
 });
 
 const A = participant('a', { seatId: 'L0S0', pos: SEATS[0]!.pos });
@@ -300,7 +301,7 @@ describe('card fetch merge', () => {
 
   it('votes_changed patches known cards and ignores unknown ids', () => {
     useRoom.getState().setCards([card('c1', 'one')]);
-    apply({ t: 'votes_changed', cards: [{ id: 'c1', votes: 3 }, { id: 'nope', votes: 9 }] });
+    apply({ t: 'votes_changed', cards: [{ id: 'c1', votes: 3, votesRev: 3 }, { id: 'nope', votes: 9, votesRev: 9 }] });
     const s = useRoom.getState();
     expect(s.cards.c1?.votes).toBe(3);
     expect(Object.keys(s.cards)).toEqual(['c1']);
@@ -309,7 +310,7 @@ describe('card fetch merge', () => {
   it('votes_changed during a cards fetch survives a stale REST list with the same updatedAt', () => {
     useRoom.getState().setCards([card('c', 'x')]);
     useRoom.getState().beginCardsFetch();
-    apply({ t: 'votes_changed', cards: [{ id: 'c', votes: 4 }] });
+    apply({ t: 'votes_changed', cards: [{ id: 'c', votes: 4, votesRev: 4 }] });
     useRoom.getState().setCards([card('c', 'x')]);
     expect(useRoom.getState().cards.c?.votes).toBe(4);
   });
@@ -325,20 +326,20 @@ describe('card fetch merge', () => {
 
   it('a vote for a card not in the store yet is applied when the pending fetch lands', () => {
     useRoom.getState().beginCardsFetch();
-    apply({ t: 'votes_changed', cards: [{ id: 'c', votes: 5 }] });
+    apply({ t: 'votes_changed', cards: [{ id: 'c', votes: 5, votesRev: 5 }] });
     useRoom.getState().setCards([card('c', 'x')]);
     expect(useRoom.getState().cards.c?.votes).toBe(5);
   });
 
   it('a vote for an unknown card outside a fetch is ignored', () => {
-    apply({ t: 'votes_changed', cards: [{ id: 'c', votes: 5 }] });
+    apply({ t: 'votes_changed', cards: [{ id: 'c', votes: 5, votesRev: 5 }] });
     useRoom.getState().setCards([card('c', 'x')]);
     expect(useRoom.getState().cards.c?.votes).toBe(0);
   });
 
   it('a late card_updated with an older vote count does not lower votes (text still updates)', () => {
     useRoom.getState().setCards([card('c', 'x')]);
-    apply({ t: 'votes_changed', cards: [{ id: 'c', votes: 4 }] });
+    apply({ t: 'votes_changed', cards: [{ id: 'c', votes: 4, votesRev: 4 }] });
     apply({ t: 'card_updated', card: { ...card('c', 'edited'), votes: 3, updatedAt: '2030-01-01T00:00:00.000Z' } });
     const c = useRoom.getState().cards.c;
     expect([c?.text, c?.votes]).toEqual(['edited', 4]);
@@ -348,13 +349,13 @@ describe('card fetch merge', () => {
 
   it('votes_changed never lowers a count', () => {
     useRoom.getState().setCards([{ ...card('c', 'x'), votes: 4 }]);
-    apply({ t: 'votes_changed', cards: [{ id: 'c', votes: 3 }] });
+    apply({ t: 'votes_changed', cards: [{ id: 'c', votes: 3, votesRev: 3 }] });
     expect(useRoom.getState().cards.c?.votes).toBe(4);
   });
 
   it('the fetch vote overlay never lowers a count', () => {
     useRoom.getState().beginCardsFetch();
-    apply({ t: 'votes_changed', cards: [{ id: 'c', votes: 3 }] });
+    apply({ t: 'votes_changed', cards: [{ id: 'c', votes: 3, votesRev: 3 }] });
     useRoom.getState().setCards([{ ...card('c', 'x'), votes: 5 }]);
     expect(useRoom.getState().cards.c?.votes).toBe(5);
   });

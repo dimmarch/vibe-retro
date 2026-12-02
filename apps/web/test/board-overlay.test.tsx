@@ -35,6 +35,7 @@ const mk = (id: string, type: CardType, text: string, minute: number): CardDto =
     stackId: null,
     stackPos: null,
     votes: 0,
+    votesRev: 0,
   };
 };
 

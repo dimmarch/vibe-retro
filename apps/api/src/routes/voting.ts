@@ -112,7 +112,7 @@ export async function votingRoutes(api: FastifyInstance): Promise<void> {
     if (!card) throw new HttpError(404, NO_CARD);
     assertNotBanned(moderator, card.roomId, userId);
     const result = await castVote(db, userId, id);
-    broadcaster.broadcast(result.roomId, { t: 'votes_changed', cards: [{ id: result.cardId, votes: result.cardVotes }] });
+    broadcaster.broadcast(result.roomId, { t: 'votes_changed', cards: [{ id: result.cardId, votes: result.cardVotes, votesRev: result.cardVotesRev }] });
     return { pins: result.pins, votes: result.unitVotes, myVotes: result.myVotes };
   });
 
@@ -124,7 +124,7 @@ export async function votingRoutes(api: FastifyInstance): Promise<void> {
     if (!card) throw new HttpError(404, NO_CARD);
     assertNotBanned(moderator, card.roomId, userId);
     const result = await retractVote(db, userId, id);
-    broadcaster.broadcast(result.roomId, { t: 'votes_changed', cards: [{ id: result.cardId, votes: result.cardVotes }] });
+    broadcaster.broadcast(result.roomId, { t: 'votes_changed', cards: [{ id: result.cardId, votes: result.cardVotes, votesRev: result.cardVotesRev }] });
     return { pins: result.pins, votes: result.unitVotes, myVotes: result.myVotes };
   });
 }

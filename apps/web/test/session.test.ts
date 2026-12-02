@@ -69,6 +69,7 @@ const card = (id: string): CardDto => ({
   stackId: null,
   stackPos: null,
   votes: 0,
+  votesRev: 0,
 });
 
 function make(listCards = vi.fn(async () => [] as CardDto[])) {

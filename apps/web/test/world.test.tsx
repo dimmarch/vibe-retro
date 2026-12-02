@@ -399,6 +399,7 @@ describe('my votes on the 3D board', () => {
       stackId: null,
       stackPos: null,
       votes: 0,
+      votesRev: 0,
       ...extra,
     };
   };

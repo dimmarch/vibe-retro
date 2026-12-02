@@ -36,6 +36,13 @@
       "when": 1796207943040,
       "tag": "0004_gifted_tiger_shark",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796215196762,
+      "tag": "0005_naive_ma_gnuci",
+      "breakpoints": true
     }
   ]
 }
