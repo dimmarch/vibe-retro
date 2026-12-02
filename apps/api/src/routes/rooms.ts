@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { CreateRoomBody, ROOM_ID_RE, type RecentRoomDto, type RoomDto, type RoomSettings } from '@campfire/shared';
 import { requireUserId } from '../app';
 import { roomAdmins, roomVisits, rooms, users } from '../db/schema';
@@ -86,7 +86,8 @@ export async function roomRoutes(api: FastifyInstance): Promise<void> {
       .select({ room: rooms, lastVisitedAt: roomVisits.lastVisitedAt })
       .from(roomVisits)
       .innerJoin(rooms, eq(rooms.id, roomVisits.roomId))
-      .where(eq(roomVisits.userId, id))
+      // Rooms from before the short-id format can no longer be opened; don't offer them.
+      .where(and(eq(roomVisits.userId, id), sql`${rooms.id} ~ ${ROOM_ID_RE.source}`))
       .orderBy(desc(roomVisits.lastVisitedAt))
       .limit(RECENT_LIMIT);
     return rows.map((r) => ({ ...toRoomDto(r.room), lastVisitedAt: r.lastVisitedAt.toISOString() }));

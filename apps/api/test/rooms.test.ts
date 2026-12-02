@@ -4,7 +4,7 @@ import { DEFAULT_ROOM_SETTINGS } from '@campfire/shared';
 import type { RecentRoomDto, RoomDto, UserDto } from '@campfire/shared';
 import { buildTestApp } from './helpers';
 import { eq } from 'drizzle-orm';
-import { roomAdmins } from '../src/db/schema';
+import { roomAdmins, roomVisits, rooms } from '../src/db/schema';
 
 describe('rooms', () => {
   let app: FastifyInstance;
@@ -103,6 +103,14 @@ describe('rooms', () => {
     const list = await recent(u.id);
     expect(list.map((r) => r.id)).toEqual([room.id]);
     expect(list[0]!.lastVisitedAt).toBeTypeOf('string');
+  });
+
+  it('leaves rooms with old-format ids out of recent rooms', async () => {
+    const u = await mkUser();
+    const room = (await mkRoom(u.id, 'Новая')).json<RoomDto>();
+    await app.deps.db.insert(rooms).values({ id: 'AbCd1234', name: 'Старая', createdBy: u.id, adminId: u.id });
+    await app.deps.db.insert(roomVisits).values({ userId: u.id, roomId: 'AbCd1234', lastVisitedAt: new Date(Date.now() + 60_000) });
+    expect((await recent(u.id)).map((r) => r.id)).toEqual([room.id]);
   });
 
   it('orders recent rooms by last visit', async () => {
