@@ -5,7 +5,9 @@ import type { CreatureSpot } from "../src/scene/layout";
 
 const spotAt = (deg: number): CreatureSpot => {
   const a = (deg * Math.PI) / 180;
-  return { x: Math.sin(a) * 20, z: Math.cos(a) * 20, eyeY: 1.7, yaw: 0, eyeGap: 0.12, eyeSize: 0.07 };
+  const x = Math.sin(a) * 20;
+  const z = Math.cos(a) * 20;
+  return { x, z, eyeY: 1.7, yaw: Math.atan2(-x, -z), eyeGap: 0.12, eyeSize: 0.07 };
 };
 const spots = [0, 45, 90, 135, 180, 225, 270, 315].map(spotAt);
 const camForward: [number, number] = [0, 1];
@@ -26,19 +28,56 @@ function run(
 }
 
 describe("stepHuman", () => {
-  const fadeRand = () => 0.5; // >= 0.2 -> fade
+  const leaveRand = () => 0.5; // >= 0.2 -> leave
   const chargeRand = () => 0.1; // < 0.2 -> charge
   it("idle without gaze or outside the cone stays idle", () => {
-    expect(run(start, 30, 0.1, false, 0, fadeRand).phase).toBe("idle");
-    expect(run(start, 30, 0.1, true, 0.2, fadeRand).phase).toBe("idle");
+    expect(run(start, 30, 0.1, false, 0, leaveRand).phase).toBe("idle");
+    expect(run(start, 30, 0.1, true, 0.2, leaveRand).phase).toBe("idle");
   });
-  it("one aimed frame starts the fade; looking away does not stop it; gone after 2 s", () => {
-    let s = run(start, 1, 0.1, true, 0.02, fadeRand);
-    expect(s.phase).toBe("fading");
-    s = run(s, 19, 0.1, false, 1, fadeRand);
-    expect(s.phase).toBe("fading");
-    s = run(s, 1, 0.1, false, 1, fadeRand);
+  const sameYaw = (a: number, b: number) => {
+    expect(Math.cos(a)).toBeCloseTo(Math.cos(b));
+    expect(Math.sin(a)).toBeCloseTo(Math.sin(b));
+  };
+  it("one aimed frame starts leaving", () => {
+    expect(run(start, 1, 0.1, true, 0.02, leaveRand).phase).toBe("leaving");
+  });
+  it("turns in place over 0.4 s", () => {
+    let s = run(start, 1, 0.1, true, 0.02, leaveRand); // spot 0 at (0, 20), facing the centre
+    s = run(s, 2, 0.1, false, 1, leaveRand);
+    expect(s.pos).toEqual([spots[0]!.x, spots[0]!.z]);
+    sameYaw(s.yaw, start.yaw + Math.PI / 2);
+    s = run(s, 2, 0.1, false, 1, leaveRand);
+    expect(s.pos).toEqual([spots[0]!.x, spots[0]!.z]);
+    sameYaw(s.yaw, start.yaw + Math.PI);
+  });
+  it("walks outward at 6 m/s after the turn, facing away from the centre", () => {
+    let s = run(start, 1, 0.1, true, 0.02, leaveRand);
+    s = run(s, 14, 0.1, false, 1, leaveRand); // 0.4 s turn + 1 s walk
+    expect(s.phase).toBe("leaving");
+    expect(s.pos[0]).toBeCloseTo(0);
+    expect(s.pos[1]).toBeCloseTo(26);
+    sameYaw(s.yaw, 0);
+  });
+  it("hides at the 36 m forest wall", () => {
+    let s = run(start, 1, 0.1, true, 0.02, leaveRand);
+    s = run(s, 30, 0.1, false, 1, leaveRand); // 0.4 + 2.6 s -> 35.6 m
+    expect(s.phase).toBe("leaving");
+    s = run(s, 1, 0.1, false, 1, leaveRand); // 36.2 m
     expect(s.phase).toBe("hidden");
+  });
+  it("a big dt near the wall hides", () => {
+    const s = run({ ...start, phase: "leaving", pos: [0, 35], yaw: 0, t: 1 }, 1, 10, false, 1, leaveRand);
+    expect(s.phase).toBe("hidden");
+  });
+  it("gaze during leaving changes nothing", () => {
+    let s = run(start, 1, 0.1, true, 0.02, chargeRand);
+    s = { ...s, phase: "leaving" };
+    s = run(s, 5, 0.1, true, 0.02, chargeRand);
+    expect(s.phase).toBe("leaving");
+  });
+  it("leaving from the very centre does not produce NaN", () => {
+    const s = run({ ...start, phase: "leaving", pos: [0, 0], t: 1 }, 1, 0.1, false, 1, leaveRand);
+    expect(s.pos.every(Number.isFinite)).toBe(true);
   });
   it("20 % roll starts a charge", () => {
     expect(run(start, 1, 0.1, true, 0.02, chargeRand).phase).toBe("charging");
@@ -75,11 +114,11 @@ describe("stepHuman", () => {
     expect(s.phase).toBe("hidden");
   });
   it("hidden ignores gaze and returns after 15 s at another spot, idle at its position", () => {
-    let s = run(run(start, 1, 0.1, true, 0.02, fadeRand), 20, 0.1, true, 0.02, fadeRand);
+    let s = run(run(start, 1, 0.1, true, 0.02, leaveRand), 31, 0.1, true, 0.02, leaveRand);
     expect(s.phase).toBe("hidden");
-    s = run(s, 149, 0.1, true, 0.02, fadeRand);
+    s = run(s, 149, 0.1, true, 0.02, leaveRand);
     expect(s.phase).toBe("hidden");
-    s = run(s, 1, 0.1, true, 0.02, fadeRand);
+    s = run(s, 1, 0.1, true, 0.02, leaveRand);
     expect(s.phase).toBe("idle");
     expect(s.spot).not.toBe(0);
     expect(s.pos).toEqual([spots[s.spot]!.x, spots[s.spot]!.z]);

@@ -1,12 +1,14 @@
-import type { CreatureSpot } from "./layout";
+import { FOREST_WALL, type CreatureSpot } from "./layout";
 
 /**
- * Stranger tuning: aim cone half-angle (rad); seconds until he fades once aimed at; chance he charges instead;
- * charge speed (m/s); contact distance (human + player radius, m); charge give-up time (s); seconds until he returns.
+ * Stranger tuning: aim cone half-angle (rad); seconds to turn his back once aimed at; walk-off speed (m/s);
+ * chance he charges instead; charge speed (m/s); contact distance (human + player radius, m); charge give-up time (s);
+ * seconds until he returns.
  */
 export const HUMAN = {
   angle: (4 * Math.PI) / 180,
-  fadeS: 2,
+  turnS: 0.4,
+  leaveSpeed: 6,
   chargeP: 0.2,
   chargeSpeed: 9,
   hitDist: 0.6,
@@ -18,8 +20,8 @@ export const HUMAN = {
 const VIEW_HALF = Math.PI / 2;
 const EPS = 1e-9;
 
-export type HumanPhase = "idle" | "fading" | "charging" | "hidden";
-/** `pos` is the ground x/z (moves while charging); `t` is seconds spent in the current phase. */
+export type HumanPhase = "idle" | "leaving" | "charging" | "hidden";
+/** `pos` is the ground x/z (moves while leaving or charging); `t` is seconds spent in the current phase. */
 export type HumanState = { phase: HumanPhase; spot: number; pos: [number, number]; yaw: number; t: number };
 
 /** A stranger standing idle at `spots[spot]`. */
@@ -53,8 +55,9 @@ export function pickRespawn(
 }
 
 /**
- * One frame of the stranger: a single aimed frame seals his fate — he fades after HUMAN.fadeS or (HUMAN.chargeP)
- * charges straight at the player (through trees) and vanishes on contact; HUMAN.respawnS later he returns elsewhere.
+ * One frame of the stranger: a single aimed frame seals his fate — he turns his back over HUMAN.turnS and walks
+ * straight out from the centre at HUMAN.leaveSpeed (through trees), vanishing at the forest wall, or (HUMAN.chargeP)
+ * charges straight at the player and vanishes on contact; HUMAN.respawnS later he returns elsewhere.
  */
 export function stepHuman(
   s: HumanState,
@@ -67,10 +70,18 @@ export function stepHuman(
   switch (s.phase) {
     case "idle":
       if (!input.gazeActive || input.angleToEyes >= HUMAN.angle) return s;
-      return { ...s, phase: rand() < HUMAN.chargeP ? "charging" : "fading", t: 0 };
-    case "fading": {
+      return { ...s, phase: rand() < HUMAN.chargeP ? "charging" : "leaving", t: 0 };
+    case "leaving": {
       const t = s.t + dt;
-      return t >= HUMAN.fadeS - EPS ? hidden : { ...s, t };
+      const r = Math.hypot(s.pos[0], s.pos[1]);
+      // Outward from the centre; at the very centre, keep walking the way he faces.
+      const u: [number, number] = r > EPS ? [s.pos[0] / r, s.pos[1] / r] : [Math.sin(s.yaw), Math.cos(s.yaw)];
+      const outYaw = Math.atan2(u[0], u[1]);
+      if (t < HUMAN.turnS - EPS) return { ...s, yaw: outYaw - Math.PI + (Math.PI * t) / HUMAN.turnS, t };
+      const step = HUMAN.leaveSpeed * Math.min(dt, t - HUMAN.turnS);
+      const pos: [number, number] = [s.pos[0] + u[0] * step, s.pos[1] + u[1] * step];
+      if (Math.hypot(pos[0], pos[1]) >= FOREST_WALL.radius - EPS) return { ...hidden, pos, yaw: outYaw };
+      return { ...s, pos, yaw: outYaw, t };
     }
     case "charging": {
       const dx = input.camPos[0] - s.pos[0];
