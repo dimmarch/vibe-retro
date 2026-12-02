@@ -101,6 +101,10 @@ export function attachWs(app: FastifyInstance, hub: PresenceHub, db: Db): void {
     // The client may have gone away while we were querying.
     if (ws.readyState !== WebSocket.OPEN) return;
     if (rejectIfBanned()) return;
+    // Fetched before join: join → addConn → welcome → listener registration must stay synchronous.
+    const pins = await getPins(db, roomId, userId);
+    if (ws.readyState !== WebSocket.OPEN) return;
+    if (rejectIfBanned()) return;
 
     // Once the hub knows the admin it is the truth: a transfer may have committed since roomRow was read.
     if (hub.adminOf(roomId) === undefined) hub.setAdmin(roomId, roomRow.adminId);
@@ -124,7 +128,7 @@ export function attachWs(app: FastifyInstance, hub: PresenceHub, db: Db): void {
       bans: userId === adminId ? hub.bans(roomId) : [],
       voting: roomRow.voting,
       sortByVotes: roomRow.sortByVotes,
-      pins: await getPins(db, roomId, userId),
+      pins,
       ...presence.snapshot(),
     });
     // participant_joined is an upsert on the client: on a rejoin within grace it flips the user back online.

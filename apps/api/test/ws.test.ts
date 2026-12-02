@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
 import WebSocket from 'ws';
-import { roomVisits } from '../src/db/schema';
+import { roomPins, roomVisits } from '../src/db/schema';
 import { SEATS, type RoomDto, type ServerMessage, type UserDto } from '@campfire/shared';
 import { PresenceHub } from '../src/realtime/hub';
 import { attachWs } from '../src/realtime/ws';
@@ -130,6 +130,13 @@ describe('websocket hub', () => {
     expect(joined.participant.user.id).toBe(b.id);
     const seat = await ca.next('seat_changed', (m) => m.userId === b.id);
     expect(seat.seatId).toBe(wb.self.seatId);
+  });
+
+  it('welcomes with the pins the user has left in the room', async () => {
+    const { a, room } = await setup();
+    await app.deps.db.insert(roomPins).values({ roomId: room.id, userId: a.id, pinsLeft: 2 });
+    const { welcome } = await join(room.id, a.id);
+    expect(welcome.pins).toBe(2);
   });
 
   it('relays transforms to others but not back to the author', async () => {
