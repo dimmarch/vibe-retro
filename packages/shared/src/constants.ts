@@ -19,16 +19,16 @@ export type ColorId =
   | 'gray';
 
 export const PALETTE: readonly { id: ColorId; hex: string }[] = [
-  { id: 'red', hex: '#d64545' },
-  { id: 'orange', hex: '#e8832a' },
-  { id: 'yellow', hex: '#e6c235' },
-  { id: 'green', hex: '#4fa34f' },
-  { id: 'teal', hex: '#2fa3a0' },
-  { id: 'blue', hex: '#3d6fd1' },
-  { id: 'purple', hex: '#8a55c4' },
-  { id: 'pink', hex: '#df7aa8' },
-  { id: 'brown', hex: '#8a5a3a' },
-  { id: 'gray', hex: '#8a8f98' },
+  { id: 'red', hex: '#9c4a3c' },
+  { id: 'orange', hex: '#b8743a' },
+  { id: 'yellow', hex: '#c9a85a' },
+  { id: 'green', hex: '#5f6e3a' },
+  { id: 'teal', hex: '#3f6b66' },
+  { id: 'blue', hex: '#3f5873' },
+  { id: 'purple', hex: '#5e4a63' },
+  { id: 'pink', hex: '#b07a74' },
+  { id: 'brown', hex: '#6b4a33' },
+  { id: 'gray', hex: '#6e6e68' },
 ];
 
 export const CARD_TYPES = ['good', 'bad', 'idea'] as const;
