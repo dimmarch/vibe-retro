@@ -74,7 +74,6 @@ export function aimTargets<T extends { userData: { interact?: unknown } }>(
   list: T[],
   opts: { voteMode: boolean; holdingLog: boolean },
 ): T[] {
-  if (opts.voteMode && opts.holdingLog) return list;
   return list.filter((o) => {
     const t = o.userData.interact;
     if (typeof t !== 'string') return true;

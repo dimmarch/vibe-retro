@@ -201,7 +201,7 @@ describe('aimTargets', () => {
     expect(tags(aimTargets(list, { voteMode: false, holdingLog: false }))).toEqual(['board', 'table:bad', 'seat:L0S0']);
   });
   it('keeps card hitboxes in vote mode', () => {
-    expect(aimTargets(list, { voteMode: true, holdingLog: true })).toBe(list);
+    expect(tags(aimTargets(list, { voteMode: true, holdingLog: false }))).toEqual(['board', 'card:a', 'table:bad', 'seat:L0S0']);
   });
 });
 
