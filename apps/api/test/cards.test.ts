@@ -108,9 +108,9 @@ describe('cards', () => {
 
   it('returns 404 for missing room / card and malformed ids', async () => {
     const { a, room } = await setup();
-    expect((await addCard('Zzzzzzzz', a.id)).statusCode).toBe(404);
+    expect((await addCard('zzzzzz', a.id)).statusCode).toBe(404);
     expect((await addCard('bad', a.id)).statusCode).toBe(404);
-    expect((await app.inject({ method: 'GET', url: '/api/rooms/Zzzzzzzz/cards' })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'GET', url: '/api/rooms/zzzzzz/cards' })).statusCode).toBe(404);
     const h = { 'x-user-id': a.id };
     const missing = randomUUID();
     expect(

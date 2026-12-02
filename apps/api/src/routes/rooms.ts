@@ -1,13 +1,12 @@
 import type { FastifyInstance } from 'fastify';
 import { desc, eq } from 'drizzle-orm';
-import { CreateRoomBody, type RecentRoomDto, type RoomDto, type RoomSettings } from '@campfire/shared';
+import { CreateRoomBody, ROOM_ID_RE, type RecentRoomDto, type RoomDto, type RoomSettings } from '@campfire/shared';
 import { requireUserId } from '../app';
 import { roomAdmins, roomVisits, rooms, users } from '../db/schema';
 import { HttpError } from '../errors';
 import { newRoomId } from '../services/ids';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const ROOM_ID_RE = /^[0-9A-Za-z]{8}$/;
 const RECENT_LIMIT = 10;
 
 export const toRoomSettings = (row: typeof rooms.$inferSelect): RoomSettings => ({

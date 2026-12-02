@@ -159,7 +159,7 @@ describe('export route', () => {
 
     expect((await app.inject({ url: `/api/rooms/${room.id}/export?format=pdf` })).statusCode).toBe(400);
     expect((await app.inject({ url: `/api/rooms/${room.id}/export` })).statusCode).toBe(400);
-    const missing = await app.inject({ url: '/api/rooms/zzzzzzzz/export?format=md' });
+    const missing = await app.inject({ url: '/api/rooms/zzzzzz/export?format=md' });
     expect(missing.statusCode).toBe(404);
     expect(missing.json()).toEqual({ error: 'Комната не найдена' });
     expect((await app.inject({ url: '/api/rooms/bad/export?format=md' })).statusCode).toBe(404);

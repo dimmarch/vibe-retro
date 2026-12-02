@@ -1,13 +1,13 @@
 import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
-import { GrantPinsBody, RoomSettingsBody, VotingBody, type VoteResponse } from '@campfire/shared';
+import { GrantPinsBody, ROOM_ID_RE, RoomSettingsBody, VotingBody, type VoteResponse } from '@campfire/shared';
 import { requireUserId } from '../app';
 import { cards, roomPins, rooms, users } from '../db/schema';
 import { HttpError } from '../errors';
 import type { Db } from '../db/client';
 import { castVote, getPinsState, grantPins, retractVote, takePins } from '../services/pins';
 import { assertNotBanned, requireRoomAdmin } from './admin';
-import { ROOM_ID_RE, toRoomDto, toRoomSettings } from './rooms';
+import { toRoomDto, toRoomSettings } from './rooms';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NO_ROOM = 'Комната не найдена';

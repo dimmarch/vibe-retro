@@ -1,9 +1,8 @@
 import { randomInt } from 'node:crypto';
-
-const ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+import { ROOM_ID_ALPHABET, ROOM_ID_LENGTH } from '@campfire/shared';
 
 export function newRoomId(): string {
   let id = '';
-  for (let i = 0; i < 8; i++) id += ALPHABET[randomInt(ALPHABET.length)];
+  for (let i = 0; i < ROOM_ID_LENGTH; i++) id += ROOM_ID_ALPHABET[randomInt(ROOM_ID_ALPHABET.length)];
   return id;
 }

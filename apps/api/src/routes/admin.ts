@@ -1,10 +1,9 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { and, eq } from 'drizzle-orm';
-import { BanBody, SetAdminBody } from '@campfire/shared';
+import { BanBody, ROOM_ID_RE, SetAdminBody } from '@campfire/shared';
 import { requireUserId, type Moderator } from '../app';
 import { roomAdmins, rooms } from '../db/schema';
 import { HttpError } from '../errors';
-import { ROOM_ID_RE } from './rooms';
 
 const NO_ROOM = 'Комната не найдена';
 

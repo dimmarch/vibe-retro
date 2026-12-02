@@ -1,11 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
-import type { RoomDto } from '@campfire/shared';
+import { ROOM_ID_RE, type RoomDto } from '@campfire/shared';
 import { rooms } from '../db/schema';
 import { HttpError } from '../errors';
 import { listRoomCards } from '../services/cards';
 import { contentDisposition, formatIsoDate, renderHtml, renderMarkdown } from '../services/export';
-import { ROOM_ID_RE, toRoomDto } from './rooms';
+import { toRoomDto } from './rooms';
 
 const FORMATS = {
   md: { ext: 'md', type: 'text/markdown; charset=utf-8', render: renderMarkdown },

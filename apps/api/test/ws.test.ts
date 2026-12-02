@@ -360,7 +360,7 @@ describe('websocket hub', () => {
 
   it('closes with 4404 for an unknown room, unknown user or malformed ids', async () => {
     const { a, room } = await setup();
-    expect((await open('ZZZZZZZZ', a.id).closed).code).toBe(4404);
+    expect((await open('zzzzzz', a.id).closed).code).toBe(4404);
     expect((await open(room.id, '00000000-0000-4000-8000-000000000000').closed).code).toBe(4404);
     expect((await open('bad!', 'nope').closed).code).toBe(4404);
   });

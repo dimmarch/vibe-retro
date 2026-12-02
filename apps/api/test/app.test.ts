@@ -59,7 +59,7 @@ describe('loadConfig', () => {
 });
 
 describe('newRoomId', () => {
-  it('is 8 base62 chars', () => {
-    for (let i = 0; i < 50; i++) expect(newRoomId()).toMatch(/^[0-9A-Za-z]{8}$/);
+  it('is 6 lowercase base36 chars', () => {
+    for (let i = 0; i < 200; i++) expect(newRoomId()).toMatch(/^[0-9a-z]{6}$/);
   });
 });

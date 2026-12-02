@@ -65,3 +65,8 @@ export const CLOSE_BANNED = 4403;
 /** Pin spots drawn per unit on the 3D board (visual only; the vote limit is settings.maxVotesPerCard). */
 export const MAX_VOTES_PER_UNIT = 10;
 export const INVENTORY_SLOTS = 4;
+
+/** Room ids: short, lowercase and digits only, so links are easy to read and type. */
+export const ROOM_ID_LENGTH = 6;
+export const ROOM_ID_ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyz';
+export const ROOM_ID_RE = /^[0-9a-z]{6}$/;

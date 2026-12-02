@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { eq } from 'drizzle-orm';
-import { CreateCardBody, MergeStacksBody, UpdateCardBody } from '@campfire/shared';
+import { CreateCardBody, MergeStacksBody, ROOM_ID_RE, UpdateCardBody } from '@campfire/shared';
 import { requireUserId } from '../app';
 import { cards, rooms } from '../db/schema';
 import { HttpError } from '../errors';
@@ -9,7 +9,6 @@ import { getPinsState, voterIds } from '../services/pins';
 import { getCardWithAuthor, getCardsWithAuthor, listRoomCards } from '../services/cards';
 import { detachCard, lockStacks, mergeStacks, moveToTop, unstackCard } from '../services/stacks';
 import { assertNotBanned, requireRoomAdmin } from './admin';
-import { ROOM_ID_RE } from './rooms';
 import { assertCardsEditable } from './voting';
 
 export { toCardDto, listRoomCards } from '../services/cards';

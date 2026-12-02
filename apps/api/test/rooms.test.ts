@@ -70,7 +70,9 @@ describe('rooms', () => {
     const res = await mkRoom(u.id, 'Ретро спринта 1');
     expect(res.statusCode).toBe(201);
     const room = res.json<RoomDto>();
-    expect(room.id).toMatch(/^[0-9A-Za-z]{8}$/);
+    expect(room.id).toMatch(/^[0-9a-z]{6}$/);
+    const upper = await app.inject({ method: 'GET', url: `/api/rooms/${room.id.toUpperCase()}` });
+    if (/[a-z]/.test(room.id)) expect(upper.statusCode).toBe(404);
     const got = await app.inject({ method: 'GET', url: `/api/rooms/${room.id}` });
     expect(got.statusCode).toBe(200);
     expect(got.json()).toEqual(room);
@@ -88,7 +90,7 @@ describe('rooms', () => {
   });
 
   it('returns 404 for unknown and malformed room ids', async () => {
-    for (const id of ['Zzzzzzzz', 'bad', 'bad!!!!!', 'toolongroomid']) {
+    for (const id of ['zzzzzz', 'AbCd1234', 'ABC123', 'bad', 'bad!!!', 'toolongroomid']) {
       const res = await app.inject({ method: 'GET', url: `/api/rooms/${id}` });
       expect(res.statusCode).toBe(404);
       expect(res.json()).toEqual({ error: 'Комната не найдена' });
