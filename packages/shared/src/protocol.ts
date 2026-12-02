@@ -5,7 +5,8 @@ import type { Avatar } from './schemas';
 
 export type UserDto = { id: string; name: string; avatar: Avatar; outfit: Outfit };
 /** A photo in the shared gallery. */
-export type GalleryPhotoDto = { ref: string; authorId: string };
+/** `mine`: the caller (X-User-Id) authored it. Author ids are never sent: a user id is the login credential. */
+export type GalleryPhotoDto = { ref: string; mine: boolean };
 export type RoomSettings = { pinsPerUser: number; maxVotesPerCard: number; oneVotePerCard: boolean };
 /** cardId -> how many pins the current user has put on it. Only ever sent to that user. */
 export type MyVotes = Record<string, number>;

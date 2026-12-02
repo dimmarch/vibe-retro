@@ -11,6 +11,7 @@ import { HttpError } from '../errors';
 import { UPLOAD_REF_RE } from '../services/gallery';
 import { processPhoto } from '../services/photo';
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 export async function photoRoutes(api: FastifyInstance): Promise<void> {
@@ -46,13 +47,18 @@ export async function photoRoutes(api: FastifyInstance): Promise<void> {
     return reply.status(201).send({ ref });
   });
 
-  api.get('/photos', async () => {
+  api.get('/photos', async (req) => {
+    const header = req.headers['x-user-id'];
+    const raw = Array.isArray(header) ? header[0] : header;
+    const callerId = raw && UUID_RE.test(raw) ? raw.toLowerCase() : null;
     const rows = await api.deps.db
       .select({ ref: photos.ref, authorId: photos.authorId })
       .from(photos)
       .where(isNull(photos.deletedAt))
       .orderBy(desc(photos.createdAt), desc(photos.ref));
-    return { photos: rows satisfies GalleryPhotoDto[] };
+    // Author ids never leave the server: a user id is the login credential.
+    const list: GalleryPhotoDto[] = rows.map((r) => ({ ref: r.ref, mine: r.authorId === callerId }));
+    return { photos: list };
   });
 
   api.delete<{ Params: { ref: string } }>('/photos/:ref', async (req, reply) => {

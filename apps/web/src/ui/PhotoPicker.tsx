@@ -5,7 +5,6 @@ type Props = {
   gallery: GalleryPhotoDto[];
   /** An upload outside the gallery (fresh or worn), shown first and never deletable here. */
   extraUpload: string | null;
-  myId: string | null;
   selected: Avatar | null;
   uploading: boolean;
   uploadError: string | null;
@@ -20,7 +19,6 @@ export function PhotoPicker({
   presets,
   gallery,
   extraUpload,
-  myId,
   selected,
   uploading,
   uploadError,
@@ -32,7 +30,7 @@ export function PhotoPicker({
     ...(extraUpload ? [{ avatar: { kind: 'upload' as const, ref: extraUpload }, deletable: false }] : []),
     ...gallery.map((p) => ({
       avatar: { kind: 'upload' as const, ref: p.ref },
-      deletable: myId !== null && p.authorId === myId,
+      deletable: p.mine,
     })),
     ...presets.map((ref) => ({ avatar: { kind: 'preset' as const, ref }, deletable: false })),
   ];

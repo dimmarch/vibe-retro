@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
-import type { UserDto } from '@campfire/shared';
+import type { GalleryPhotoDto, UserDto } from '@campfire/shared';
 import type { Config } from '../src/config';
 import type { Db } from '../src/db/client';
 import { photos, users } from '../src/db/schema';
@@ -126,22 +126,51 @@ describe('photo gallery publication', () => {
       const b = uploadFile();
       const c = uploadFile();
       const author = await createUser(upload(a));
-      await db.update(photos).set({ createdAt: new Date('2030-01-01') }).where(eq(photos.ref, a));
+      await db.update(photos).set({ createdAt: new Date('2100-01-01') }).where(eq(photos.ref, a));
       await patch(author, { avatar: upload(b) });
-      await db.update(photos).set({ createdAt: new Date('2030-01-03') }).where(eq(photos.ref, b));
+      await db.update(photos).set({ createdAt: new Date('2100-01-03') }).where(eq(photos.ref, b));
       await patch(author, { avatar: upload(c) });
-      await db.update(photos).set({ createdAt: new Date('2030-01-02') }).where(eq(photos.ref, c));
-      const res = await list();
+      await db.update(photos).set({ createdAt: new Date('2100-01-02') }).where(eq(photos.ref, c));
+      const res = await list(author);
       expect(res.statusCode).toBe(200);
-      const refs = res.json<{ photos: { ref: string; authorId: string }[] }>().photos;
+      const refs = res.json<{ photos: GalleryPhotoDto[] }>().photos;
       expect(refs.slice(0, 3)).toEqual([
-        { ref: b, authorId: author },
-        { ref: c, authorId: author },
-        { ref: a, authorId: author },
+        { ref: b, mine: true },
+        { ref: c, mine: true },
+        { ref: a, mine: true },
       ]);
       await db.update(photos).set({ deletedAt: new Date() }).where(eq(photos.ref, c));
       const after = (await list()).json<{ photos: { ref: string }[] }>().photos.map((p) => p.ref);
       expect(after).not.toContain(c);
+    });
+
+    it('marks only the caller\'s photos as mine and never exposes author ids', async () => {
+      const own = uploadFile();
+      const foreign = uploadFile();
+      const me = await createUser(upload(own));
+      const other = await createUser(upload(foreign));
+      const res = await list(me);
+      expect(res.statusCode).toBe(200);
+      const body = res.json<{ photos: GalleryPhotoDto[] }>();
+      expect(res.body).not.toContain(other);
+      expect(res.body).not.toContain('authorId');
+      for (const p of body.photos) expect(Object.keys(p).sort()).toEqual(['mine', 'ref']);
+      expect(body.photos.find((p) => p.ref === own)).toEqual({ ref: own, mine: true });
+      expect(body.photos.find((p) => p.ref === foreign)).toEqual({ ref: foreign, mine: false });
+      expect(body.photos.filter((p) => p.mine).every((p) => p.ref !== foreign)).toBe(true);
+    });
+
+    it('lists every photo as not mine without a valid user', async () => {
+      const ref = uploadFile();
+      const author = await createUser(upload(ref));
+      for (const id of [undefined, 'not-a-uuid', randomUUID()]) {
+        const res = await list(id);
+        expect(res.statusCode).toBe(200);
+        const body = res.json<{ photos: GalleryPhotoDto[] }>();
+        expect(body.photos.length).toBeGreaterThan(0);
+        expect(body.photos.every((p) => p.mine === false)).toBe(true);
+        expect(res.body).not.toContain(author);
+      }
     });
 
     it('lets the author remove a photo; the file is still served', async () => {

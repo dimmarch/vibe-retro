@@ -42,7 +42,6 @@ function IntroForm({ mode, onDone }: { mode: Mode; onDone(user: UserDto): void }
   const [gearSeed, setGearSeed] = useState<string | null>(() =>
     current ? (current.outfit.gearSeed ?? null) : newGearSeed(),
   );
-  const myId = useIdentity.getState().userId;
   const [presets, setPresets] = useState<string[]>([]);
   const [gallery, setGallery] = useState<GalleryPhotoDto[]>([]);
   // An upload to keep in the grid even when the gallery lacks it: the fresh one, or the worn one removed from the gallery.
@@ -160,7 +159,6 @@ function IntroForm({ mode, onDone }: { mode: Mode; onDone(user: UserDto): void }
           presets={presets}
           gallery={gallery}
           extraUpload={extraUpload}
-          myId={myId}
           selected={avatar}
           uploading={uploading}
           uploadError={uploadError}

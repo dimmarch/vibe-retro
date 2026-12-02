@@ -109,7 +109,7 @@ describe('IntroModal', () => {
   });
 
   it('shows every face in one grid, uploads first', async () => {
-    vi.mocked(api.galleryPhotos).mockResolvedValue({ photos: [{ ref: 'g1.webp', authorId: 'x' }] });
+    vi.mocked(api.galleryPhotos).mockResolvedValue({ photos: [{ ref: 'g1.webp', mine: false }] });
     vi.mocked(api.presetPhotos).mockResolvedValue({ ids: ['p1', 'p2'] });
     render(<IntroModal open mode="create" onDone={vi.fn()} />);
     const first = await screen.findByRole('button', { name: 'Фото 1' });
@@ -128,8 +128,8 @@ describe('IntroModal', () => {
     useIdentity.setState({ userId: 'me', user: null, status: 'anonymous' });
     vi.mocked(api.galleryPhotos).mockResolvedValue({
       photos: [
-        { ref: 'g1.webp', authorId: 'me' },
-        { ref: 'g2.webp', authorId: 'other' },
+        { ref: 'g1.webp', mine: true },
+        { ref: 'g2.webp', mine: false },
       ],
     });
     render(<IntroModal open mode="create" onDone={vi.fn()} />);
@@ -140,7 +140,7 @@ describe('IntroModal', () => {
   it('removes my photo after confirming', async () => {
     const user = userEvent.setup();
     useIdentity.setState({ userId: 'me', user: null, status: 'anonymous' });
-    vi.mocked(api.galleryPhotos).mockResolvedValue({ photos: [{ ref: 'g1.webp', authorId: 'me' }] });
+    vi.mocked(api.galleryPhotos).mockResolvedValue({ photos: [{ ref: 'g1.webp', mine: true }] });
     vi.mocked(api.presetPhotos).mockResolvedValue({ ids: ['p1'] });
     render(<IntroModal open mode="create" onDone={vi.fn()} />);
     await user.click(await screen.findByRole('button', { name: 'Удалить фото' }));
@@ -160,7 +160,7 @@ describe('IntroModal', () => {
   it('shows the error when deleting a photo fails', async () => {
     const user = userEvent.setup();
     useIdentity.setState({ userId: 'me', user: null, status: 'anonymous' });
-    vi.mocked(api.galleryPhotos).mockResolvedValue({ photos: [{ ref: 'g1.webp', authorId: 'me' }] });
+    vi.mocked(api.galleryPhotos).mockResolvedValue({ photos: [{ ref: 'g1.webp', mine: true }] });
     vi.mocked(api.deletePhoto).mockRejectedValue(new ApiError(403, 'Нельзя удалить чужое фото'));
     render(<IntroModal open mode="create" onDone={vi.fn()} />);
     await user.click(await screen.findByRole('button', { name: 'Удалить фото' }));
@@ -173,7 +173,7 @@ describe('IntroModal', () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
     useIdentity.setState({ userId: 'me', user: null, status: 'anonymous' });
-    vi.mocked(api.galleryPhotos).mockResolvedValue({ photos: [{ ref: 'g1.webp', authorId: 'me' }] });
+    vi.mocked(api.galleryPhotos).mockResolvedValue({ photos: [{ ref: 'g1.webp', mine: true }] });
     render(<IntroModal open mode="create" onDone={vi.fn()} onClose={onClose} />);
     await user.click(await screen.findByRole('button', { name: 'Удалить фото' }));
     expect(screen.getByRole('dialog', { name: /Убрать фото/ })).toBeInTheDocument();
