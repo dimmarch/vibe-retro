@@ -120,7 +120,8 @@ describe('websocket hub', () => {
     const { c: ca, welcome } = await join(room.id, a.id);
     expect(welcome.self.user.id).toBe(a.id);
     expect(welcome.self.seatId).not.toBeNull();
-    expect(welcome).toMatchObject({ voting: false, sortByVotes: false, pins: null });
+    expect(welcome).toMatchObject({ voting: false, sortByVotes: false, pins: null, myVotes: {} });
+    expect(welcome.settings).toEqual({ pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false });
     expect(welcome.self.held).toBeNull();
     expect(welcome.seats[welcome.self.seatId!]).toBe(a.id);
 

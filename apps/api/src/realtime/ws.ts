@@ -5,7 +5,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { CLOSE_BANNED, ClientMessageSchema, type ServerMessage } from '@campfire/shared';
 import type { Db } from '../db/client';
 import { roomVisits, rooms, users } from '../db/schema';
-import { ROOM_ID_RE } from '../routes/rooms';
+import { ROOM_ID_RE, toRoomSettings } from '../routes/rooms';
 import { toUserDto } from '../routes/users';
 import { getPinsState } from '../services/pins';
 import type { PresenceHub } from './hub';
@@ -76,7 +76,7 @@ export function attachWs(app: FastifyInstance, hub: PresenceHub, db: Db): void {
       return;
     }
     const [[roomRow], [userRow]] = await Promise.all([
-      db.select({ id: rooms.id, adminId: rooms.adminId, voting: rooms.voting, sortByVotes: rooms.sortByVotes }).from(rooms).where(eq(rooms.id, roomId)).limit(1),
+      db.select().from(rooms).where(eq(rooms.id, roomId)).limit(1),
       db.select().from(users).where(eq(users.id, userId)).limit(1),
     ]);
     if (!roomRow || !userRow) {
@@ -102,7 +102,7 @@ export function attachWs(app: FastifyInstance, hub: PresenceHub, db: Db): void {
     if (ws.readyState !== WebSocket.OPEN) return;
     if (rejectIfBanned()) return;
     // Fetched before join: join → addConn → welcome → listener registration must stay synchronous.
-    const { pins } = await getPinsState(db, roomId, userId);
+    const { pins, myVotes } = await getPinsState(db, roomId, userId);
     if (ws.readyState !== WebSocket.OPEN) return;
     if (rejectIfBanned()) return;
 
@@ -129,6 +129,8 @@ export function attachWs(app: FastifyInstance, hub: PresenceHub, db: Db): void {
       voting: roomRow.voting,
       sortByVotes: roomRow.sortByVotes,
       pins,
+      myVotes,
+      settings: toRoomSettings(roomRow),
       ...presence.snapshot(),
     });
     // participant_joined is an upsert on the client: on a rejoin within grace it flips the user back online.

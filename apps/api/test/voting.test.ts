@@ -12,11 +12,12 @@ describe('voting', () => {
   let app: FastifyInstance;
   let db: Db;
   let broadcasts: { roomId: string; msg: ServerMessage }[];
+  let direct: { roomId: string; userId: string; msg: ServerMessage }[];
   const banned = new Set<string>();
   beforeAll(async () => {
     const hub = new PresenceHub({ tickHz: 50, graceMs: 200 });
     hub.bannedUntil = (_roomId, userId) => (banned.has(userId) ? Date.now() + 60_000 : null);
-    ({ app, db, broadcasts } = await buildTestApp({}, { moderator: hub }));
+    ({ app, db, broadcasts, direct } = await buildTestApp({}, { moderator: hub }));
   });
   afterAll(() => app.close());
 
@@ -505,6 +506,110 @@ describe('voting', () => {
     expect((await patch(card.id, b.id, { text: 'new' })).statusCode).toBe(200);
     expect((await patch(card.id, b.id, { type: 'good' })).statusCode).toBe(200);
     expect((await patch(card.id, a.id, { type: 'bad' })).statusCode).toBe(200);
+  });
+
+  const patchSettings = (roomId: string, userId: string, payload: Record<string, unknown>) =>
+    app.inject({ method: 'PATCH', url: `/api/rooms/${roomId}/settings`, headers: { 'x-user-id': userId }, payload });
+  const grant = (roomId: string, userId: string, payload: Record<string, unknown>) =>
+    app.inject({ method: 'POST', url: `/api/rooms/${roomId}/pins/grant`, headers: { 'x-user-id': userId }, payload });
+  const retract = (cardId: string, userId: string) =>
+    app.inject({ method: 'DELETE', url: `/api/cards/${cardId}/vote`, headers: { 'x-user-id': userId } });
+
+  it('settings: non-admin 403, invalid 400', async () => {
+    const { a, b, room } = await votingRoom();
+    expect((await patchSettings(room.id, b.id, { pinsPerUser: 5 })).statusCode).toBe(403);
+    expect((await patchSettings(room.id, a.id, { pinsPerUser: 0 })).statusCode).toBe(400);
+    expect((await patchSettings(room.id, a.id, {})).statusCode).toBe(400);
+  });
+
+  it('settings: admin updates, broadcasts settings_changed and sends pins_changed to box holders', async () => {
+    const { a, b, room } = await votingRoom();
+    const card = await addCard(room.id, a.id);
+    await vote(card.id, a.id);
+    await takePins(room.id, b.id);
+    direct.length = 0;
+    const res = await patchSettings(room.id, a.id, { pinsPerUser: 5, oneVotePerCard: true });
+    expect(res.statusCode).toBe(200);
+    const settings = { pinsPerUser: 5, maxVotesPerCard: 10, oneVotePerCard: true };
+    expect(res.json<RoomDto>().settings).toEqual(settings);
+    expect(broadcasts.at(-1)).toEqual({ roomId: room.id, msg: { t: 'settings_changed', settings } });
+    expect(direct).toContainEqual({ roomId: room.id, userId: a.id, msg: { t: 'pins_changed', pins: 4, myVotes: { [card.id]: 1 } } });
+    expect(direct).toContainEqual({ roomId: room.id, userId: b.id, msg: { t: 'pins_changed', pins: 5, myVotes: {} } });
+    expect(direct).toHaveLength(2);
+  });
+
+  it('grant: non-admin 403, unknown user 404', async () => {
+    const { a, b, room } = await votingRoom();
+    expect((await grant(room.id, b.id, { userId: b.id, amount: 2 })).statusCode).toBe(403);
+    const res = await grant(room.id, a.id, { userId: '00000000-0000-4000-8000-000000000000', amount: 2 });
+    expect(res.statusCode).toBe(404);
+    expect(res.json()).toEqual({ error: 'Пользователь не найден' });
+    expect((await grant(room.id, a.id, { userId: b.id, amount: 0 })).statusCode).toBe(400);
+  });
+
+  it('grant: target without a box gets box plus bonus, then cannot take it again', async () => {
+    const { a, b, room } = await votingRoom();
+    direct.length = 0;
+    const res = await grant(room.id, a.id, { userId: b.id, amount: 2 });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ pins: 5 });
+    expect(direct).toEqual([{ roomId: room.id, userId: b.id, msg: { t: 'pins_changed', pins: 5, myVotes: {} } }]);
+    const again = await takePins(room.id, b.id);
+    expect(again.statusCode).toBe(409);
+    expect(again.json()).toEqual({ error: 'Булавки уже взяты' });
+  });
+
+  it('grant: bonus stacks on an existing box', async () => {
+    const { a, room } = await votingRoom();
+    expect((await grant(room.id, a.id, { userId: a.id, amount: 2 })).json()).toEqual({ pins: 5 });
+    expect((await grant(room.id, a.id, { userId: a.id, amount: 3 })).json()).toEqual({ pins: 8 });
+  });
+
+  it('DELETE vote: outside voting is 409', async () => {
+    const { a, room } = await votingRoom();
+    const card = await addCard(room.id, a.id);
+    await vote(card.id, a.id);
+    await setVoting(room.id, a.id, { voting: false });
+    const res = await retract(card.id, a.id);
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toEqual({ error: 'Голосование не идёт' });
+  });
+
+  it('DELETE vote: gives the pin back and broadcasts votes_changed', async () => {
+    const { a, room } = await votingRoom();
+    const card = await addCard(room.id, a.id);
+    await vote(card.id, a.id);
+    const res = await retract(card.id, a.id);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ pins: 3, votes: 0, myVotes: {} });
+    expect(broadcasts.at(-1)).toEqual({ roomId: room.id, msg: { t: 'votes_changed', cards: [{ id: card.id, votes: 0 }] } });
+  });
+
+  it('DELETE vote on the stack top takes the vote from the lower card', async () => {
+    const { a, room } = await votingRoom();
+    const top = await addCard(room.id, a.id, 'top');
+    const low = await addCard(room.id, a.id, 'low');
+    await vote(low.id, a.id);
+    expect((await merge(room.id, a.id, low.id, top.id)).statusCode).toBe(200);
+    const res = await retract(top.id, a.id);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ pins: 3, votes: 0, myVotes: {} });
+    expect(broadcasts.at(-1)!.msg).toEqual({ t: 'votes_changed', cards: [{ id: low.id, votes: 0 }] });
+  });
+
+  it('deleting a voted card returns pins to every voter and tells them', async () => {
+    const { a, b, room } = await votingRoom();
+    await takePins(room.id, b.id);
+    const card = await addCard(room.id, a.id);
+    await vote(card.id, a.id);
+    await vote(card.id, b.id);
+    await vote(card.id, b.id);
+    direct.length = 0;
+    expect((await del(card.id, a.id)).statusCode).toBe(204);
+    expect(direct).toContainEqual({ roomId: room.id, userId: a.id, msg: { t: 'pins_changed', pins: 3, myVotes: {} } });
+    expect(direct).toContainEqual({ roomId: room.id, userId: b.id, msg: { t: 'pins_changed', pins: 3, myVotes: {} } });
+    expect(direct).toHaveLength(2);
+    expect(await getPinsState(db, room.id, b.id)).toEqual({ pins: 3, myVotes: {} });
   });
 });
 

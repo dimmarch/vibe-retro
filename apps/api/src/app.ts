@@ -17,6 +17,8 @@ import { votingRoutes } from './routes/voting';
 
 export interface Broadcaster {
   broadcast(roomId: string, msg: ServerMessage): void;
+  /** Direct message to one user's connections in the room; a no-op if they are not connected. */
+  sendToUser(roomId: string, userId: string, msg: ServerMessage): void;
 }
 
 export interface Moderator {

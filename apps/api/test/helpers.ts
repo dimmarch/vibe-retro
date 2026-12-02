@@ -22,8 +22,10 @@ export async function buildTestApp(
   const config: Config = { ...loadConfig({}), uploadsDir, presetsDir, ...overrides };
   const { db, close: closeDb } = deps.pgUrl ? await createPgDb(deps.pgUrl) : await createMemoryDb();
   const broadcasts: { roomId: string; msg: ServerMessage }[] = [];
+  const direct: { roomId: string; userId: string; msg: ServerMessage }[] = [];
   const broadcaster: Broadcaster = deps.broadcaster ?? {
     broadcast: (roomId, msg) => void broadcasts.push({ roomId, msg }),
+    sendToUser: (roomId, userId, msg) => void direct.push({ roomId, userId, msg }),
   };
   const userUpdates: UserDto[] = [];
   const onUserUpdated = deps.onUserUpdated ?? ((u: UserDto) => void userUpdates.push(u));
@@ -32,5 +34,5 @@ export async function buildTestApp(
   app.addHook('onClose', async () => {
     await closeDb();
   });
-  return { app, db, broadcasts, config, userUpdates };
+  return { app, db, broadcasts, direct, config, userUpdates };
 }

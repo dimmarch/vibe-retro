@@ -30,7 +30,7 @@ describe('unexpected errors', () => {
       {
         config: loadConfig({}),
         db,
-        broadcaster: { broadcast() {} },
+        broadcaster: { broadcast() {}, sendToUser() {} },
         moderator: new PresenceHub({ tickHz: 50, graceMs: 200 }),
       },
       { logger: { level: 'error', stream } },

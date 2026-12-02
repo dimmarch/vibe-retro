@@ -5,6 +5,7 @@ import { CreateCardBody, MergeStacksBody, UpdateCardBody } from '@campfire/share
 import { requireUserId } from '../app';
 import { cards, rooms } from '../db/schema';
 import { HttpError } from '../errors';
+import { getPinsState, voterIds } from '../services/pins';
 import { getCardWithAuthor, getCardsWithAuthor, listRoomCards } from '../services/cards';
 import { detachCard, lockStacks, mergeStacks, moveToTop, unstackCard } from '../services/stacks';
 import { assertNotBanned, requireRoomAdmin } from './admin';
@@ -100,20 +101,26 @@ export async function cardRoutes(api: FastifyInstance): Promise<void> {
     const [existing] = await db.select({ roomId: cards.roomId }).from(cards).where(eq(cards.id, id)).limit(1);
     if (!existing) throw new HttpError(404, NO_CARD);
     assertNotBanned(moderator, existing.roomId, userId);
-    const { roomId, collapsed } = await db.transaction(async (tx) => {
+    const { roomId, collapsed, voters } = await db.transaction(async (tx) => {
       // Checked under the card's row lock, so a vote landing meanwhile cannot slip past.
       const card = (await lockStacks(tx, [id])).find((r) => r.id === id);
       if (!card) throw new HttpError(404, NO_CARD);
       await assertVotesEditable(tx, userId, card);
+      // Collected before the delete cascades the votes away.
+      const voters = await voterIds(tx, [id]);
       // Detaching first dissolves a stack that would be left with a single card.
       const ids = await detachCard(tx, userId, id);
       const [row] = await tx.delete(cards).where(eq(cards.id, id)).returning({ roomId: cards.roomId });
       if (!row) throw new HttpError(404, NO_CARD);
-      return { roomId: row.roomId, collapsed: ids.filter((x) => x !== id) };
+      return { roomId: row.roomId, collapsed: ids.filter((x) => x !== id), voters };
     });
     broadcaster.broadcast(roomId, { t: 'card_deleted', cardId: id });
     if (collapsed.length > 0) {
       broadcaster.broadcast(roomId, { t: 'cards_updated', cards: await getCardsWithAuthor(db, collapsed) });
+    }
+    // Votes on the deleted card are gone, so the voters' pins are back.
+    for (const voterId of voters) {
+      broadcaster.sendToUser(roomId, voterId, { t: 'pins_changed', ...(await getPinsState(db, roomId, voterId)) });
     }
     return reply.status(204).send();
   });

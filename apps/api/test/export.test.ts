@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import type { CardDto, RoomDto, UserDto } from '@campfire/shared';
+import { DEFAULT_ROOM_SETTINGS, type CardDto, type RoomDto, type UserDto } from '@campfire/shared';
 import { formatTime, renderHtml, renderMarkdown, type ExportData } from '../src/services/export';
 import { buildTestApp } from './helpers';
 
@@ -18,7 +18,7 @@ const mkCard = (id: string, type: CardDto['type'], text: string, author: string,
 });
 
 const fixture = (cards: CardDto[], tz = 'Europe/Moscow'): ExportData => ({
-  room: { id: 'room0001', name: 'Ретро спринта', adminId: 'u-admin', voting: false, sortByVotes: false, createdAt: '2026-12-01T09:00:00.000Z' },
+  room: { id: 'room0001', name: 'Ретро спринта', adminId: 'u-admin', voting: false, sortByVotes: false, settings: DEFAULT_ROOM_SETTINGS, createdAt: '2026-12-01T09:00:00.000Z' },
   cards,
   exportedAt: new Date('2026-12-01T10:30:00Z'),
   tz,

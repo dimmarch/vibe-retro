@@ -71,7 +71,7 @@ export class PresenceHub implements Broadcaster, Moderator {
     return (this.opts.now ?? Date.now)();
   }
 
-  private sendToUser(roomId: string, userId: string, msg: ServerMessage): void {
+  sendToUser(roomId: string, userId: string, msg: ServerMessage): void {
     for (const c of this.conns.get(roomId)?.values() ?? []) {
       if (c.userId === userId) c.send(msg);
     }

@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { desc, eq } from 'drizzle-orm';
-import { CreateRoomBody, type RecentRoomDto, type RoomDto } from '@campfire/shared';
+import { CreateRoomBody, type RecentRoomDto, type RoomDto, type RoomSettings } from '@campfire/shared';
 import { requireUserId } from '../app';
 import { roomVisits, rooms, users } from '../db/schema';
 import { HttpError } from '../errors';
@@ -10,12 +10,19 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export const ROOM_ID_RE = /^[0-9A-Za-z]{8}$/;
 const RECENT_LIMIT = 10;
 
+export const toRoomSettings = (row: typeof rooms.$inferSelect): RoomSettings => ({
+  pinsPerUser: row.pinsPerUser,
+  maxVotesPerCard: row.maxVotesPerCard,
+  oneVotePerCard: row.oneVotePerCard,
+});
+
 export const toRoomDto = (row: typeof rooms.$inferSelect): RoomDto => ({
   id: row.id,
   name: row.name,
   adminId: row.adminId,
   voting: row.voting,
   sortByVotes: row.sortByVotes,
+  settings: toRoomSettings(row),
   createdAt: row.createdAt.toISOString(),
 });
 
