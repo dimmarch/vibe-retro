@@ -13,6 +13,8 @@ export const LOG_CENTRE_Y = LOG_TOP - LOG.radius;
 export const TABLE_TOP_SIZE = { w: 1.6, d: 0.8 } as const;
 // Trees stop short of the backdrop silhouettes (from 34.5 m in): nothing is drawn behind them.
 const TREE = { count: 230, inner: 13, outer: 33, seed: 1337 };
+/** Minimum trunk-centre spacing (m) enforced in the front tree row (< 18 m). */
+const MIN_TREE_GAP = 1.8;
 /** Dark backdrop ring behind the forest (fog-coloured): no sky shows through between the far trees. */
 export const FOREST_WALL = { radius: 36, height: 9 };
 
@@ -374,7 +376,14 @@ export function forestLayout(): ForestLayout {
   for (let i = 0; i < TREE.count; i++) {
     const a = (i / TREE.count) * Math.PI * 2 + (r() - 0.5) * 0.25;
     // Denser near the clearing: the first row reads as a wall of trunks.
-    const d = TREE.inner + r() ** 1.6 * (TREE.outer - TREE.inner);
+    let d = TREE.inner + r() ** 1.6 * (TREE.outer - TREE.inner);
+    // Crowded front-row trunks slide deeper along their own ray until they clear their neighbours.
+    while (
+      d < 18 &&
+      trunks.some((t) => Math.hypot(t.x - Math.sin(a) * d, t.z - Math.cos(a) * d) < MIN_TREE_GAP)
+    ) {
+      d += 0.6;
+    }
     const x = Math.sin(a) * d;
     const z = Math.cos(a) * d;
     const yaw = (r() - 0.5) * 0.4;
