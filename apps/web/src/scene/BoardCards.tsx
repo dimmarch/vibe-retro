@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CanvasTexture, MeshBasicMaterial, NearestFilter, PlaneGeometry, SRGBColorSpace } from 'three';
-import { CARD_TYPE_COLORS, MAX_VOTES_PER_UNIT, type CardDto } from '@campfire/shared';
-import { useRoom } from '../state/room';
+import { CARD_TYPE_COLORS, groupStacks, MAX_VOTES_PER_UNIT, type CardDto } from '@campfire/shared';
+import { selectMyUnitVotes, useRoom } from '../state/room';
 import { BOARD_SURFACE, boardTextMaterial } from './Board';
 import { layoutBoard, type BoardItem } from './boardLayout';
 import { pinSpots, pinTilt } from './boardPins';
@@ -29,9 +29,14 @@ const PIN_SCALE = 0.7;
 const PIN_TILT = 0.5;
 const PIN_INSERT = 0.05;
 const PIN_DIR = [0, Math.sin(PIN_TILT), Math.cos(PIN_TILT)] as const;
+// My-vote frame (`card-mine:<topId>`): a warm plate just behind the top plate, this much wider per side (per card scale).
+const MINE_BORDER = 0.02;
+const MINE_DZ = OVERLAP_DZ / 2;
 
 const plane = new PlaneGeometry(1, 1);
 const hitboxMat = new MeshBasicMaterial({ visible: false });
+// Unlit and fog-free like the card text, so the frame reads from the far seats too.
+const mineMat = new MeshBasicMaterial({ color: '#ffb83d', fog: false, toneMapped: false });
 
 /** The «★ N» texture badge: only when the unit has more votes than pins can show. */
 const starBadge = (votes: number) => (votes > MAX_VOTES_PER_UNIT ? votes : 0);
@@ -229,6 +234,13 @@ export function BoardCards() {
   const sortByVotes = useRoom((s) => s.sortByVotes);
   const items = useMemo(() => layoutBoard(Object.values(cards), BOARD_SURFACE, { sortByVotes }), [cards, sortByVotes]);
   const entries = useCardMaterials(cards, items);
+  const myVotes = useRoom((s) => s.myVotes);
+  // Units (by top card id) holding at least one of my votes: framed, for my eyes only (myVotes is mine alone).
+  const mine = useMemo(() => {
+    const out = new Set<string>();
+    for (const u of groupStacks(Object.values(cards))) if (selectMyUnitVotes(myVotes, u) > 0) out.add(u.top.id);
+    return out;
+  }, [cards, myVotes]);
   const { width, height } = BOARD_SURFACE;
 
   return (
@@ -255,6 +267,15 @@ export function BoardCards() {
                 />
               );
             })}
+            {mine.has(it.id) && (
+              <mesh
+                name={`card-mine:${it.id}`}
+                geometry={plane}
+                material={mineMat}
+                position={[cx, cy, z - MINE_DZ]}
+                scale={[it.w + 2 * MINE_BORDER * it.scale, it.h + 2 * MINE_BORDER * it.scale, 1]}
+              />
+            )}
             <mesh geometry={plane} material={e.material} position={[cx, cy, z]} scale={[it.w, it.h, 1]} />
             <mesh
               geometry={plane}

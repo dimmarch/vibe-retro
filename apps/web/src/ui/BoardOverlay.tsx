@@ -13,7 +13,6 @@ import {
   CARD_TYPE_COLORS,
   CARD_TYPE_LABELS,
   groupStacks,
-  MAX_VOTES_PER_UNIT,
   orderStacks,
   photoUrl,
   type CardDto,
@@ -21,7 +20,7 @@ import {
   type CardType,
 } from '@campfire/shared';
 import { api } from '../api/client';
-import { selectIsAdmin, useRoom } from '../state/room';
+import { selectIsAdmin, selectMyUnitVotes, useRoom } from '../state/room';
 import { useUi } from '../state/ui';
 import { Button } from './Button';
 import { CardModalView, CardTextArea, cardTextValid, TypeSwitch } from './CardModal';
@@ -82,39 +81,65 @@ function CardFace({ card }: { card: CardDto }) {
   );
 }
 
-/** «★ N» (stack sum) and, while voting, the button that pins a vote on the stack's top card. */
-/** `tabIndex`: -1 for the enlarged copy's duplicate controls (keyboard users vote on the card itself). */
+const ALREADY_VOTED = 'Вы уже проголосовали';
+
+/** My votes in a unit (on any of its cards); > 0 marks the unit as mine (`board-card--mine`). */
+const useMyUnitVotes = (stack: CardStack) => useRoom((s) => selectMyUnitVotes(s.myVotes, stack));
+
+/** `board-card--mine` for a unit holding my vote. */
+const mineClass = (mine: number) => (mine > 0 ? ' board-card--mine' : '');
+
+/**
+ * «★ N» (stack sum) with «моих: N», and while voting the buttons that pin a vote on the stack's top card or take
+ * one of mine back (the server picks which card of the unit loses it).
+ * `tabIndex`: -1 for the enlarged copy's duplicate controls (keyboard users vote on the card itself).
+ */
 function VoteControls({ stack, tabIndex }: { stack: CardStack; tabIndex?: number }) {
   const voting = useRoom((s) => s.voting);
   const pins = useRoom((s) => s.pins);
+  const settings = useRoom((s) => s.settings);
+  const mine = useMyUnitVotes(stack);
   const [busy, setBusy] = useState(false);
   if (!voting && stack.votes <= 0) return null;
 
-  const vote = async () => {
+  const act = async (call: () => ReturnType<typeof api.vote>, fallback: string) => {
     setBusy(true);
     try {
-      const res = await api.vote(stack.top.id);
+      const res = await call();
       useRoom.getState().applyPins(res.pins, res.myVotes);
     } catch (e) {
-      useUi.getState().showToast(e instanceof Error && e.message ? e.message : 'Не удалось проголосовать');
+      useUi.getState().showToast(e instanceof Error && e.message ? e.message : fallback);
     } finally {
       setBusy(false);
     }
   };
+  const already = settings.oneVotePerCard && mine > 0;
 
   // Clicks and keys act on the vote, not on the card (which would open its editor).
   return (
     <div className="board-vote" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
       {stack.votes > 0 && <span className="board-vote-count">★ {stack.votes}</span>}
+      {mine > 0 && <span className="board-vote-mine">моих: {mine}</span>}
       {voting && pins === null && <span className="board-overlay-hint">Возьми булавки на столе</span>}
       {voting && pins !== null && (
         <Button
           className="btn-small"
           tabIndex={tabIndex}
-          disabled={pins <= 0 || stack.votes >= MAX_VOTES_PER_UNIT || busy}
-          onClick={() => void vote()}
+          title={already ? ALREADY_VOTED : undefined}
+          disabled={pins <= 0 || stack.votes >= settings.maxVotesPerCard || already || busy}
+          onClick={() => void act(() => api.vote(stack.top.id), 'Не удалось проголосовать')}
         >
           Проголосовать
+        </Button>
+      )}
+      {voting && mine > 0 && (
+        <Button
+          className="btn-small"
+          tabIndex={tabIndex}
+          disabled={busy}
+          onClick={() => void act(() => api.retractVote(stack.top.id), 'Не удалось забрать булавку')}
+        >
+          Забрать булавку
         </Button>
       )}
     </div>
@@ -269,6 +294,7 @@ function BoardOverlayView() {
   const roomId = useRoom((s) => s.room?.id);
   const voting = useRoom((s) => s.voting);
   const sortByVotes = useRoom((s) => s.sortByVotes);
+  const myVotes = useRoom((s) => s.myVotes);
   /** Open fan (hovered/focused stack), placed like the zoom popup so the column layout never shifts. */
   const [fan, setFan] = useState<Fan | null>(null);
   const closeFan = (id?: string) => setFan((f) => (id === undefined || f?.id === id ? null : f));
@@ -519,11 +545,12 @@ function BoardOverlayView() {
                     );
                   const { top } = stack;
                   const dropClass = dropTargetId === stack.id ? ' drop-target' : '';
+                  const mine = mineClass(selectMyUnitVotes(myVotes, stack));
                   if (stack.cards.length === 1)
                     return (
                       <div
                         key={stack.id}
-                        className={`board-card${dropClass}`}
+                        className={`board-card${mine}${dropClass}`}
                         role="button"
                         tabIndex={0}
                         style={colorStyle(top.type)}
@@ -566,7 +593,7 @@ function BoardOverlayView() {
                           />
                         ))}
                         <div
-                          className="board-card board-stack-top"
+                          className={`board-card board-stack-top${mine}`}
                           role="button"
                           tabIndex={0}
                           onClick={() => startEdit(top.id)}
@@ -646,7 +673,7 @@ function BoardOverlayView() {
         // Stands in for the card while it covers it: click opens the editor, the admin drags it, its vote row votes.
         // A duplicate for the pointer only: hidden from assistive tech, which uses the card itself.
         <div
-          className={`board-card board-card-zoom${dragActive ? ' dragging' : ''}`}
+          className={`board-card board-card-zoom${mineClass(zoomedStack ? selectMyUnitVotes(myVotes, zoomedStack) : 0)}${dragActive ? ' dragging' : ''}`}
           data-testid="card-zoom"
           aria-hidden="true"
           {...dragSource(zoomed, true, true)}

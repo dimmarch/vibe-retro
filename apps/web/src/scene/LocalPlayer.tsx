@@ -13,10 +13,10 @@ import {
   type Mesh,
   type Object3D,
 } from 'three';
-import { groupStacks, PINS_PER_BOX, SCENE, SEATS, type CardDto, type Held, type ParticipantDto } from '@campfire/shared';
+import { groupStacks, SCENE, SEATS, type CardDto, type Held, type MyVotes, type ParticipantDto } from '@campfire/shared';
 import { api, ApiError } from '../api/client';
 import { useKeys } from '../input/keys';
-import { useRoom } from '../state/room';
+import { selectMyUnitVotes, useRoom } from '../state/room';
 import { cursorVisible, useUi } from '../state/ui';
 import { resolveMove } from './collision';
 import { aimTargets, pickInteraction, runInteraction, type Interaction } from './interaction';
@@ -71,7 +71,7 @@ function takePinsFromBox() {
     .takePins(roomId)
     .then((res) => {
       useRoom.getState().applyPins(res.pins);
-      useUi.getState().showToast(`+${PINS_PER_BOX} булавки`);
+      useUi.getState().showToast(`+${res.pins} булавки`);
     })
     .catch((e: unknown) => {
       useUi.getState().showToast(e instanceof ApiError ? e.message : 'Не удалось взять булавки');
@@ -91,11 +91,18 @@ function voteForCard(cardId: string) {
     });
 }
 
-/** Votes per board unit by the id of its top card (see pickInteraction's `unitVotes`). */
-function unitVotesOf(cards: Record<string, CardDto>): Record<string, number> {
-  const out: Record<string, number> = {};
-  for (const u of groupStacks(Object.values(cards))) out[u.top.id] = u.votes;
-  return out;
+/** All votes and my own votes per board unit, by the id of its top card (see pickInteraction's `unitVotes`). */
+function unitVotesOf(
+  cards: Record<string, CardDto>,
+  myVotes: MyVotes,
+): { votes: Record<string, number>; mine: Record<string, number> } {
+  const votes: Record<string, number> = {};
+  const mine: Record<string, number> = {};
+  for (const u of groupStacks(Object.values(cards))) {
+    votes[u.top.id] = u.votes;
+    mine[u.top.id] = selectMyUnitVotes(myVotes, u);
+  }
+  return { votes, mine };
 }
 
 export function LocalPlayer({ self, seats, onSit, onStand, onTransform }: Props) {
@@ -111,11 +118,13 @@ export function LocalPlayer({ self, seats, onSit, onStand, onTransform }: Props)
   const sent = useRef({ pos: [NaN, NaN] as [number, number], yaw: NaN, pitch: NaN, at: -Infinity, held: null as Held });
   const interactables = useRef<{ list: Object3D[]; at: number }>({ list: [], at: -Infinity });
   const highlight = useRef<LineSegments>(null);
-  // Recomputed only when the cards object changes (not every frame).
-  const unitVotes = useRef<{ cards: Record<string, CardDto> | null; votes: Record<string, number> }>({
-    cards: null,
-    votes: {},
-  });
+  // Recomputed only when the cards or my votes change (not every frame).
+  const unitVotes = useRef<{
+    cards: Record<string, CardDto> | null;
+    myVotes: MyVotes | null;
+    votes: Record<string, number>;
+    mine: Record<string, number>;
+  }>({ cards: null, myVotes: null, votes: {}, mine: {} });
   const raycaster = useMemo(() => new Raycaster(), []);
   const tmp = useMemo(
     () => ({ m: new Matrix4(), v: new Vector3(), s: new Vector3(), q: new Quaternion() }),
@@ -161,6 +170,7 @@ export function LocalPlayer({ self, seats, onSit, onStand, onTransform }: Props)
       openBoard: () => useUi.getState().openModal('board'),
       takePins: takePinsFromBox,
       vote: voteForCard,
+      toast: (text) => useUi.getState().showToast(text),
     });
   });
 
@@ -232,8 +242,8 @@ export function LocalPlayer({ self, seats, onSit, onStand, onTransform }: Props)
     const room = useRoom.getState();
     const targets = aimTargets(interactables.current.list, room.voting && ui.heldSlot !== null);
     const hit = ui.modal === null ? raycaster.intersectObjects(targets, false)[0] : undefined;
-    if (room.cards !== unitVotes.current.cards) {
-      unitVotes.current = { cards: room.cards, votes: unitVotesOf(room.cards) };
+    if (room.cards !== unitVotes.current.cards || room.myVotes !== unitVotes.current.myVotes) {
+      unitVotes.current = { cards: room.cards, myVotes: room.myVotes, ...unitVotesOf(room.cards, room.myVotes) };
     }
     const interaction = pickInteraction(hit ?? null, {
       seats: props.current.seats,
@@ -242,6 +252,9 @@ export function LocalPlayer({ self, seats, onSit, onStand, onTransform }: Props)
       voting: room.voting,
       holdingPin: ui.heldSlot !== null,
       unitVotes: unitVotes.current.votes,
+      maxVotes: room.settings.maxVotesPerCard,
+      myUnitVotes: unitVotes.current.mine,
+      oneVotePerCard: room.settings.oneVotePerCard,
     });
     target.current = interaction && hit ? { interaction, object: hit.object } : null;
     ui.setAim(interaction);

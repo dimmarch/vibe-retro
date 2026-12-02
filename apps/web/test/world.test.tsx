@@ -1,13 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { MeshBasicMaterial, Texture, Vector3, type Mesh, type Object3D } from 'three';
-import { BOARD, CARD_TYPES, SEATS, TABLE } from '@campfire/shared';
+import { BOARD, CARD_TYPES, SEATS, TABLE, type CardDto } from '@campfire/shared';
 
 // drei's <Stars> builds a ShaderMaterial; keep it out of the headless renderer.
 vi.mock('@react-three/drei', () => ({ Stars: () => null }));
 
 import { INTERACTABLE_NAMES, World } from '../src/scene/World';
 import { boardTextMaterial } from '../src/scene/Board';
+import { BoardCards } from '../src/scene/BoardCards';
+import { useRoom } from '../src/state/room';
 import { creatureLayout, decorLayout, LOG_CENTRE_Y, owlSpot, type CreatureSpot } from '../src/scene/layout';
 import { makeLogEndTexture } from '../src/scene/textures';
 import { FIRE_LIGHT } from '../src/scene/Campfire';
@@ -379,5 +381,51 @@ describe('board text at night', () => {
     expect(textured.length).toBeGreaterThan(0);
     for (const m of textured) expect(m.fog).toBe(false);
     await r.unmount();
+  });
+});
+
+describe('my votes on the 3D board', () => {
+  const card = (id: string, minute: number, extra: Partial<CardDto> = {}): CardDto => {
+    const at = new Date(Date.UTC(2026, 11, 1, 10, minute)).toISOString();
+    return {
+      id,
+      roomId: 'r1',
+      type: 'good',
+      text: id,
+      author: { id: 'u1', name: 'Дима', avatar: { kind: 'preset', ref: 'p1' } },
+      createdAt: at,
+      updatedAt: at,
+      stackId: null,
+      stackPos: null,
+      votes: 0,
+      ...extra,
+    };
+  };
+
+  it('frames only the units that hold my vote (any card of a stack), by the top card id', async () => {
+    useRoom.getState().reset();
+    useRoom.getState().setCards([
+      card('a', 1, { stackId: 's', stackPos: 0, votes: 1 }),
+      card('b', 2, { stackId: 's', stackPos: 1, votes: 1 }),
+      card('c', 3, { votes: 2 }),
+    ]);
+    useRoom.setState({ myVotes: { b: 1 } });
+    const r = await ReactThreeTestRenderer.create(<BoardCards />);
+    const names: string[] = [];
+    r.scene.instance.traverse((o) => {
+      if (o.name.startsWith('card-mine:')) names.push(o.name);
+    });
+    expect(names).toEqual(['card-mine:a']);
+    const frame = r.scene.instance.getObjectByName('card-mine:a') as Mesh;
+    expect(frame.type).toBe('Mesh');
+
+    await ReactThreeTestRenderer.act(async () => useRoom.setState({ myVotes: { c: 1 } }));
+    names.length = 0;
+    r.scene.instance.traverse((o) => {
+      if (o.name.startsWith('card-mine:')) names.push(o.name);
+    });
+    expect(names).toEqual(['card-mine:c']);
+    await r.unmount();
+    useRoom.getState().reset();
   });
 });

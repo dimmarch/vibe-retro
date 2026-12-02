@@ -62,7 +62,6 @@ export const SETTINGS_LIMITS = { pinsPerUser: [1, 20], maxVotesPerCard: [1, 50],
 export const BAN_MS = 10 * 60 * 1000;
 export const CLOSE_BANNED = 4403;
 
-/** @deprecated use room settings */
-export const PINS_PER_BOX = 3;
+/** Pin spots drawn per unit on the 3D board (visual only; the vote limit is settings.maxVotesPerCard). */
 export const MAX_VOTES_PER_UNIT = 10;
 export const INVENTORY_SLOTS = 4;

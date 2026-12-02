@@ -13,6 +13,7 @@ vi.mock('../src/api/client', () => ({
     stackTop: vi.fn(),
     setVoting: vi.fn(),
     vote: vi.fn(),
+    retractVote: vi.fn(),
   },
 }));
 
@@ -47,6 +48,7 @@ beforeEach(() => {
   vi.mocked(api.stackTop).mockReset();
   vi.mocked(api.setVoting).mockReset();
   vi.mocked(api.vote).mockReset();
+  vi.mocked(api.retractVote).mockReset();
   useRoom.getState().reset();
   useRoom.getState().setRoom({ id: 'r1', name: 'Ретро', createdAt: '2026-12-01T09:00:00.000Z', adminId: 'me', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false } });
   useRoom.getState().setCards(cards);
@@ -552,6 +554,115 @@ describe('BoardOverlay', () => {
       render(<BoardOverlay />);
       expect(screen.getByText('★ 10')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Проголосовать' })).toBeDisabled();
+    });
+
+    describe('my votes', () => {
+      const stacked = () => [
+        { ...mk('a', 'good', 'A', 1), stackId: 's', stackPos: 0, votes: 2 },
+        { ...mk('b', 'good', 'B', 2), stackId: 's', stackPos: 1, votes: 1 },
+        { ...mk('c', 'bad', 'C', 3), votes: 1 },
+      ];
+
+      it('marks a unit with my vote (on any of its cards) and shows «моих: N»', () => {
+        setup({ voting: false, myVotes: { b: 1, a: 1 } }, stacked());
+        render(<BoardOverlay />);
+        const top = screen.getByText('A').closest('.board-card')!;
+        expect(top).toHaveClass('board-card--mine');
+        expect(within(top as HTMLElement).getByText('моих: 2')).toBeInTheDocument();
+        const other = screen.getByText('C').closest('.board-card')!;
+        expect(other).not.toHaveClass('board-card--mine');
+        expect(screen.getAllByText(/моих: /)).toHaveLength(1);
+      });
+
+      it('«Забрать булавку» only while voting and only on my units; retracts on the top card', async () => {
+        setup({ voting: true, pins: 1, myVotes: { b: 1 } }, stacked());
+        vi.mocked(api.retractVote).mockResolvedValue({ pins: 2, votes: 0, myVotes: {} });
+        const user = userEvent.setup();
+        render(<BoardOverlay />);
+        const btns = screen.getAllByRole('button', { name: 'Забрать булавку' });
+        expect(btns).toHaveLength(1);
+        await user.click(btns[0]!);
+        expect(api.retractVote).toHaveBeenCalledWith('a');
+        await waitFor(() => expect(screen.getByText('Булавок: 2')).toBeInTheDocument());
+        expect(useRoom.getState().myVotes).toEqual({});
+        expect(screen.queryByLabelText('Текст карточки')).not.toBeInTheDocument();
+      });
+
+      it('no «Забрать булавку» outside voting', () => {
+        setup({ voting: false, pins: 1, myVotes: { b: 1 } }, stacked());
+        render(<BoardOverlay />);
+        expect(screen.queryByRole('button', { name: 'Забрать булавку' })).not.toBeInTheDocument();
+      });
+
+      it('retract failure shows the server text or a fallback', async () => {
+        setup({ voting: true, pins: 1, myVotes: { c: 1 } }, stacked());
+        vi.mocked(api.retractVote).mockRejectedValueOnce(new Error('Голосование не идёт'));
+        const user = userEvent.setup();
+        render(<BoardOverlay />);
+        await user.click(screen.getByRole('button', { name: 'Забрать булавку' }));
+        await waitFor(() => expect(useUi.getState().toast?.text).toBe('Голосование не идёт'));
+        vi.mocked(api.retractVote).mockRejectedValueOnce(new Error(''));
+        await user.click(screen.getByRole('button', { name: 'Забрать булавку' }));
+        await waitFor(() => expect(useUi.getState().toast?.text).toBe('Не удалось забрать булавку'));
+      });
+
+      it('the enlarged copy has the mark and «Забрать булавку» too', async () => {
+        setup({ voting: true, pins: 1, myVotes: { c: 1 } }, stacked());
+        vi.mocked(api.retractVote).mockResolvedValue({ pins: 2, votes: 0, myVotes: {} });
+        const user = userEvent.setup();
+        render(<BoardOverlay />);
+        await user.hover(screen.getByText('C'));
+        const zoom = screen.getByTestId('card-zoom');
+        expect(zoom).toHaveClass('board-card--mine');
+        expect(within(zoom).getByText('моих: 1')).toBeInTheDocument();
+        const btn = within(zoom).getByRole('button', { name: 'Забрать булавку', hidden: true });
+        expect(btn).toHaveAttribute('tabindex', '-1');
+        await user.click(btn);
+        expect(api.retractVote).toHaveBeenCalledWith('c');
+      });
+
+      it('oneVotePerCard: vote button disabled with «Вы уже проголосовали» on my units only', () => {
+        setup(
+          { voting: true, pins: 2, myVotes: { b: 1 }, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: true } },
+          stacked(),
+        );
+        render(<BoardOverlay />);
+        const mine = within(screen.getByText('A').closest('.board-card') as HTMLElement).getByRole('button', {
+          name: 'Проголосовать',
+        });
+        expect(mine).toBeDisabled();
+        expect(mine).toHaveAttribute('title', 'Вы уже проголосовали');
+        const other = within(screen.getByText('C').closest('.board-card') as HTMLElement).getByRole('button', {
+          name: 'Проголосовать',
+        });
+        expect(other).toBeEnabled();
+        expect(other).not.toHaveAttribute('title');
+      });
+
+      it('without oneVotePerCard I can vote again on my unit', () => {
+        setup({ voting: true, pins: 2, myVotes: { b: 1 } }, stacked());
+        render(<BoardOverlay />);
+        const mine = within(screen.getByText('A').closest('.board-card') as HTMLElement).getByRole('button', {
+          name: 'Проголосовать',
+        });
+        expect(mine).toBeEnabled();
+      });
+
+      it('vote button is disabled at the room\'s maxVotesPerCard', () => {
+        setup(
+          { voting: true, pins: 2, settings: { pinsPerUser: 3, maxVotesPerCard: 3, oneVotePerCard: false } },
+          stacked(),
+        );
+        render(<BoardOverlay />);
+        const full = within(screen.getByText('A').closest('.board-card') as HTMLElement).getByRole('button', {
+          name: 'Проголосовать',
+        });
+        expect(full).toBeDisabled();
+        const other = within(screen.getByText('C').closest('.board-card') as HTMLElement).getByRole('button', {
+          name: 'Проголосовать',
+        });
+        expect(other).toBeEnabled();
+      });
     });
 
     it('shows ★ N with voting off, no vote button', () => {
