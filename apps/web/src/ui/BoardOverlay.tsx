@@ -13,6 +13,8 @@ import {
   CARD_TYPE_COLORS,
   CARD_TYPE_LABELS,
   groupStacks,
+  MAX_VOTES_PER_UNIT,
+  orderStacks,
   photoUrl,
   type CardDto,
   type CardStack,
@@ -61,6 +63,8 @@ const isTyping = (t: EventTarget | null) =>
 
 const status = (e: unknown) => (e as { status?: unknown } | null)?.status;
 
+const VOTE_LOCK_HINT = 'Во время голосования карточку с голосами может менять только админ';
+
 const colorStyle = (t: CardType) => ({ '--card-color': CARD_TYPE_COLORS[t] }) as CSSProperties;
 
 function CardFace({ card }: { card: CardDto }) {
@@ -72,6 +76,80 @@ function CardFace({ card }: { card: CardDto }) {
         <span className="board-card-author">{card.author.name}</span>
         <time dateTime={card.createdAt}>{hhmm(card.createdAt)}</time>
       </div>
+    </>
+  );
+}
+
+/** «★ N» (stack sum) and, while voting, the button that pins a vote on the stack's top card. */
+function VoteControls({ stack }: { stack: CardStack }) {
+  const voting = useRoom((s) => s.voting);
+  const pins = useRoom((s) => s.pins);
+  const [busy, setBusy] = useState(false);
+  if (!voting && stack.votes <= 0) return null;
+
+  const vote = async () => {
+    setBusy(true);
+    try {
+      const res = await api.vote(stack.top.id);
+      useRoom.getState().setPins(res.pins);
+    } catch (e) {
+      useUi.getState().showToast(e instanceof Error && e.message ? e.message : 'Не удалось проголосовать');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Clicks and keys act on the vote, not on the card (which would open its editor).
+  return (
+    <div className="board-vote" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      {stack.votes > 0 && <span className="board-vote-count">★ {stack.votes}</span>}
+      {voting && (
+        <Button
+          className="btn-small"
+          disabled={!pins || stack.votes >= MAX_VOTES_PER_UNIT || busy}
+          onClick={() => void vote()}
+        >
+          Проголосовать
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** Voting state for the head: pins in hand, plus the admin's two switches. */
+function VotingHead({ roomId }: { roomId: string | undefined }) {
+  const voting = useRoom((s) => s.voting);
+  const sortByVotes = useRoom((s) => s.sortByVotes);
+  const pins = useRoom((s) => s.pins);
+  const isAdmin = useRoom(selectIsAdmin);
+
+  // The new flags arrive with the `voting_changed` broadcast.
+  const toggle = async (body: { voting?: boolean; sortByVotes?: boolean }) => {
+    if (!roomId) return;
+    try {
+      await api.setVoting(roomId, body);
+    } catch {
+      useUi.getState().showToast('Не удалось изменить голосование');
+    }
+  };
+
+  return (
+    <>
+      {voting && <span className="board-overlay-hint">{pins === null ? 'Возьми булавки на столе' : `Булавок: ${pins}`}</span>}
+      {isAdmin && (
+        <>
+          <Button className="btn-small" aria-pressed={voting} onClick={() => void toggle({ voting: !voting })}>
+            Голосование
+          </Button>
+          <Button
+            className="btn-small"
+            aria-pressed={sortByVotes}
+            onClick={() => void toggle({ sortByVotes: !sortByVotes })}
+          >
+            Сортировать по голосам
+          </Button>
+        </>
+      )}
     </>
   );
 }
@@ -90,12 +168,15 @@ function CardEditor({
   onDraft,
   onCancel,
   onDelete,
+  locked,
 }: {
   card: CardDto;
   draft: Draft;
   onDraft(d: Draft): void;
   onCancel(): void;
   onDelete(): void;
+  /** Voted card during voting: only the admin may delete it or change its type. */
+  locked: boolean;
 }) {
   const { text } = draft;
   const type = draft.type ?? card.type;
@@ -125,7 +206,7 @@ function CardEditor({
 
   return (
     <div className="board-card editing" style={colorStyle(type)}>
-      <TypeSwitch value={type} onChange={setType} />
+      <TypeSwitch value={type} onChange={setType} disabled={locked} title={locked ? VOTE_LOCK_HINT : undefined} />
       <CardTextArea value={text} onChange={setText} onSubmit={() => void save()} />
       {error && (
         <p className="error" role="alert">
@@ -133,7 +214,12 @@ function CardEditor({
         </p>
       )}
       <div className="card-actions">
-        <Button className="btn-small btn-danger" onClick={onDelete}>
+        <Button
+          className="btn-small btn-danger"
+          disabled={locked}
+          title={locked ? VOTE_LOCK_HINT : undefined}
+          onClick={onDelete}
+        >
           Удалить
         </Button>
         <Button className="btn-small" onClick={onCancel}>
@@ -167,6 +253,8 @@ function BoardOverlayView() {
   const selfDeleting = useRef<string | null>(null);
   const isAdmin = useRoom(selectIsAdmin);
   const roomId = useRoom((s) => s.room?.id);
+  const voting = useRoom((s) => s.voting);
+  const sortByVotes = useRoom((s) => s.sortByVotes);
   /** Open fan (hovered/focused stack), placed like the zoom popup so the column layout never shifts. */
   const [fan, setFan] = useState<Fan | null>(null);
   const closeFan = (id?: string) => setFan((f) => (id === undefined || f?.id === id ? null : f));
@@ -183,9 +271,9 @@ function BoardOverlayView() {
     const all = Object.values(cards);
     return CARD_TYPES.map((t) => {
       const list = all.filter((c) => c.type === t);
-      return { type: t, count: list.length, stacks: groupStacks(list) };
+      return { type: t, count: list.length, stacks: orderStacks(groupStacks(list), sortByVotes) };
     });
-  }, [cards]);
+  }, [cards, sortByVotes]);
 
   // The card being edited disappeared: our own delete, or someone else's.
   useEffect(() => {
@@ -370,6 +458,7 @@ function BoardOverlayView() {
       <div className="board-overlay-head">
         <h2>Доска</h2>
         <span className="board-overlay-hint">Esc / F — закрыть · клик по карточке — править</span>
+        <VotingHead roomId={roomId} />
         <Button className="btn-small" onClick={() => setAdding(true)}>
           + Карточка
         </Button>
@@ -408,6 +497,7 @@ function BoardOverlayView() {
                         onDraft={setDraft}
                         onCancel={stopEdit}
                         onDelete={() => setConfirming(true)}
+                        locked={voting && !isAdmin && edited.votes > 0}
                       />
                     );
                   const { top } = stack;
@@ -428,6 +518,7 @@ function BoardOverlayView() {
                         {...dropTarget(stack)}
                       >
                         <CardFace card={top} />
+                        <VoteControls stack={stack} />
                       </div>
                     );
                   const edges = Math.min(stack.cards.length - 1, MAX_EDGES);
@@ -466,6 +557,7 @@ function BoardOverlayView() {
                           <span className="board-stack-badge" title={`Карточек в стопке: ${stack.cards.length}`}>
                             ×{stack.cards.length}
                           </span>
+                          <VoteControls stack={stack} />
                         </div>
                       </div>
                       {fan?.id === stack.id && (

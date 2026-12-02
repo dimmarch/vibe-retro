@@ -11,6 +11,8 @@ vi.mock('../src/api/client', () => ({
     mergeStacks: vi.fn(),
     unstackCard: vi.fn(),
     stackTop: vi.fn(),
+    setVoting: vi.fn(),
+    vote: vi.fn(),
   },
 }));
 
@@ -43,6 +45,8 @@ beforeEach(() => {
   vi.mocked(api.mergeStacks).mockReset();
   vi.mocked(api.unstackCard).mockReset();
   vi.mocked(api.stackTop).mockReset();
+  vi.mocked(api.setVoting).mockReset();
+  vi.mocked(api.vote).mockReset();
   useRoom.getState().reset();
   useRoom.getState().setRoom({ id: 'r1', name: 'Ретро', createdAt: '2026-12-01T09:00:00.000Z', adminId: 'me', voting: false, sortByVotes: false });
   useRoom.getState().setCards(cards);
@@ -425,6 +429,110 @@ describe('BoardOverlay', () => {
       await user.click(screen.getByRole('button', { name: 'Наверх' }));
       expect(api.stackTop).toHaveBeenCalledWith('c5');
       await waitFor(() => expect(useUi.getState().toast?.text).toBe('Не удалось выполнить действие'));
+    });
+  });
+
+  describe('voting', () => {
+    const LOCK = 'Во время голосования карточку с голосами может менять только админ';
+    const setup = (patch: Partial<ReturnType<typeof useRoom.getState>>, list: CardDto[] = cards) => {
+      useRoom.getState().reset();
+      useRoom.getState().setRoom({ id: 'r1', name: 'Ретро', createdAt: '2026-12-01T09:00:00.000Z', adminId: 'boss', voting: false, sortByVotes: false });
+      useRoom.getState().setCards(list);
+      useRoom.setState({ selfId: 'me', adminId: 'boss', ...patch });
+    };
+
+    it('non-admin has no toggles', () => {
+      setup({});
+      render(<BoardOverlay />);
+      expect(screen.queryByRole('button', { name: 'Голосование' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Сортировать по голосам' })).not.toBeInTheDocument();
+    });
+
+    it('admin toggles voting and sorting via api.setVoting', async () => {
+      setup({ adminId: 'me', voting: false, sortByVotes: true });
+      vi.mocked(api.setVoting).mockResolvedValue({} as never);
+      const user = userEvent.setup();
+      render(<BoardOverlay />);
+      const v = screen.getByRole('button', { name: 'Голосование' });
+      expect(v).toHaveAttribute('aria-pressed', 'false');
+      expect(screen.getByRole('button', { name: 'Сортировать по голосам' })).toHaveAttribute('aria-pressed', 'true');
+      await user.click(v);
+      expect(api.setVoting).toHaveBeenCalledWith('r1', { voting: true });
+      await user.click(screen.getByRole('button', { name: 'Сортировать по голосам' }));
+      expect(api.setVoting).toHaveBeenCalledWith('r1', { sortByVotes: false });
+    });
+
+    it('shows pins and votes for the top card of a unit', async () => {
+      setup({ voting: true, pins: 2 });
+      vi.mocked(api.vote).mockResolvedValue({ pins: 1, votes: 1 });
+      const user = userEvent.setup();
+      render(<BoardOverlay />);
+      expect(screen.getByText('Булавок: 2')).toBeInTheDocument();
+      const btns = within(column('Хорошо')).getByRole('button', { name: 'Проголосовать' });
+      await user.click(btns);
+      expect(api.vote).toHaveBeenCalledWith('c1');
+      await waitFor(() => expect(screen.getByText('Булавок: 1')).toBeInTheDocument());
+      expect(screen.queryByLabelText('Текст карточки')).not.toBeInTheDocument();
+    });
+
+    it('without pins the vote button is disabled with a hint', () => {
+      setup({ voting: true, pins: null });
+      render(<BoardOverlay />);
+      expect(screen.getByText('Возьми булавки на столе')).toBeInTheDocument();
+      for (const b of screen.getAllByRole('button', { name: 'Проголосовать' })) expect(b).toBeDisabled();
+    });
+
+    it('vote button is disabled at the stack limit; star shows the stack sum', () => {
+      const list = [
+        { ...mk('a', 'good', 'A', 1), stackId: 's', stackPos: 0, votes: 6 },
+        { ...mk('b', 'good', 'B', 2), stackId: 's', stackPos: 1, votes: 4 },
+      ];
+      setup({ voting: true, pins: 3 }, list);
+      render(<BoardOverlay />);
+      expect(screen.getByText('★ 10')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Проголосовать' })).toBeDisabled();
+    });
+
+    it('shows ★ N with voting off, no vote button', () => {
+      setup({ voting: false }, [{ ...mk('a', 'good', 'A', 1), votes: 3 }, mk('b', 'bad', 'B', 2)]);
+      render(<BoardOverlay />);
+      expect(screen.getByText('★ 3')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Проголосовать' })).not.toBeInTheDocument();
+      expect(screen.queryByText(/Булавок/)).not.toBeInTheDocument();
+    });
+
+    it('sortByVotes orders a column by votes', () => {
+      const list = [
+        { ...mk('a', 'good', 'Первая', 1), votes: 1 },
+        { ...mk('b', 'good', 'Вторая', 2), votes: 5 },
+      ];
+      setup({ sortByVotes: true }, list);
+      render(<BoardOverlay />);
+      const texts = Array.from(column('Хорошо').querySelectorAll('.board-card-text')).map((e) => e.textContent);
+      expect(texts).toEqual(['Вторая', 'Первая']);
+    });
+
+    it('non-admin cannot delete or retype a voted card while voting', async () => {
+      setup({ voting: true, pins: 1 }, [{ ...mk('a', 'good', 'A', 1), votes: 2 }, mk('b', 'good', 'B', 2)]);
+      const user = userEvent.setup();
+      render(<BoardOverlay />);
+      await user.click(screen.getByText('A'));
+      const del = screen.getByRole('button', { name: 'Удалить' });
+      expect(del).toBeDisabled();
+      expect(del).toHaveAttribute('title', LOCK);
+      const types = within(screen.getByRole('group', { name: 'Тип карточки' }));
+      expect(types.getByRole('button', { name: 'Плохо' })).toBeDisabled();
+      await user.click(screen.getByRole('button', { name: 'Отмена' }));
+      await user.click(screen.getByText('B'));
+      expect(screen.getByRole('button', { name: 'Удалить' })).toBeEnabled();
+    });
+
+    it('admin can still delete a voted card while voting', async () => {
+      setup({ adminId: 'me', voting: true, pins: 1 }, [{ ...mk('a', 'good', 'A', 1), votes: 2 }]);
+      const user = userEvent.setup();
+      render(<BoardOverlay />);
+      await user.click(screen.getByText('A'));
+      expect(screen.getByRole('button', { name: 'Удалить' })).toBeEnabled();
     });
   });
 });

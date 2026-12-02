@@ -7,9 +7,19 @@ import { Button } from './Button';
 import { Modal } from './Modal';
 
 /** Three coloured toggle buttons choosing the card type. */
-export function TypeSwitch({ value, onChange }: { value: CardType; onChange(t: CardType): void }) {
+export function TypeSwitch({
+  value,
+  onChange,
+  disabled,
+  title,
+}: {
+  value: CardType;
+  onChange(t: CardType): void;
+  disabled?: boolean;
+  title?: string;
+}) {
   return (
-    <div className="type-switch" role="group" aria-label="Тип карточки">
+    <div className="type-switch" role="group" aria-label="Тип карточки" title={title}>
       {CARD_TYPES.map((t) => (
         <button
           key={t}
@@ -17,6 +27,7 @@ export function TypeSwitch({ value, onChange }: { value: CardType; onChange(t: C
           className={`type-btn${t === value ? ' active' : ''}`}
           style={{ '--card-color': CARD_TYPE_COLORS[t] } as CSSProperties}
           aria-pressed={t === value}
+          disabled={disabled}
           onClick={() => onChange(t)}
         >
           {CARD_TYPE_LABELS[t]}
