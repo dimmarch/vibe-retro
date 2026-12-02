@@ -23,6 +23,8 @@ import {
   newGearSeed,
   randomOutfit,
   PALETTE,
+  heldCode,
+  heldFromCode,
 } from '../src/index';
 
 const angleDiff = (a: number, b: number) => {
@@ -234,5 +236,19 @@ describe('PALETTE', () => {
       brown: '#6b4a33',
       gray: '#6e6e68',
     });
+  });
+});
+
+describe('items protocol', () => {
+  test('heldCode and heldFromCode round trip', () => {
+    for (const h of ['pin', 'beer', 'log', null] as const) expect(heldFromCode(heldCode(h))).toBe(h);
+    expect(heldFromCode(9)).toBeNull();
+  });
+  test('client messages for items', () => {
+    expect(ClientMessageSchema.safeParse({ t: 'take', item: 'beer' }).success).toBe(true);
+    expect(ClientMessageSchema.safeParse({ t: 'sip' }).success).toBe(true);
+    expect(ClientMessageSchema.safeParse({ t: 'feed_fire' }).success).toBe(true);
+    expect(ClientMessageSchema.safeParse({ t: 'transform', pos: [0, 0], yaw: 0, pitch: 0, held: 'log' }).success).toBe(true);
+    expect(ClientMessageSchema.safeParse({ t: 'take', item: 'pin' }).success).toBe(false);
   });
 });
