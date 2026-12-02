@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { createElement } from 'react';
-import { randomOutfit } from '@campfire/shared';
-import { SIP_ANIM_MS } from '@campfire/shared';
-import { Character, rightArmPitch, sipPhase } from '../src/scene/Character';
+import { randomOutfit, SIP_ANIM_MS } from '@campfire/shared';
+import { Euler, Vector3 } from 'three';
+import { Character, LOG_WRIST_PITCH, bottleWristPitch, rightArmPitch, sipPhase } from '../src/scene/Character';
 
 describe('rightArmPitch', () => {
   it('raises the arm forward while holding a pin', () => {
@@ -38,6 +38,25 @@ describe('sipPhase and item arm poses', () => {
       const r = await ReactThreeTestRenderer.create(createElement(Character, { ...props, held: h }));
       expect(r.scene.findAll((o) => o.instance.name === n).length).toBe(1);
     }
+  });
+});
+
+describe('held item orientation in torso space', () => {
+  const axis = (v: Vector3, wrist: number, arm: number) =>
+    v.clone().applyEuler(new Euler(wrist, 0, 0)).applyEuler(new Euler(arm, 0, 0));
+  it('bottle stands upright at rest', () => {
+    const a = axis(new Vector3(0, 1, 0), bottleWristPitch(0), rightArmPitch('beer', false, 0, 0));
+    expect(a.y).toBeGreaterThan(0.95);
+  });
+  it('bottle neck points up and toward the face on a sip', () => {
+    const a = axis(new Vector3(0, 1, 0), bottleWristPitch(1), rightArmPitch('beer', false, 0, 1));
+    expect(a.y).toBeGreaterThan(0.3);
+    expect(a.z).toBeGreaterThan(0.3);
+  });
+  it('log stays horizontal along the facing direction', () => {
+    const a = axis(new Vector3(0, 0, 1), LOG_WRIST_PITCH, rightArmPitch('log', false, 0));
+    expect(Math.abs(a.y)).toBeLessThan(0.01);
+    expect(a.z).toBeGreaterThan(0.99);
   });
 });
 

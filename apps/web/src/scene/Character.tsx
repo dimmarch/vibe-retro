@@ -43,6 +43,11 @@ export const rightArmPitch = (held: Held, seated: boolean, swing: number, sip = 
   return seated ? -0.35 : swing;
 };
 
+/** Wrist rotation.x of the bottle (its +Y axis is the neck) inside the arm: upright at rest, neck to the mouth on a sip. */
+export const bottleWristPitch = (sip: number): number => 0.6 + 2.9 * sip;
+/** The log lies along Z; this cancels the -0.4 arm pitch so it stays horizontal. */
+export const LOG_WRIST_PITCH = 0.4;
+
 const FRONT_Z = TORSO.d / 2 + 0.01;
 
 // Geometries are shared by every character instance.
@@ -194,6 +199,7 @@ export function Character({
   const head = useRef<Group>(null);
   const armL = useRef<Group>(null);
   const armR = useRef<Group>(null);
+  const beerRef = useRef<Group>(null);
   const legL = useRef<Group>(null);
   const legR = useRef<Group>(null);
   const kneeL = useRef<Group>(null);
@@ -268,7 +274,9 @@ export function Character({
     }
     if (armL.current && armR.current) {
       armL.current.rotation.x = seated ? -0.35 : -swing;
-      armR.current.rotation.x = rightArmPitch(held, seated, swing, sipPhase(sipAt, performance.now()));
+      const sip = sipPhase(sipAt, performance.now());
+      armR.current.rotation.x = rightArmPitch(held, seated, swing, sip);
+      if (beerRef.current) beerRef.current.rotation.x = bottleWristPitch(sip);
     }
     if (head.current) {
       head.current.rotation.y = p.headYaw;
@@ -313,12 +321,12 @@ export function Character({
               </group>
             )}
             {held === 'beer' && side > 0 && (
-              <group name="held-beer" position={[0, -ARM.upper - ARM.fore - ARM.hand / 2, ARM.w / 2]} rotation-x={-Math.PI / 2}>
+              <group ref={beerRef} name="held-beer" position={[0, -ARM.upper - ARM.fore - ARM.hand / 2, ARM.w / 2]} rotation-x={bottleWristPitch(0)}>
                 <BeerBottleMesh scale={0.9} />
               </group>
             )}
             {held === 'log' && side > 0 && (
-              <group name="held-log" position={[0, -ARM.upper - ARM.fore - ARM.hand / 2, ARM.w / 2 + 0.1]}>
+              <group name="held-log" position={[0, -ARM.upper - ARM.fore - ARM.hand / 2, ARM.w / 2 + 0.1]} rotation-x={LOG_WRIST_PITCH}>
                 <LogMesh scale={0.4} />
               </group>
             )}
