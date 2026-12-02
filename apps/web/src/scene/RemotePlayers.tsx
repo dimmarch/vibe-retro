@@ -36,6 +36,7 @@ export function RemotePlayers() {
 function RemotePlayer({ userId }: { userId: string }) {
   const user = useRoom((s) => s.participants[userId]?.user);
   const seatId = useRoom((s) => s.participants[userId]?.seatId ?? null);
+  const held = useRoom((s) => s.participants[userId]?.held ?? null);
   const seat = useMemo(() => (seatId ? SEATS.find((s) => s.id === seatId) : undefined), [seatId]);
 
   const root = useRef<Group>(null);
@@ -100,6 +101,7 @@ function RemotePlayer({ userId }: { userId: string }) {
         name={user.name}
         gearSeed={gearSeedOf(userId, user.outfit)}
         seated={!!seat}
+        held={held}
         pose={pose}
       />
     </group>

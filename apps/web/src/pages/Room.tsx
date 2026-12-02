@@ -6,6 +6,7 @@ import { Ambience } from '../audio/Ambience';
 import { usePointerLockSync } from '../input/pointerLock';
 import { RoomSession } from '../net/session';
 import { LocalPlayer, type LocalSelf } from '../scene/LocalPlayer';
+import { HeldItem } from '../scene/HeldItem';
 import { RemotePlayers } from '../scene/RemotePlayers';
 import { SceneCanvas } from '../scene/SceneCanvas';
 import { BoardCards } from '../scene/BoardCards';
@@ -120,6 +121,7 @@ function RoomScene({ room, onRoomGone }: { room: RoomDto; onRoomGone(): void }) 
             onTransform={rt.onTransform}
           />
         )}
+        {ready && <HeldItem />}
         {ready && <RemotePlayers />}
         {ready && <Ambience enabled={soundOn} />}
       </SceneCanvas>

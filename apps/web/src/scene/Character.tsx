@@ -12,10 +12,11 @@ import {
   type Material,
   type Texture,
 } from 'three';
-import { PALETTE, type ColorId, type Outfit } from '@campfire/shared';
+import { PALETTE, type ColorId, type Held, type Outfit } from '@campfire/shared';
 import { makeNameTexture, makePixelTexture, nameFontReady, shadeHex, type PixelKind } from './textures';
 import { ARM, HAIR_HEX, HEAD, LEG, NECK_Y, SKIN_HEX, TORSO } from './body';
 import { BodyGear, HeadGear } from './Gear';
+import { PinMesh } from './Pin';
 import { gearFor, HAT_HEIGHT, NO_GEAR, type Gear } from './gearMix';
 
 const SHIRT_HEX = '#ece6d6';
@@ -24,6 +25,10 @@ const SECONDARY_SHADE = 0.25;
 const SEAT_DROP = 0.32;
 const SWING = Math.PI / 6;
 const STEP_RATE = 8;
+
+/** Right arm pitch: raised forward (~60 deg) while holding a pin, otherwise seated rest or walking swing. */
+export const rightArmPitch = (held: Held, seated: boolean, swing: number): number =>
+  held === 'pin' ? -1.05 : seated ? -0.35 : swing;
 
 const FRONT_Z = TORSO.d / 2 + 0.01;
 
@@ -128,6 +133,8 @@ export type CharacterProps = Omit<ThreeElements['group'], 'children'> & {
   headPitch?: number;
   walking?: boolean;
   seated?: boolean;
+  /** What the right hand holds. */
+  held?: Held;
   showName?: boolean;
   /** When given, overrides headYaw / headPitch / walking every frame. */
   pose?: MutableRefObject<CharacterPose>;
@@ -145,6 +152,7 @@ export function Character({
   headPitch = 0,
   walking = false,
   seated = false,
+  held = null,
   showName = true,
   pose,
   gearSeed = null,
@@ -228,7 +236,7 @@ export function Character({
     }
     if (armL.current && armR.current) {
       armL.current.rotation.x = seated ? -0.35 : -swing;
-      armR.current.rotation.x = seated ? -0.35 : swing;
+      armR.current.rotation.x = rightArmPitch(held, seated, swing);
     }
     if (head.current) {
       head.current.rotation.y = p.headYaw;
@@ -266,6 +274,12 @@ export function Character({
             <mesh name="armUpper" geometry={geo.armUpper} material={look.armUpper} position-y={-ARM.upper / 2} />
             <mesh name="armFore" geometry={geo.armFore} material={look.armFore} position-y={-ARM.upper - ARM.fore / 2} />
             <mesh name="hand" geometry={geo.hand} material={skin} position-y={-ARM.upper - ARM.fore - ARM.hand / 2} />
+            {held === 'pin' && side > 0 && (
+              // Pin in the fist, tip forward: rotate the -Y pin axis onto +Z of the arm.
+              <group name="held-pin" position={[0, -ARM.upper - ARM.fore - ARM.hand / 2, ARM.w / 2]} rotation-x={-Math.PI / 2}>
+                <PinMesh scale={1.4} />
+              </group>
+            )}
           </group>
         ))}
 
