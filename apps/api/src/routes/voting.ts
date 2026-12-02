@@ -14,24 +14,13 @@ const NO_ROOM = 'Комната не найдена';
 const NO_CARD = 'Карточка не найдена';
 
 /**
- * While voting is on, only the room admin may delete a card with votes or change its type.
- * Takes the already-authenticated caller id (not the request) so it never queries outside a transaction.
- * Call it with the vote count read under the card's row lock so a concurrent vote cannot slip past.
+ * While voting is on, nobody (the admin included) may edit or delete a card.
+ * Reads the room `FOR SHARE`: the voting switch updates that row, so it waits for an edit in flight, and an edit
+ * started after the switch sees the new flag.
  */
-export async function assertVotesEditable(
-  db: Pick<Db, 'select'>,
-  userId: string,
-  card: { roomId: string; votes: number },
-): Promise<void> {
-  if (card.votes <= 0) return;
-  const [room] = await db
-    .select({ voting: rooms.voting, adminId: rooms.adminId })
-    .from(rooms)
-    .where(eq(rooms.id, card.roomId))
-    .limit(1);
-  if (room?.voting && room.adminId !== userId) {
-    throw new HttpError(403, 'Во время голосования карточку с голосами может менять только админ');
-  }
+export async function assertCardsEditable(db: Pick<Db, 'select'>, roomId: string): Promise<void> {
+  const [room] = await db.select({ voting: rooms.voting }).from(rooms).where(eq(rooms.id, roomId)).limit(1).for('share');
+  if (room?.voting) throw new HttpError(409, 'Во время голосования карточки менять нельзя');
 }
 
 export async function votingRoutes(api: FastifyInstance): Promise<void> {
