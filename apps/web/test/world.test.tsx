@@ -351,11 +351,11 @@ describe('night lighting', () => {
     return byType;
   };
 
-  it('keeps the fill light low', async () => {
+  it('keeps the night dim so the campfire carries the light', async () => {
     const byType = await lights();
-    expect(byType('AmbientLight')[0].intensity).toBeCloseTo(0.07);
-    expect(byType('HemisphereLight')[0].intensity).toBeCloseTo(0.13);
-    expect(byType('DirectionalLight')[0].intensity).toBeCloseTo(0.28);
+    expect(byType('AmbientLight')[0].intensity).toBeCloseTo(0.04);
+    expect(byType('HemisphereLight')[0].intensity).toBeCloseTo(0.08);
+    expect(byType('DirectionalLight')[0].intensity).toBeCloseTo(0.17);
   });
 
   it('gives the campfire a short, steep light', async () => {
