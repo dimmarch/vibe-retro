@@ -1,0 +1,49 @@
+// Campfire look as a function of fire strength v (0 = embers, 1 = normal, 2 = extra-strong).
+
+// Light: warm, flickering 6 ± 1.6, steep falloff (decay 2) and gone by 10 m: the fire lights the log circle,
+// the camp props around the clearing stay in the dark.
+export const FIRE_LIGHT = { color: '#ff9440', base: 6, flicker: 1.6, distance: 10, decay: 2, y: 1.1 };
+
+export type FireLook = {
+  flameHeight: number;
+  flameScale: number;
+  light: number;
+  distance: number;
+  sparkSpeed: number;
+  halo: number;
+};
+
+const LOW: FireLook = { flameHeight: 0.4, flameScale: 0.5, light: 2, distance: 6, sparkSpeed: 0.5, halo: 1.6 };
+const MID: FireLook = {
+  flameHeight: 1.15,
+  flameScale: 1,
+  light: FIRE_LIGHT.base,
+  distance: FIRE_LIGHT.distance,
+  sparkSpeed: 1,
+  halo: 3.2,
+};
+const HIGH: FireLook = { flameHeight: 2, flameScale: 1.5, light: 11, distance: 14, sparkSpeed: 1.8, halo: 4.8 };
+
+const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+
+export function fireLook(v: number): FireLook {
+  const c = Math.min(2, Math.max(0, v));
+  const [a, b, k] = c <= 1 ? [LOW, MID, c] : [MID, HIGH, c - 1];
+  return {
+    flameHeight: mix(a.flameHeight, b.flameHeight, k),
+    flameScale: mix(a.flameScale, b.flameScale, k),
+    light: mix(a.light, b.light, k),
+    distance: mix(a.distance, b.distance, k),
+    sparkSpeed: mix(a.sparkSpeed, b.sparkSpeed, k),
+    halo: mix(a.halo, b.halo, k),
+  };
+}
+
+/** Exponential approach: no jumps when a new fire state arrives. */
+export const easeToward = (cur: number, target: number, dt: number, rate = 2): number =>
+  target + (cur - target) * Math.exp(-rate * dt);
+
+export const FLARE_MS = 1200;
+/** +0.6 at the moment a log is thrown, linearly down to 0 over 1200 ms. */
+export const flareBoost = (sinceMs: number): number =>
+  sinceMs < 0 || sinceMs >= FLARE_MS ? 0 : 0.6 * (1 - sinceMs / FLARE_MS);

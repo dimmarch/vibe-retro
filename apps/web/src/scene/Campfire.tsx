@@ -12,12 +12,14 @@ import {
   PlaneGeometry,
   SpriteMaterial,
   type PointLight,
+  type Sprite,
 } from 'three';
+import { fireVisualAt } from '@campfire/shared';
+import { useRoom } from '../state/room';
 import { makePixelTexture } from './textures';
+import { FIRE_LIGHT, easeToward, fireLook, flareBoost } from './fireLook';
 
-// Light: warm, flickering 6 ± 1.6, steep falloff (decay 2) and gone by 10 m: the fire lights the log circle,
-// the camp props around the clearing stay in the dark.
-export const FIRE_LIGHT = { color: '#ff9440', base: 6, flicker: 1.6, distance: 10, decay: 2, y: 1.1 };
+export { FIRE_LIGHT };
 
 const FLAME_COUNT = 9; // rising tongues
 const CORE_COUNT = 3; // steady bright cubes at the base
@@ -108,6 +110,8 @@ export function Campfire() {
   const light = useRef<PointLight>(null);
   const flames = useRef<InstancedMesh>(null);
   const sparks = useRef<InstancedMesh>(null);
+  const halo = useRef<Sprite>(null);
+  const strength = useRef(1);
 
   const layout = useMemo(() => {
     const r = rng(42);
@@ -163,8 +167,15 @@ export function Campfire() {
     const t = clock.elapsedTime;
     const dt = Math.min(delta, 0.1);
 
+    const { fire, fireFlareAt } = useRoom.getState();
+    const now = performance.now();
+    strength.current = easeToward(strength.current, fireVisualAt(fire, now) + flareBoost(now - fireFlareAt), dt);
+    const look = fireLook(strength.current);
+
+    if (halo.current) halo.current.scale.set(look.halo, look.halo, 1);
     if (light.current) {
-      light.current.intensity = FIRE_LIGHT.base + FIRE_LIGHT.flicker * flicker(t);
+      light.current.intensity = look.light + (FIRE_LIGHT.flicker * flicker(t) * look.light) / FIRE_LIGHT.base;
+      light.current.distance = look.distance;
       light.current.position.x = Math.sin(t * 5.1) * 0.06;
       light.current.position.z = Math.cos(t * 4.3) * 0.06;
     }
@@ -175,9 +186,9 @@ export function Campfire() {
         p.life = (p.life + dt * p.speed) % 1;
         const l = p.life;
         const converge = 1 - l * 0.7;
-        dummy.position.set(p.x * converge + Math.sin(t * 3 + i) * 0.03, 0.14 + l * 1.15, p.z * converge);
+        dummy.position.set(p.x * converge + Math.sin(t * 3 + i) * 0.03, 0.14 + l * look.flameHeight, p.z * converge);
         dummy.rotation.set(0, p.spin + l, 0);
-        const s = p.size * (1 - l * 0.75);
+        const s = p.size * look.flameScale * (1 - l * 0.75);
         dummy.scale.set(s, s * 1.15, s);
         dummy.updateMatrix();
         fm.setMatrixAt(i, dummy.matrix);
@@ -202,7 +213,7 @@ export function Campfire() {
     const sm = sparks.current;
     if (sm) {
       layout.sparkParts.forEach((p, i) => {
-        p.life += dt * p.speed;
+        p.life += dt * p.speed * look.sparkSpeed;
         if (p.life >= 1) {
           // Recycle: respawn at the fire with a fresh drift.
           p.life -= 1;
@@ -248,7 +259,7 @@ export function Campfire() {
       <instancedMesh ref={sparks} args={[unitBox, sparkMat, SPARK_COUNT]} frustumCulled={false} />
       {/* F target for feeding the fire: the stone ring */}
       <mesh geometry={fireHitGeo} material={fireHitMat} position-y={0.6} userData={{ interact: 'fire' }} />
-      <sprite material={haloMat} position-y={0.7} scale={[3.2, 3.2, 1]} />
+      <sprite ref={halo} material={haloMat} position-y={0.7} scale={[3.2, 3.2, 1]} />
       <mesh
         geometry={glowPlaneGeo}
         material={groundGlowMat}
