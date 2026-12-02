@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 
 vi.mock('../src/api/client', () => ({
   api: { getRoom: vi.fn(), getUser: vi.fn(), listCards: vi.fn() },
@@ -32,7 +32,7 @@ vi.mock('../src/net/session', async () => {
   };
 });
 
-import { act, waitFor } from '@testing-library/react';
+import { act, fireEvent, waitFor } from '@testing-library/react';
 import { api } from '../src/api/client';
 import { useRoom } from '../src/state/room';
 import { useUi } from '../src/state/ui';
@@ -44,11 +44,26 @@ const getUser = vi.mocked(api.getUser);
 const ROOM = { id: 'AbCd1234', name: 'Ретро 42', createdAt: '', adminId: 'me', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false } };
 const USER = { id: 'u1', name: 'Аня', avatar: { kind: 'preset' as const, ref: 'p1' }, outfit: {} as never };
 
-const renderRoom = () =>
+/** Exposes the router location (its state is cleared once the entrance starts). */
+let location: ReturnType<typeof useLocation> | null = null;
+function LocationProbe() {
+  location = useLocation();
+  return null;
+}
+
+const renderRoom = (state?: unknown) =>
   render(
-    <MemoryRouter initialEntries={['/r/AbCd1234']}>
+    <MemoryRouter initialEntries={[{ pathname: '/r/AbCd1234', state }]}>
       <Routes>
-        <Route path="/r/:roomId" element={<Room />} />
+        <Route
+          path="/r/:roomId"
+          element={
+            <>
+              <Room />
+              <LocationProbe />
+            </>
+          }
+        />
       </Routes>
     </MemoryRouter>,
   );
@@ -63,13 +78,16 @@ beforeEach(() => {
 });
 
 /** Renders the room for a ready user with a live (fake) session. */
-const enterRoom = async () => {
+const enterRoom = async (state?: unknown) => {
   localStorage.setItem('campfire.userId', 'u1');
   useIdentity.setState({ userId: 'u1', user: USER, status: 'ready' });
   getRoom.mockResolvedValue(ROOM);
-  renderRoom();
+  const r = renderRoom(state);
   await waitFor(() => expect(sessions).toHaveLength(1));
+  return r;
 };
+/** What the socket's welcome does for the entrance: we are in the room. */
+const welcome = () => act(() => useRoom.setState({ selfId: 'u1' }));
 const dropNotFound = () => act(() => useRoom.getState().setConnection('not_found'));
 
 describe('Room page', () => {
@@ -113,6 +131,30 @@ describe('Room page', () => {
       getUser.mockResolvedValue(USER);
       dropNotFound();
       await waitFor(() => expect(sessions[0]!.reconnect).toHaveBeenCalledOnce(), { timeout: 3000 });
+    });
+  });
+
+  describe('entrance into a new room', () => {
+    it('stays black until joined, then opens the eyes and clears the router state', async () => {
+      const { container } = await enterRoom({ entrance: true });
+      const entrance = () => container.querySelector('.entrance');
+      expect(entrance()).toBeInTheDocument();
+      expect(entrance()).not.toHaveClass('entrance--playing');
+      expect(location?.state).toEqual({ entrance: true });
+      welcome();
+      expect(entrance()).toHaveClass('entrance--playing');
+      await waitFor(() => expect(location?.state).toBeNull());
+      expect(location?.pathname).toBe('/r/AbCd1234');
+      // Clearing the state does not cut the effect short; it ends on its own animation.
+      expect(entrance()).toHaveClass('entrance--playing');
+      fireEvent.animationEnd(entrance()!);
+      expect(entrance()).not.toBeInTheDocument();
+    });
+
+    it('has no entrance on a plain visit (link, reload)', async () => {
+      const { container } = await enterRoom();
+      welcome();
+      expect(container.querySelector('.entrance')).not.toBeInTheDocument();
     });
   });
 });

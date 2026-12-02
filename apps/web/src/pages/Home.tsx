@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { LIMITS } from '@campfire/shared';
 import { api, ApiError } from '../api/client';
@@ -11,6 +11,9 @@ import { SceneCanvas } from '../scene/SceneCanvas';
 import { World } from '../scene/World';
 
 const ROOM_ID_RE = /([0-9A-Za-z]{8})\/?(?:[?#].*)?$/;
+
+/** The world fades to black over this long before the new room opens (matches `.fade-to-black` in styles.css). */
+export const FADE_OUT_MS = 600;
 
 export function parseRoomId(input: string): string | null {
   const m = ROOM_ID_RE.exec(input.trim());
@@ -26,6 +29,19 @@ export function Home() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [introOpen, setIntroOpen] = useState(false);
+  // Set once the room exists: the screen fades to black, then the room opens with its entrance effect.
+  const [leavingTo, setLeavingTo] = useState<string | null>(null);
+  const navigated = useRef(false);
+
+  useEffect(() => {
+    if (!leavingTo) return;
+    const timer = setTimeout(() => {
+      if (navigated.current) return;
+      navigated.current = true;
+      navigate(`/r/${leavingTo}`, { state: { entrance: true } });
+    }, FADE_OUT_MS);
+    return () => clearTimeout(timer);
+  }, [leavingTo, navigate]);
 
   const create = async () => {
     const identity = useIdentity.getState().status;
@@ -40,10 +56,10 @@ export function Home() {
     setError(null);
     try {
       const room = await api.createRoom(roomName.trim());
-      navigate(`/r/${room.id}`);
+      // Stays busy through the fade: the form must not create a second room.
+      setLeavingTo(room.id);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Не удалось создать комнату');
-    } finally {
       setBusy(false);
     }
   };
@@ -129,6 +145,7 @@ export function Home() {
           onClose={() => setIntroOpen(false)}
         />
       </main>
+      {leavingTo && <div className="fade-to-black" aria-hidden="true" />}
     </>
   );
 }

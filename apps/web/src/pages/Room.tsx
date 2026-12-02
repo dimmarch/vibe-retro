@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import type { Held, RoomDto } from '@campfire/shared';
 import { api } from '../api/client';
 import { Ambience } from '../audio/Ambience';
@@ -17,6 +17,7 @@ import { useUi } from '../state/ui';
 import { BoardOverlay } from '../ui/BoardOverlay';
 import { Button } from '../ui/Button';
 import { CardModal } from '../ui/CardModal';
+import { Entrance } from '../ui/Entrance';
 import { ControlsHint } from '../ui/ControlsHint';
 import { Hud } from '../ui/Hud';
 import { IntroModal } from '../ui/IntroModal';
@@ -87,6 +88,30 @@ function useRealtime(room: RoomDto, userId: string | null, onRoomGone: () => voi
   return { localSelf, seats, onTransform, onSit, onSitAuto, onStand, onReconnect };
 }
 
+/**
+ * The eye-opening entrance after creating a room on Home (router state `{ entrance: true }`).
+ * Black until we are in the room (identity ready — after the intro for a new user — and the socket's
+ * welcome received), then it plays once; the router state is cleared so a reload does not replay it.
+ */
+function useEntrance(ready: boolean) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [show, setShow] = useState(() => (location.state as { entrance?: unknown } | null)?.entrance === true);
+  const joined = useRoom((s) => s.selfId !== null);
+  const active = show && ready && joined;
+
+  // Once, when the effect starts (navigate's identity changes with the location it replaces).
+  const cleared = useRef(false);
+  useEffect(() => {
+    if (!active || cleared.current) return;
+    cleared.current = true;
+    navigate(location.pathname, { replace: true, state: null });
+  }, [active, navigate, location.pathname]);
+
+  const onDone = useCallback(() => setShow(false), []);
+  return { show, active, onDone };
+}
+
 function RoomScene({ room, onRoomGone }: { room: RoomDto; onRoomGone(): void }) {
   const status = useIdentity((s) => s.status);
   const userId = useIdentity((s) => s.userId);
@@ -96,6 +121,7 @@ function RoomScene({ room, onRoomGone }: { room: RoomDto; onRoomGone(): void }) 
   const ready = status === 'ready';
   const { lockFailed } = usePointerLockSync(ready ? canvas : null);
   const rt = useRealtime(room, ready ? userId : null, onRoomGone);
+  const entrance = useEntrance(ready);
 
   useEffect(() => {
     useRoom.getState().setRoom(room);
@@ -136,6 +162,7 @@ function RoomScene({ room, onRoomGone }: { room: RoomDto; onRoomGone(): void }) 
         </main>
       )}
       {ready && <ControlsHint lockFailed={lockFailed} />}
+      {entrance.show && <Entrance active={entrance.active} onDone={entrance.onDone} />}
       <IntroModal
         open={modal === 'intro'}
         mode={ready ? 'edit' : 'create'}

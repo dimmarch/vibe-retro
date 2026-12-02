@@ -306,3 +306,58 @@ a { color: inherit; text-decoration: none; }
 .settings-form { display: flex; flex-direction: column; gap: 12px; }
 .settings-row { display: flex; flex-direction: column; gap: 4px; }
 .settings-check { flex-direction: row; align-items: center; gap: 8px; }
+
+/* ---- entering a new room ---- */
+/* Home: the world fades to black before the room opens (Home navigates after FADE_OUT_MS). */
+.fade-to-black { position: fixed; inset: 0; z-index: 200; background: #000; animation: fade-to-black 600ms ease-in forwards; }
+@keyframes fade-to-black { from { opacity: 0; } to { opacity: 1; } }
+
+/*
+ * Room: first-person "eyes opening" (2.2 s). Black until the scene is ready (above the HUD, below modals,
+ * so the intro still shows); then two feathered eyelids part from a slit, blink halfway, open fully,
+ * while the remaining darkness lifts and the scene comes into focus. Lid geometry: each lid is 65vh tall
+ * (they overlap by 30vh when closed) with a soft almond notch 15vh deep at its inner edge — the overlap
+ * covers both notches, so "closed" is solid black; translateY(∓100%) takes a lid fully off screen.
+ */
+.entrance { position: fixed; inset: 0; z-index: 5; overflow: hidden; background: #000; }
+.entrance--playing { pointer-events: none; animation: entrance-shade 2.2s cubic-bezier(0.4, 0, 0.6, 1) forwards; }
+@keyframes entrance-shade { from { background-color: rgba(0, 0, 0, 0.4); } to { background-color: rgba(0, 0, 0, 0); } }
+.entrance-lid { position: absolute; left: 0; right: 0; height: 65vh; display: none; will-change: transform; }
+.entrance--playing .entrance-lid { display: block; animation: 2.2s linear forwards; }
+.entrance-lid--top { top: 0; background: radial-gradient(ellipse 85% 23% at 50% 100%, transparent 35%, #000 100%); }
+.entrance-lid--bottom { bottom: 0; background: radial-gradient(ellipse 85% 23% at 50% 0%, transparent 35%, #000 100%); }
+.entrance--playing .entrance-lid--top { animation-name: eyelid-top; }
+.entrance--playing .entrance-lid--bottom { animation-name: eyelid-bottom; }
+/* closed → slit → partly open → half-blink → fully open; per-segment easing so it never moves at constant speed. */
+@keyframes eyelid-top {
+  0% { transform: translateY(0); animation-timing-function: ease-in; }
+  8% { transform: translateY(0); animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1); }
+  20% { transform: translateY(-7%); animation-timing-function: cubic-bezier(0.45, 0, 0.35, 1); }
+  42% { transform: translateY(-30%); animation-timing-function: cubic-bezier(0.55, 0, 0.45, 1); }
+  54% { transform: translateY(-12%); animation-timing-function: ease-in-out; }
+  60% { transform: translateY(-13%); animation-timing-function: cubic-bezier(0.45, 0, 0.2, 1); }
+  100% { transform: translateY(-100%); }
+}
+@keyframes eyelid-bottom {
+  0% { transform: translateY(0); animation-timing-function: ease-in; }
+  8% { transform: translateY(0); animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1); }
+  20% { transform: translateY(7%); animation-timing-function: cubic-bezier(0.45, 0, 0.35, 1); }
+  42% { transform: translateY(30%); animation-timing-function: cubic-bezier(0.55, 0, 0.45, 1); }
+  54% { transform: translateY(12%); animation-timing-function: ease-in-out; }
+  60% { transform: translateY(13%); animation-timing-function: cubic-bezier(0.45, 0, 0.2, 1); }
+  100% { transform: translateY(100%); }
+}
+/* The scene (and the crosshair in the slit) behind the lids: out of focus and dim, re-blurring a touch on the blink (Entrance sets the body class). */
+body.entrance-playing :is(.scene-canvas, .crosshair, .lock-hint) { animation: entrance-focus 2.2s forwards; }
+@keyframes entrance-focus {
+  0% { filter: blur(8px) brightness(0.7); animation-timing-function: ease-out; }
+  42% { filter: blur(4px) brightness(0.85); animation-timing-function: ease-in; }
+  54% { filter: blur(5px) brightness(0.8); animation-timing-function: cubic-bezier(0.45, 0, 0.2, 1); }
+  100% { filter: blur(0) brightness(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .entrance--playing { animation: entrance-fade 600ms ease-out forwards; }
+  .entrance--playing .entrance-lid { display: none; }
+  body.entrance-playing :is(.scene-canvas, .crosshair, .lock-hint) { animation: none; }
+}
+@keyframes entrance-fade { from { background-color: #000; } to { background-color: rgba(0, 0, 0, 0); } }

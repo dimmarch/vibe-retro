@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -33,7 +33,7 @@ vi.mock('../src/ui/IntroModal', () => ({
 }));
 
 import { api } from '../src/api/client';
-import { Home } from '../src/pages/Home';
+import { FADE_OUT_MS, Home } from '../src/pages/Home';
 import { useIdentity } from '../src/state/identity';
 
 const renderHome = () =>
@@ -95,8 +95,16 @@ describe('Home', () => {
     expect(go).toBeEnabled();
   });
 
+  /** Fake timers for the fade before navigation; userEvent's own delays advance them. */
+  const fakeTimers = () => {
+    vi.useFakeTimers();
+    return userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  };
+  afterEach(() => vi.useRealTimers());
+  const finishFade = () => act(() => vi.advanceTimersByTime(FADE_OUT_MS));
+
   it('asks an anonymous user to introduce themselves before creating a room', async () => {
-    const user = userEvent.setup();
+    const user = fakeTimers();
     vi.mocked(api.createRoom).mockResolvedValue({ id: 'Room0001', name: 'Ретро' } as never);
     renderHome();
     await user.click(screen.getByRole('button', { name: 'Создать комнату' }));
@@ -105,12 +113,13 @@ describe('Home', () => {
     expect(api.createRoom).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'intro-done' }));
     expect(api.createRoom).toHaveBeenCalledWith('Ретро');
-    expect(navigate).toHaveBeenCalledWith('/r/Room0001');
+    finishFade();
+    expect(navigate).toHaveBeenCalledWith('/r/Room0001', { state: { entrance: true } });
     expect(api.createUser).not.toHaveBeenCalled();
   });
 
   it('creates the room directly for a known user', async () => {
-    const user = userEvent.setup();
+    const user = fakeTimers();
     vi.mocked(api.createRoom).mockResolvedValue({ id: 'Room0002', name: 'Ретро' } as never);
     useIdentity.setState({ userId: 'u1', status: 'ready', user: null });
     renderHome();
@@ -119,7 +128,42 @@ describe('Home', () => {
     await user.click(screen.getByRole('button', { name: 'К костру' }));
     expect(screen.queryByRole('button', { name: 'intro-done' })).not.toBeInTheDocument();
     expect(api.createRoom).toHaveBeenCalledWith('Ретро');
-    expect(navigate).toHaveBeenCalledWith('/r/Room0002');
+    finishFade();
+    expect(navigate).toHaveBeenCalledWith('/r/Room0002', { state: { entrance: true } });
+  });
+
+  it('fades to black before entering the new room, navigating once', async () => {
+    const user = fakeTimers();
+    vi.mocked(api.createRoom).mockResolvedValue({ id: 'Room0003', name: 'Ретро' } as never);
+    useIdentity.setState({ userId: 'u1', status: 'ready', user: null });
+    const { container } = renderHome();
+    await user.click(screen.getByRole('button', { name: 'Создать комнату' }));
+    await user.type(screen.getByLabelText('Название комнаты'), 'Ретро');
+    await user.click(screen.getByRole('button', { name: 'К костру' }));
+    expect(container.querySelector('.fade-to-black')).toBeInTheDocument();
+    expect(navigate).not.toHaveBeenCalled();
+    // The form stays locked during the fade: no second room.
+    expect(screen.getByRole('button', { name: 'К костру' })).toBeDisabled();
+    act(() => vi.advanceTimersByTime(FADE_OUT_MS - 1));
+    expect(navigate).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(navigate).toHaveBeenCalledOnce();
+    expect(navigate).toHaveBeenCalledWith('/r/Room0003', { state: { entrance: true } });
+    act(() => vi.advanceTimersByTime(FADE_OUT_MS * 3));
+    expect(navigate).toHaveBeenCalledOnce();
+  });
+
+  it('does not fade when creation fails', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.createRoom).mockRejectedValue(new Error('boom'));
+    useIdentity.setState({ userId: 'u1', status: 'ready', user: null });
+    const { container } = renderHome();
+    await user.click(screen.getByRole('button', { name: 'Создать комнату' }));
+    await user.type(screen.getByLabelText('Название комнаты'), 'Ретро');
+    await user.click(screen.getByRole('button', { name: 'К костру' }));
+    expect(await screen.findByText('Не удалось создать комнату')).toBeInTheDocument();
+    expect(container.querySelector('.fade-to-black')).not.toBeInTheDocument();
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it('does not open the intro or create while the identity is still loading', async () => {
