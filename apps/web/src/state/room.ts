@@ -12,7 +12,8 @@ type RoomState = {
   seats: Record<string, string | null>;
   cards: Record<string, CardDto>;
   connection: Connection;
-  adminId: string | null;
+  /** Room admins (from welcome / admins_changed); empty until welcome. */
+  adminIds: string[];
   bans: BanDto[];
   /** ISO time until which we are banned from this room (set on close 4403). */
   bannedUntil: string | null;
@@ -43,7 +44,7 @@ const initial = {
   seats: {},
   cards: {},
   connection: 'idle' as Connection,
-  adminId: null as string | null,
+  adminIds: [] as string[],
   bans: [] as BanDto[],
   bannedUntil: null as string | null,
   voting: false,
@@ -57,8 +58,8 @@ const initial = {
 export const selectMyUnitVotes = (myVotes: MyVotes, stack: CardStack): number =>
   stack.cards.reduce((sum, c) => sum + (myVotes[c.id] ?? 0), 0);
 
-export const selectIsAdmin = (s: Pick<RoomState, 'selfId' | 'adminId'>): boolean =>
-  s.selfId !== null && s.selfId === s.adminId;
+export const selectIsAdmin = (s: Pick<RoomState, 'selfId' | 'adminIds'>): boolean =>
+  s.selfId !== null && s.adminIds.includes(s.selfId);
 
 const seatPos = (seatId: string): [number, number] | null => {
   const seat = SEATS.find((s) => s.id === seatId);
@@ -111,7 +112,7 @@ export const useRoom = create<RoomState>((set, get) => ({
         const participants: Record<string, ParticipantDto> = {};
         for (const p of m.participants) participants[p.user.id] = p;
         participants[m.self.user.id] = m.self;
-        set({ selfId: m.self.user.id, participants, seats: { ...m.seats }, adminId: m.adminId, bans: m.bans, bannedUntil: null, voting: m.voting, sortByVotes: m.sortByVotes, pins: m.pins, settings: m.settings, myVotes: m.myVotes });
+        set({ selfId: m.self.user.id, participants, seats: { ...m.seats }, adminIds: m.adminIds, bans: m.bans, bannedUntil: null, voting: m.voting, sortByVotes: m.sortByVotes, pins: m.pins, settings: m.settings, myVotes: m.myVotes });
         if (!m.pins) useUi.getState().setHeldSlot(null);
         return;
       }
@@ -161,8 +162,8 @@ export const useRoom = create<RoomState>((set, get) => ({
         deletedSinceFetch.add(m.cardId);
         set({ cards: without(s.cards, m.cardId) });
         return;
-      case 'admin_changed':
-        set({ adminId: m.adminId });
+      case 'admins_changed':
+        set({ adminIds: m.adminIds });
         return;
       case 'bans_changed':
         set({ bans: m.bans });
@@ -238,7 +239,7 @@ export const useRoom = create<RoomState>((set, get) => ({
     if (!pins) useUi.getState().setHeldSlot(null);
   },
   setRoom(room) {
-    set(room ? { room, adminId: room.adminId } : { room });
+    set({ room });
   },
   setConnection(connection) {
     set({ connection });

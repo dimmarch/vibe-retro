@@ -10,7 +10,7 @@ export type RoomSettings = { pinsPerUser: number; maxVotesPerCard: number; oneVo
 /** cardId -> how many pins the current user has put on it. Only ever sent to that user. */
 export type MyVotes = Record<string, number>;
 export type VoteResponse = { pins: number; votes: number; myVotes: MyVotes };
-export type RoomDto = { id: string; name: string; createdAt: string; adminId: string; voting: boolean; sortByVotes: boolean; settings: RoomSettings };
+export type RoomDto = { id: string; name: string; createdAt: string; voting: boolean; sortByVotes: boolean; settings: RoomSettings };
 export type RecentRoomDto = RoomDto & { lastVisitedAt: string };
 export type CardDto = {
   id: string;
@@ -49,7 +49,7 @@ export const ClientMessageSchema = z.discriminatedUnion('t', [
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
 
 export type ServerMessage =
-  | { t: 'welcome'; self: ParticipantDto; participants: ParticipantDto[]; seats: Record<string, string | null>; adminId: string; bans: BanDto[]; voting: boolean; sortByVotes: boolean; pins: number | null; settings: RoomSettings; myVotes: MyVotes }
+  | { t: 'welcome'; self: ParticipantDto; participants: ParticipantDto[]; seats: Record<string, string | null>; adminIds: string[]; bans: BanDto[]; voting: boolean; sortByVotes: boolean; pins: number | null; settings: RoomSettings; myVotes: MyVotes }
   /** Upsert: a newcomer, or a presence refresh (went offline within grace / came back) of an existing one. */
   | { t: 'participant_joined'; participant: ParticipantDto }
   | { t: 'participant_left'; userId: string }
@@ -60,7 +60,7 @@ export type ServerMessage =
   | { t: 'card_created'; card: CardDto }
   | { t: 'card_updated'; card: CardDto }
   | { t: 'card_deleted'; cardId: string }
-  | { t: 'admin_changed'; adminId: string }
+  | { t: 'admins_changed'; adminIds: string[] }
   | { t: 'cards_updated'; cards: CardDto[] }
   | { t: 'bans_changed'; bans: BanDto[] }
   | { t: 'user_updated'; user: UserDto }

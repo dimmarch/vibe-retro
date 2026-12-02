@@ -29,7 +29,7 @@ const card = (id: string, text: string, updatedAt = '2026-12-01T10:00:00.000Z'):
 });
 
 const A = participant('a', { seatId: 'L0S0', pos: SEATS[0]!.pos });
-const welcome: ServerMessage = { t: 'welcome', self: A, participants: [A], seats: { L0S0: 'a' }, adminId: 'a', bans: [], voting: false, sortByVotes: false, pins: null, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false }, myVotes: {} };
+const welcome: ServerMessage = { t: 'welcome', self: A, participants: [A], seats: { L0S0: 'a' }, adminIds: ['a'], bans: [], voting: false, sortByVotes: false, pins: null, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false }, myVotes: {} };
 const apply = (m: ServerMessage) => useRoom.getState().apply(m);
 
 beforeEach(() => useRoom.getState().reset());
@@ -92,17 +92,17 @@ describe('useRoom.apply', () => {
     expect(s.seats).toEqual({ L0S0: 'a' });
   });
 
-  it('welcome sets adminId and bans', () => {
+  it('welcome sets adminIds and bans', () => {
     const bans = [{ userId: 'x', name: 'X', until: '2026-12-01T10:10:00.000Z' }];
-    apply({ ...welcome, adminId: 'b', bans } as ServerMessage);
-    expect(useRoom.getState().adminId).toBe('b');
+    apply({ ...welcome, adminIds: ['a', 'b'], bans } as ServerMessage);
+    expect(useRoom.getState().adminIds).toEqual(['a', 'b']);
     expect(useRoom.getState().bans).toEqual(bans);
   });
 
-  it('admin_changed updates adminId and bans_changed updates bans', () => {
+  it('admins_changed updates adminIds and bans_changed updates bans', () => {
     apply(welcome);
-    apply({ t: 'admin_changed', adminId: 'b' });
-    expect(useRoom.getState().adminId).toBe('b');
+    apply({ t: 'admins_changed', adminIds: ['a', 'b'] });
+    expect(useRoom.getState().adminIds).toEqual(['a', 'b']);
     apply({ t: 'bans_changed', bans: [] });
     expect(useRoom.getState().bans).toEqual([]);
   });
@@ -120,7 +120,9 @@ describe('useRoom.apply', () => {
   it('selectIsAdmin and setBanned', () => {
     apply(welcome);
     expect(selectIsAdmin(useRoom.getState())).toBe(true);
-    apply({ t: 'admin_changed', adminId: 'b' });
+    apply({ t: 'admins_changed', adminIds: ['b', 'a'] });
+    expect(selectIsAdmin(useRoom.getState())).toBe(true);
+    apply({ t: 'admins_changed', adminIds: ['b'] });
     expect(selectIsAdmin(useRoom.getState())).toBe(false);
     useRoom.getState().setBanned('2026-12-01T10:10:00.000Z');
     expect(useRoom.getState().bannedUntil).toBe('2026-12-01T10:10:00.000Z');
@@ -135,7 +137,7 @@ describe('useRoom.apply', () => {
   });
 
   it('participant_joined for a known participant refreshes presence without duplicating', () => {
-    apply({ t: 'welcome', self: A, participants: [A, participant('b', { connected: false })], seats: { L0S0: 'a' }, adminId: 'a', bans: [], voting: false, sortByVotes: false, pins: null, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false }, myVotes: {} });
+    apply({ t: 'welcome', self: A, participants: [A, participant('b', { connected: false })], seats: { L0S0: 'a' }, adminIds: ['a'], bans: [], voting: false, sortByVotes: false, pins: null, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false }, myVotes: {} });
     apply({ t: 'participant_joined', participant: participant('b', { connected: true }) });
     expect(Object.keys(useRoom.getState().participants).sort()).toEqual(['a', 'b']);
     expect(useRoom.getState().participants.b?.connected).toBe(true);
@@ -147,7 +149,7 @@ describe('useRoom.apply', () => {
     apply(welcome);
     apply({ t: 'participant_joined', participant: participant('b') });
     const B = participant('b');
-    apply({ t: 'welcome', self: A, participants: [A, B], seats: { L0S0: 'a' }, adminId: 'a', bans: [], voting: false, sortByVotes: false, pins: null, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false }, myVotes: {} });
+    apply({ t: 'welcome', self: A, participants: [A, B], seats: { L0S0: 'a' }, adminIds: ['a'], bans: [], voting: false, sortByVotes: false, pins: null, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false }, myVotes: {} });
     expect(Object.keys(useRoom.getState().participants).sort()).toEqual(['a', 'b']);
   });
 

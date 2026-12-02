@@ -20,6 +20,7 @@ export const rooms = pgTable(
     createdBy: uuid('created_by')
       .notNull()
       .references(() => users.id),
+    /** The creator, made the first admin. Permissions come from room_admins, not from this column. */
     adminId: uuid('admin_id')
       .notNull()
       .references(() => users.id),
@@ -81,6 +82,21 @@ export const cards = pgTable(
     index('cards_room_stack_idx').on(t.roomId, t.stackId),
     check('cards_stack_fields_check', sql`(${t.stackId} is null) = (${t.stackPos} is null)`),
   ],
+);
+
+/** Room admins: the creator plus everyone an admin granted the rights to. Never revoked. */
+export const roomAdmins = pgTable(
+  'room_admins',
+  {
+    roomId: text('room_id')
+      .notNull()
+      .references(() => rooms.id),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.roomId, t.userId] })],
 );
 
 export const roomPins = pgTable(

@@ -20,7 +20,8 @@ export type PresenceHubOptions = {
 export class PresenceHub implements Broadcaster, Moderator {
   private readonly rooms = new Map<string, RoomPresence>();
   private readonly conns = new Map<string, Map<string, HubConn>>();
-  private readonly admins = new Map<string, string>();
+  /** Admins per room, in grant order; loaded from the DB on the first join (see ws.ts). */
+  private readonly admins = new Map<string, Set<string>>();
   /** Bans live apart from RoomPresence so they outlive an emptied (and deleted) room. */
   private readonly banned = new Map<string, Map<string, { until: number; name: string }>>();
   private timer: NodeJS.Timeout | null = null;
@@ -77,21 +78,30 @@ export class PresenceHub implements Broadcaster, Moderator {
     }
   }
 
-  private sendBansToAdmin(roomId: string): void {
-    const adminId = this.admins.get(roomId);
-    if (adminId) this.sendToUser(roomId, adminId, { t: 'bans_changed', bans: this.bans(roomId) });
+  private sendBansToAdmins(roomId: string): void {
+    const bans = this.bans(roomId);
+    for (const id of this.admins.get(roomId) ?? []) this.sendToUser(roomId, id, { t: 'bans_changed', bans });
   }
 
-  adminOf(roomId: string): string | undefined {
-    return this.admins.get(roomId);
+  adminsOf(roomId: string): string[] | undefined {
+    const set = this.admins.get(roomId);
+    return set ? [...set] : undefined;
   }
 
-  setAdmin(roomId: string, adminId: string): void {
-    const prev = this.admins.get(roomId);
-    this.admins.set(roomId, adminId);
-    if (prev === undefined || prev === adminId) return;
-    this.sendToUser(roomId, prev, { t: 'bans_changed', bans: [] });
-    this.sendBansToAdmin(roomId);
+  isAdmin(roomId: string, userId: string): boolean {
+    return this.admins.get(roomId)?.has(userId) ?? false;
+  }
+
+  /** Seeds the room's admins from the DB; ignored once loaded (the cache may already hold newer grants). */
+  loadAdmins(roomId: string, ids: string[]): void {
+    if (!this.admins.has(roomId)) this.admins.set(roomId, new Set(ids));
+  }
+
+  addAdmin(roomId: string, userId: string): void {
+    const set = this.admins.get(roomId);
+    if (!set || set.has(userId)) return;
+    set.add(userId);
+    this.sendToUser(roomId, userId, { t: 'bans_changed', bans: this.bans(roomId) });
   }
 
   isOnline(roomId: string, userId: string): boolean {
@@ -129,7 +139,7 @@ export class PresenceHub implements Broadcaster, Moderator {
     const removed = room.remove(userId);
     if (removed?.seatId) this.broadcast(roomId, { t: 'seat_changed', seatId: removed.seatId, userId: null });
     this.broadcast(roomId, { t: 'participant_left', userId });
-    this.sendBansToAdmin(roomId);
+    this.sendBansToAdmins(roomId);
     return { userId, name, until: iso };
   }
 
@@ -137,7 +147,7 @@ export class PresenceHub implements Broadcaster, Moderator {
     const roomBans = this.banned.get(roomId);
     if (!roomBans?.delete(userId)) return false;
     if (roomBans.size === 0) this.banned.delete(roomId);
-    this.sendBansToAdmin(roomId);
+    this.sendBansToAdmins(roomId);
     return true;
   }
 
@@ -182,7 +192,7 @@ export class PresenceHub implements Broadcaster, Moderator {
         }
       }
       if (roomBans.size === 0) this.banned.delete(roomId);
-      if (dropped) this.sendBansToAdmin(roomId);
+      if (dropped) this.sendBansToAdmins(roomId);
     }
 
     for (const [roomId, room] of this.rooms) {

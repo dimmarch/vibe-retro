@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { desc, eq } from 'drizzle-orm';
 import { CreateRoomBody, type RecentRoomDto, type RoomDto, type RoomSettings } from '@campfire/shared';
 import { requireUserId } from '../app';
-import { roomVisits, rooms, users } from '../db/schema';
+import { roomAdmins, roomVisits, rooms, users } from '../db/schema';
 import { HttpError } from '../errors';
 import { newRoomId } from '../services/ids';
 
@@ -19,7 +19,6 @@ export const toRoomSettings = (row: typeof rooms.$inferSelect): RoomSettings => 
 export const toRoomDto = (row: typeof rooms.$inferSelect): RoomDto => ({
   id: row.id,
   name: row.name,
-  adminId: row.adminId,
   voting: row.voting,
   sortByVotes: row.sortByVotes,
   settings: toRoomSettings(row),
@@ -41,7 +40,11 @@ export async function roomRoutes(api: FastifyInstance): Promise<void> {
   api.post('/rooms', async (req, reply) => {
     const userId = await requireUserId(req);
     const body = CreateRoomBody.parse(req.body);
-    const [row] = await db.insert(rooms).values({ id: newRoomId(), name: body.name, createdBy: userId, adminId: userId, ...body.settings }).returning();
+    const row = await db.transaction(async (tx) => {
+      const [created] = await tx.insert(rooms).values({ id: newRoomId(), name: body.name, createdBy: userId, adminId: userId, ...body.settings }).returning();
+      await tx.insert(roomAdmins).values({ roomId: created!.id, userId });
+      return created;
+    });
     await upsertVisit(userId, row!.id);
     return reply.status(201).send(toRoomDto(row!));
   });

@@ -60,7 +60,7 @@ describe('Home', () => {
 
   it('lists recent rooms for a ready user', async () => {
     vi.mocked(api.recentRooms).mockResolvedValue([
-      { id: 'AbCd1234', name: 'Ретро 42', createdAt: '2026-01-01T00:00:00Z', adminId: 'me', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false }, lastVisitedAt: new Date(Date.now() - 2 * 86_400_000).toISOString() },
+      { id: 'AbCd1234', name: 'Ретро 42', createdAt: '2026-01-01T00:00:00Z', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false }, lastVisitedAt: new Date(Date.now() - 2 * 86_400_000).toISOString() },
     ]);
     useIdentity.setState({ userId: 'u1', status: 'ready', user: null });
     renderHome();
@@ -210,8 +210,8 @@ describe('Home', () => {
 
   it('fades out before opening a recent room', async () => {
     vi.mocked(api.recentRooms).mockResolvedValue([
-      { id: 'Room0005', name: 'Ретро 5', createdAt: '2026-01-01T00:00:00Z', adminId: 'me', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false }, lastVisitedAt: new Date().toISOString() },
-      { id: 'Room0006', name: 'Ретро 6', createdAt: '2026-01-01T00:00:00Z', adminId: 'me', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false }, lastVisitedAt: new Date().toISOString() },
+      { id: 'Room0005', name: 'Ретро 5', createdAt: '2026-01-01T00:00:00Z', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false }, lastVisitedAt: new Date().toISOString() },
+      { id: 'Room0006', name: 'Ретро 6', createdAt: '2026-01-01T00:00:00Z', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false }, lastVisitedAt: new Date().toISOString() },
     ]);
     useIdentity.setState({ userId: 'u1', status: 'ready', user: null });
     const { container } = renderHome();

@@ -200,7 +200,7 @@ type Pending = { kind: 'ban' | 'admin' | 'grant'; userId: string; name: string }
 const failed = () => useUi.getState().showToast('Не удалось выполнить действие');
 
 const MENU_ITEMS: { kind: Pending['kind']; label: string }[] = [
-  { kind: 'admin', label: 'Сделать админом' },
+  { kind: 'admin', label: 'Выдать админ-права' },
   { kind: 'grant', label: 'Выдать булавки…' },
   { kind: 'ban', label: 'Удалить на 10 мин' },
 ];
@@ -215,7 +215,7 @@ function Participants() {
     ),
   );
   const selfId = useRoom((s) => s.selfId);
-  const adminId = useRoom((s) => s.adminId);
+  const adminIds = useRoom((s) => s.adminIds);
   const isAdmin = useRoom(selectIsAdmin);
   const bans = useRoom((s) => s.bans);
   const [menuFor, setMenuFor] = useState<string | null>(null);
@@ -301,7 +301,7 @@ function Participants() {
               ) : (
                 <span>{u.name}</span>
               )}
-              {u.id === adminId && (
+              {adminIds.includes(u.id) && (
                 <span role="img" aria-label="Админ">
                   👑
                 </span>
@@ -315,7 +315,9 @@ function Participants() {
                     role="menu"
                     style={{ top: menuAt.top, right: menuAt.right }}
                   >
-                    {MENU_ITEMS.filter(({ kind }) => kind !== 'admin' || !offline.includes(u.id)).map(
+                    {MENU_ITEMS.filter(
+                      ({ kind }) => kind !== 'admin' || (!offline.includes(u.id) && !adminIds.includes(u.id)),
+                    ).map(
                       ({ kind, label }) => (
                         <button
                           key={kind}
@@ -367,7 +369,7 @@ function Participants() {
         open={showPending !== null && showPending.kind !== 'grant'}
         title={
           showPending?.kind === 'admin'
-            ? `Сделать ${showPending.name} админом? Вы потеряете права админа.`
+            ? `Выдать ${showPending.name} админ-права?`
             : `Удалить ${showPending?.name ?? ''} из комнаты на 10 минут?`
         }
         onConfirm={confirm}

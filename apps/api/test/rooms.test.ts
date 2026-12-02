@@ -3,6 +3,8 @@ import type { FastifyInstance } from 'fastify';
 import { DEFAULT_ROOM_SETTINGS } from '@campfire/shared';
 import type { RecentRoomDto, RoomDto, UserDto } from '@campfire/shared';
 import { buildTestApp } from './helpers';
+import { eq } from 'drizzle-orm';
+import { roomAdmins } from '../src/db/schema';
 
 describe('rooms', () => {
   let app: FastifyInstance;
@@ -73,8 +75,9 @@ describe('rooms', () => {
     expect(got.statusCode).toBe(200);
     expect(got.json()).toEqual(room);
     expect(got.json().name).toBe('Ретро спринта 1');
-    expect(room.adminId).toBe(u.id);
-    expect(got.json().adminId).toBe(u.id);
+    expect(room).not.toHaveProperty('adminId');
+    const admins = await app.deps.db.select().from(roomAdmins).where(eq(roomAdmins.roomId, room.id));
+    expect(admins.map((r) => r.userId)).toEqual([u.id]);
     expect(room).toMatchObject({ voting: false, sortByVotes: false });
   });
 

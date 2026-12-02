@@ -59,7 +59,7 @@ describe('PresenceHub moderation', () => {
     const admin = join('a');
     const other = join('o');
     join('v');
-    hub.setAdmin('r1', 'a');
+    hub.loadAdmins('r1', ['a']);
     hub.ban('r1', 'v');
     const bans = [{ userId: 'v', name: 'name-v', until: new Date(t0 + BAN_MS).toISOString() }];
     expect(sent(admin)).toContainEqual({ t: 'bans_changed', bans });
@@ -78,7 +78,7 @@ describe('PresenceHub moderation', () => {
     const { hub, clock, join, sent } = setup();
     const admin = join('a');
     join('v');
-    hub.setAdmin('r1', 'a');
+    hub.loadAdmins('r1', ['a']);
     hub.ban('r1', 'v');
     admin.send.mockClear();
     clock.now += BAN_MS + 1;
@@ -102,7 +102,7 @@ describe('PresenceHub moderation', () => {
     const { hub, join, sent } = setup();
     const admin = join('a');
     join('v');
-    hub.setAdmin('r1', 'a');
+    hub.loadAdmins('r1', ['a']);
     hub.ban('r1', 'v');
     admin.send.mockClear();
     expect(hub.unban('r1', 'v')).toBe(true);
@@ -111,29 +111,46 @@ describe('PresenceHub moderation', () => {
     expect(sent(admin)).toEqual([{ t: 'bans_changed', bans: [] }]);
   });
 
-  it('adminOf reports the recorded admin so a join-time seed can be skipped', () => {
+  it('loadAdmins seeds once; adminsOf reports the cached admins', () => {
     const { hub } = setup();
-    expect(hub.adminOf('r1')).toBeUndefined();
-    hub.setAdmin('r1', 'a');
-    hub.setAdmin('r1', 'b');
-    expect(hub.adminOf('r1')).toBe('b');
+    expect(hub.adminsOf('r1')).toBeUndefined();
+    hub.loadAdmins('r1', ['a']);
+    hub.loadAdmins('r1', ['x']);
+    expect(hub.adminsOf('r1')).toEqual(['a']);
   });
 
-  it('setAdmin hands the ban list to the new admin and clears it for the old', () => {
+  it('addAdmin adds to the loaded set and hands the ban list to the new admin only', () => {
     const { hub, join, sent } = setup();
-    const oldAdmin = join('a');
-    const newAdmin = join('b');
+    const a = join('a');
+    const b = join('b');
     join('v');
-    hub.setAdmin('r1', 'a');
+    hub.loadAdmins('r1', ['a']);
     hub.ban('r1', 'v');
-    oldAdmin.send.mockClear();
-    hub.setAdmin('r1', 'a');
-    expect(oldAdmin.send).not.toHaveBeenCalled();
-    hub.setAdmin('r1', 'b');
-    expect(sent(oldAdmin)).toEqual([{ t: 'bans_changed', bans: [] }]);
-    expect(sent(newAdmin).filter((m) => m.t === 'bans_changed')).toEqual([
+    a.send.mockClear();
+    hub.addAdmin('r1', 'b');
+    hub.addAdmin('r1', 'b');
+    expect(hub.adminsOf('r1')).toEqual(['a', 'b']);
+    expect(a.send).not.toHaveBeenCalled();
+    expect(sent(b).filter((m) => m.t === 'bans_changed')).toEqual([
       { t: 'bans_changed', bans: [{ userId: 'v', name: 'name-v', until: new Date(t0 + BAN_MS).toISOString() }] },
     ]);
+  });
+
+  it('addAdmin on a room the hub has not loaded leaves it unloaded (the next join seeds from the DB)', () => {
+    const { hub } = setup();
+    hub.addAdmin('r1', 'b');
+    expect(hub.adminsOf('r1')).toBeUndefined();
+  });
+
+  it('ban sends bans_changed to every admin', () => {
+    const { hub, join, sent } = setup();
+    const a = join('a');
+    const b = join('b');
+    join('v');
+    hub.loadAdmins('r1', ['a', 'b']);
+    hub.ban('r1', 'v');
+    expect(sent(a).some((m) => m.t === 'bans_changed' && m.bans.length === 1)).toBe(true);
+    expect(sent(b).some((m) => m.t === 'bans_changed' && m.bans.length === 1)).toBe(true);
   });
 
   it('isOnline is false in grace while isPresent stays true', () => {

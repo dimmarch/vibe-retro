@@ -41,7 +41,7 @@ import { useIdentity } from '../src/state/identity';
 
 const getRoom = vi.mocked(api.getRoom);
 const getUser = vi.mocked(api.getUser);
-const ROOM = { id: 'AbCd1234', name: 'Ретро 42', createdAt: '', adminId: 'me', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false } };
+const ROOM = { id: 'AbCd1234', name: 'Ретро 42', createdAt: '', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false } };
 const USER = { id: 'u1', name: 'Аня', avatar: { kind: 'preset' as const, ref: 'p1' }, outfit: {} as never };
 
 const renderRoom = () =>
@@ -94,7 +94,7 @@ describe('Room page', () => {
 
   it('offers a retry when the room cannot be loaded', async () => {
     const user = userEvent.setup();
-    getRoom.mockRejectedValueOnce(new Error('503')).mockResolvedValue({ id: 'AbCd1234', name: 'Ретро 42', createdAt: '', adminId: 'me', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false } });
+    getRoom.mockRejectedValueOnce(new Error('503')).mockResolvedValue({ id: 'AbCd1234', name: 'Ретро 42', createdAt: '', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false } });
     renderRoom();
     expect(await screen.findByText('Не удалось загрузить комнату')).toBeInTheDocument();
     expect(screen.queryByText('Комната не найдена')).not.toBeInTheDocument();
