@@ -404,54 +404,33 @@ describe('my votes on the 3D board', () => {
     };
   };
 
-  it('frames only the units that hold my vote (any card of a stack), by the top card id', async () => {
+  it('no separate mine frame meshes; the top plate material changes when my vote lands', async () => {
     useRoom.getState().reset();
     useRoom.getState().setCards([
       card('a', 1, { stackId: 's', stackPos: 0, votes: 1 }),
       card('b', 2, { stackId: 's', stackPos: 1, votes: 1 }),
       card('c', 3, { votes: 2 }),
     ]);
-    useRoom.setState({ myVotes: { b: 1 } });
     const r = await ReactThreeTestRenderer.create(<BoardCards />);
+    const topPlate = (id: string) => {
+      let hit: Object3D | undefined;
+      r.scene.instance.traverse((o) => {
+        if (o.userData.interact === `card:${id}`) hit = o;
+      });
+      const plates = hit!.parent!.children.filter(
+        (o) => o !== hit && ((o as Mesh).material as MeshBasicMaterial | undefined)?.map,
+      ) as Mesh[];
+      return plates.sort((x, y) => y.position.z - x.position.z)[0]!;
+    };
+    const before = { a: topPlate('a').material, c: topPlate('c').material };
+    await ReactThreeTestRenderer.act(async () => useRoom.setState({ myVotes: { b: 1 } }));
+    expect(topPlate('a').material).not.toBe(before.a);
+    expect(topPlate('c').material).toBe(before.c);
     const names: string[] = [];
     r.scene.instance.traverse((o) => {
       if (o.name.startsWith('card-mine:')) names.push(o.name);
     });
-    expect(names).toEqual(['card-mine:a']);
-    const frame = r.scene.instance.getObjectByName('card-mine:a') as Mesh;
-    expect(frame.type).toBe('Mesh');
-
-    await ReactThreeTestRenderer.act(async () => useRoom.setState({ myVotes: { c: 1 } }));
-    names.length = 0;
-    r.scene.instance.traverse((o) => {
-      if (o.name.startsWith('card-mine:')) names.push(o.name);
-    });
-    expect(names).toEqual(['card-mine:c']);
-    await r.unmount();
-    useRoom.getState().reset();
-  });
-
-  it('keeps the frame clear of z-fighting: well behind its top plate, in front of the stack underlays, offset back', async () => {
-    useRoom.getState().reset();
-    useRoom.getState().setCards([
-      card('a', 1, { stackId: 's', stackPos: 0, votes: 1 }),
-      card('b', 2, { stackId: 's', stackPos: 1, votes: 1 }),
-      card('x', 3, { stackId: 's', stackPos: 2, votes: 0 }),
-    ]);
-    useRoom.setState({ myVotes: { a: 1 } });
-    const r = await ReactThreeTestRenderer.create(<BoardCards />);
-    const frame = r.scene.instance.getObjectByName('card-mine:a') as Mesh;
-    const unit = frame.parent!;
-    const plates = unit.children.filter((o) => o !== frame && (o as Mesh).material !== frame.material && (o as Mesh).material instanceof MeshBasicMaterial && ((o as Mesh).material as MeshBasicMaterial).visible) as Mesh[];
-    const zs = plates.map((p) => p.position.z).sort((x, y) => y - x);
-    const [top, firstUnderlay] = zs;
-    // At least ~5 depth-buffer steps apart at a far seat (near 0.05 m, 24-bit depth, ~8 m away).
-    expect(top - frame.position.z).toBeGreaterThanOrEqual(0.0004 - 1e-9);
-    expect(frame.position.z - firstUnderlay).toBeGreaterThanOrEqual(0.0004 - 1e-9);
-    const mat = frame.material as MeshBasicMaterial;
-    expect(mat.polygonOffset).toBe(true);
-    expect(mat.polygonOffsetFactor).toBeGreaterThan(0);
-    expect(mat.polygonOffsetUnits).toBeGreaterThan(0);
+    expect(names).toEqual([]);
     await r.unmount();
     useRoom.getState().reset();
   });

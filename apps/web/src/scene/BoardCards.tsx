@@ -1,23 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CanvasTexture, MeshBasicMaterial, NearestFilter, PlaneGeometry, SRGBColorSpace } from 'three';
-import { CARD_TYPE_COLORS, groupStacks, MAX_VOTES_PER_UNIT, type CardDto } from '@campfire/shared';
+import { CARD_TYPE_COLORS, groupStacks, MAX_VOTES_PER_UNIT, photoUrl, type CardDto } from '@campfire/shared';
 import { selectMyUnitVotes, useRoom } from '../state/room';
 import { BOARD_SURFACE, boardTextMaterial } from './Board';
 import { layoutBoard, type BoardItem } from './boardLayout';
 import { pinSpots, pinTilt } from './boardPins';
 import { PinMesh } from './Pin';
+import { getAvatar, onAvatarLoad } from './avatarImages';
 
-const TEX_W = 256;
-const TEX_H = 160;
+export const TEX_W = 256;
+export const TEX_H = 160;
 const TEXT_FONT = 'bold 18px "JetBrains Mono", monospace';
 const AUTHOR_FONT = 'bold 14px "JetBrains Mono", monospace';
 const PREVIEW_CHARS = 60;
 const MAX_LINES = 5;
 const LINE_H = 21;
 const PAD = 12;
-// Above the column dividers (z = +0.01, see BOARD_SURFACE); later cards slightly in front when overlapping.
-// The step leaves room for the my-vote frame halfway between a top plate and its first underlay, each gap
-// several depth-buffer steps wide even from the far seats (near 0.05 m, 24-bit depth).
+// Above the column dividers (z = +0.01, see BOARD_SURFACE); later cards slightly in front when overlapping,
+// each step several depth-buffer steps wide even from the far seats (near 0.05 m, 24-bit depth).
 const CARD_Z = 0.012;
 const OVERLAP_DZ = 0.0008;
 const MAX_UNDERLAYS = 2;
@@ -31,24 +31,23 @@ const PIN_SCALE = 0.7;
 const PIN_TILT = 0.5;
 const PIN_INSERT = 0.05;
 const PIN_DIR = [0, Math.sin(PIN_TILT), Math.cos(PIN_TILT)] as const;
-// My-vote frame (`card-mine:<topId>`): a warm plate just behind the top plate, this much wider per side (per card scale).
-const MINE_BORDER = 0.02;
-const MINE_DZ = OVERLAP_DZ / 2;
+// Texture frame: dark, or white on a unit holding my vote (for my eyes only: myVotes is mine alone).
+const BORDER = 4;
+const BORDER_COLOR = '#1a1008';
+const MINE_BORDER_COLOR = '#ffffff';
+// Footer: author photo (square, dark frame) and name, bottom-left; the stack's «×N» badge bottom-right.
+const AVATAR = 24;
+const AVATAR_PLACEHOLDER = '#e0a878';
+const BADGE_H = 24;
+const BADGE_MARGIN = 8;
+const FOOTER_Y = TEX_H - BADGE_MARGIN - AVATAR;
+// Vote badge pin head (texture px).
+const PIN_HEAD_R = 6;
+const PIN_RED = '#c62828';
 
 const plane = new PlaneGeometry(1, 1);
 const hitboxMat = new MeshBasicMaterial({ visible: false });
-// Unlit and fog-free like the card text, so the frame reads from the far seats too. The polygon offset pushes it
-// back in depth, so it never bleeds through its own top plate even at grazing angles.
-const mineMat = new MeshBasicMaterial({
-  color: '#ffb83d',
-  fog: false,
-  toneMapped: false,
-  polygonOffset: true,
-  polygonOffsetFactor: 1,
-  polygonOffsetUnits: 1,
-});
-
-/** The «★ N» texture badge: only when the unit has more votes than pins can show. */
+/** The vote count texture badge: only when the unit has more votes than pins can show. */
 const starBadge = (votes: number) => (votes > MAX_VOTES_PER_UNIT ? votes : 0);
 
 /** Greedy word wrap; words longer than a line are split by characters. */
@@ -83,32 +82,56 @@ export function wrapText(measure: (s: string) => number, text: string, maxWidth:
   return lines;
 }
 
-function drawBadge(ctx: CanvasRenderingContext2D, label: string, right: number): number {
+/** A dark badge with `label` (and a pin head before it when `pin`), its right edge at `right`; returns its left edge. */
+function drawBadge(ctx: CanvasRenderingContext2D, label: string, right: number, top: number, pin = false): number {
   ctx.font = BADGE_FONT;
-  const bw = Math.ceil(ctx.measureText(label).width) + 12;
-  const bh = 24;
+  const head = pin ? PIN_HEAD_R * 2 + 4 : 0;
+  const bw = Math.ceil(ctx.measureText(label).width) + 12 + head;
   const bx = right - bw;
-  const by = 8;
-  ctx.fillStyle = '#1a1008';
-  ctx.fillRect(bx, by, bw, bh);
+  ctx.fillStyle = BORDER_COLOR;
+  ctx.fillRect(bx, top, bw, BADGE_H);
+  if (pin) {
+    // Pin head like the overlay's: red, dark outline, light highlight up-left.
+    const cx = bx + 6 + PIN_HEAD_R;
+    const cy = top + BADGE_H / 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, PIN_HEAD_R + 1, 0, Math.PI * 2);
+    ctx.fillStyle = '#3a0a0a';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(cx, cy, PIN_HEAD_R, 0, Math.PI * 2);
+    ctx.fillStyle = PIN_RED;
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+    ctx.fillRect(cx - 3, cy - 3, 3, 3);
+  }
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#f2e6c9';
-  ctx.fillText(label, bx + bw / 2, by + bh / 2 + 1);
+  ctx.fillText(label, bx + head + (bw - head) / 2, top + BADGE_H / 2 + 1);
   return bx;
 }
 
-/** `star`: votes for the «★ N» badge, 0 = none (see starBadge). */
-function drawCard(canvas: HTMLCanvasElement, card: CardDto, stackSize: number, star: number) {
+export type CardLook = {
+  stackSize: number;
+  /** Votes for the vote badge, 0 = none (see starBadge). */
+  star: number;
+  /** The unit holds my vote: white frame. */
+  mine: boolean;
+  /** The author's loaded photo, or null for a placeholder square. */
+  avatar: CanvasImageSource | null;
+};
+
+export function drawCard(canvas: HTMLCanvasElement, card: CardDto, { stackSize, star, mine, avatar }: CardLook) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   ctx.clearRect(0, 0, TEX_W, TEX_H);
-  ctx.fillStyle = '#1a1008';
+  ctx.fillStyle = mine ? MINE_BORDER_COLOR : BORDER_COLOR;
   ctx.fillRect(0, 0, TEX_W, TEX_H);
   ctx.fillStyle = CARD_TYPE_COLORS[card.type];
-  ctx.fillRect(4, 4, TEX_W - 8, TEX_H - 8);
+  ctx.fillRect(BORDER, BORDER, TEX_W - 2 * BORDER, TEX_H - 2 * BORDER);
   ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
-  ctx.fillRect(4, 4, TEX_W - 8, 4);
+  ctx.fillRect(BORDER, BORDER, TEX_W - 2 * BORDER, 4);
 
   const preview = card.text.length > PREVIEW_CHARS ? `${card.text.slice(0, PREVIEW_CHARS).trimEnd()}…` : card.text;
   ctx.font = TEXT_FONT;
@@ -118,33 +141,41 @@ function drawCard(canvas: HTMLCanvasElement, card: CardDto, stackSize: number, s
   const lines = wrapText((s) => ctx.measureText(s).width, preview, TEX_W - 2 * PAD, MAX_LINES);
   lines.forEach((l, i) => ctx.fillText(l, PAD, PAD + i * LINE_H));
 
-  ctx.font = AUTHOR_FONT;
-  ctx.textAlign = 'right';
-  ctx.textBaseline = 'bottom';
-  ctx.fillStyle = 'rgba(20, 11, 4, 0.75)';
-  ctx.fillText(`— ${card.author.name}`, TEX_W - PAD, TEX_H - 8, TEX_W - 2 * PAD);
+  const right = TEX_W - BADGE_MARGIN;
+  if (star > 0) drawBadge(ctx, String(star), right, BADGE_MARGIN, true);
+  const footerRight = stackSize > 1 ? drawBadge(ctx, `×${stackSize}`, right, FOOTER_Y) - 6 : TEX_W - PAD;
 
-  let right = TEX_W - 8;
-  if (stackSize > 1) right = drawBadge(ctx, `×${stackSize}`, right) - 4;
-  if (star > 0) drawBadge(ctx, `★ ${star}`, right);
+  ctx.fillStyle = BORDER_COLOR;
+  ctx.fillRect(PAD, FOOTER_Y, AVATAR, AVATAR);
+  if (avatar) ctx.drawImage(avatar, PAD + 2, FOOTER_Y + 2, AVATAR - 4, AVATAR - 4);
+  else {
+    ctx.fillStyle = AVATAR_PLACEHOLDER;
+    ctx.fillRect(PAD + 2, FOOTER_Y + 2, AVATAR - 4, AVATAR - 4);
+  }
+  const nameX = PAD + AVATAR + 6;
+  ctx.font = AUTHOR_FONT;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(20, 11, 4, 0.75)';
+  ctx.fillText(card.author.name, nameX, FOOTER_Y + AVATAR / 2 + 1, Math.max(0, footerRight - nameX));
 }
 
 type Entry = {
   key: string;
   card: CardDto;
-  stackSize: number;
-  star: number;
+  look: CardLook;
   texture: CanvasTexture;
   material: MeshBasicMaterial;
 };
 
-const cacheKey = (c: CardDto, stackSize: number, star: number) => `${c.id}@${c.updatedAt}#${stackSize}*${star}`;
+const cacheKey = (c: CardDto, l: CardLook) =>
+  `${c.id}@${c.updatedAt}#${l.stackSize}*${l.star}${l.mine ? '!' : ''}${l.avatar ? '@a' : ''}`;
 
-function makeEntry(card: CardDto, stackSize: number, star: number): Entry {
+function makeEntry(card: CardDto, look: CardLook): Entry {
   const canvas = document.createElement('canvas');
   canvas.width = TEX_W;
   canvas.height = TEX_H;
-  drawCard(canvas, card, stackSize, star);
+  drawCard(canvas, card, look);
   const texture = new CanvasTexture(canvas);
   texture.magFilter = NearestFilter;
   texture.minFilter = NearestFilter;
@@ -152,7 +183,7 @@ function makeEntry(card: CardDto, stackSize: number, star: number): Entry {
   texture.colorSpace = SRGBColorSpace;
   // Slightly dimmed so the cards sit in the night scene instead of glowing.
   const material = boardTextMaterial(texture, '#d9d2c4');
-  return { key: cacheKey(card, stackSize, star), card, stackSize, star, texture, material };
+  return { key: cacheKey(card, look), card, look, texture, material };
 }
 
 function disposeEntry(e: Entry) {
@@ -161,36 +192,46 @@ function disposeEntry(e: Entry) {
 }
 
 /**
- * One canvas texture per board unit (its top card), cached by id + updatedAt + stack size + «★ N» badge
- * (votes change only that badge, so other vote changes do not redraw): only new or
+ * One canvas texture per board unit (its top card), cached by id + updatedAt + stack size + vote badge + mine frame +
+ * whether the author photo has loaded (votes change only that badge, so other vote changes do not redraw): only new or
  * changed units are redrawn, removed/replaced ones are disposed. Everything is redrawn once when the card font has loaded.
  */
-function useCardMaterials(cards: Record<string, CardDto>, items: BoardItem[]): Map<string, Entry> {
+function useCardMaterials(cards: Record<string, CardDto>, items: BoardItem[], mine: Set<string>): Map<string, Entry> {
   const cache = useRef(new Map<string, Entry>());
   const [fontEpoch, setFontEpoch] = useState(0);
+  const [avatarEpoch, setAvatarEpoch] = useState(0);
+  useEffect(() => onAvatarLoad(() => setAvatarEpoch((n) => n + 1)), []);
 
   const entries = useMemo(() => {
     const map = cache.current;
-    const byId = new Map(items.map((it) => [it.id, it]));
+    const looks = new Map<string, CardLook>();
+    for (const it of items) {
+      const c = cards[it.id];
+      if (!c) continue;
+      looks.set(it.id, {
+        stackSize: it.stackSize,
+        star: starBadge(it.votes),
+        mine: mine.has(it.id),
+        avatar: getAvatar(photoUrl(c.author.avatar)),
+      });
+    }
     for (const [id, e] of map) {
       const c = cards[id];
-      const it = byId.get(id);
-      if (!c || !it || cacheKey(c, it.stackSize, starBadge(it.votes)) !== e.key) {
+      const look = looks.get(id);
+      if (!c || !look || cacheKey(c, look) !== e.key) {
         disposeEntry(e);
         map.delete(id);
       }
     }
-    for (const [id, it] of byId) {
-      const c = cards[id];
-      if (c && !map.has(id)) map.set(id, makeEntry(c, it.stackSize, starBadge(it.votes)));
-    }
+    for (const [id, look] of looks) if (!map.has(id)) map.set(id, makeEntry(cards[id]!, look));
     return new Map(map);
-  }, [cards, items]);
+    // avatarEpoch: a photo has loaded, so re-read getAvatar for the units still showing a placeholder.
+  }, [cards, items, mine, avatarEpoch]);
 
   useEffect(() => {
     if (fontEpoch === 0) return;
     for (const e of cache.current.values()) {
-      drawCard(e.texture.image as HTMLCanvasElement, e.card, e.stackSize, e.star);
+      drawCard(e.texture.image as HTMLCanvasElement, e.card, e.look);
       e.texture.needsUpdate = true;
     }
   }, [fontEpoch]);
@@ -243,14 +284,14 @@ export function BoardCards() {
   const cards = useRoom((s) => s.cards);
   const sortByVotes = useRoom((s) => s.sortByVotes);
   const items = useMemo(() => layoutBoard(Object.values(cards), BOARD_SURFACE, { sortByVotes }), [cards, sortByVotes]);
-  const entries = useCardMaterials(cards, items);
   const myVotes = useRoom((s) => s.myVotes);
-  // Units (by top card id) holding at least one of my votes: framed, for my eyes only (myVotes is mine alone).
+  // Units (by top card id) holding at least one of my votes: white-framed, for my eyes only (myVotes is mine alone).
   const mine = useMemo(() => {
     const out = new Set<string>();
     for (const u of groupStacks(Object.values(cards))) if (selectMyUnitVotes(myVotes, u) > 0) out.add(u.top.id);
     return out;
   }, [cards, myVotes]);
+  const entries = useCardMaterials(cards, items, mine);
   const { width, height } = BOARD_SURFACE;
 
   return (
@@ -277,15 +318,6 @@ export function BoardCards() {
                 />
               );
             })}
-            {mine.has(it.id) && (
-              <mesh
-                name={`card-mine:${it.id}`}
-                geometry={plane}
-                material={mineMat}
-                position={[cx, cy, z - MINE_DZ]}
-                scale={[it.w + 2 * MINE_BORDER * it.scale, it.h + 2 * MINE_BORDER * it.scale, 1]}
-              />
-            )}
             <mesh geometry={plane} material={e.material} position={[cx, cy, z]} scale={[it.w, it.h, 1]} />
             <mesh
               geometry={plane}
