@@ -69,7 +69,13 @@ const seatPos = (seatId: string): [number, number] | null => {
 let touchedSinceFetch = new Set<string>();
 let deletedSinceFetch = new Set<string>();
 // Votes seen while a card fetch is in flight (null = no fetch pending); overlaid onto the fetched list.
-let votesSinceFetch: Map<string, number> | null = null;
+let votesSinceFetch: Map<string, Votes> | null = null;
+
+type Votes = Pick<CardDto, 'votes' | 'votesRev'>;
+
+/** `card` with the vote count of whichever of the two has the higher votesRev (a tie keeps `card`'s). */
+const withVotes = (card: CardDto, other: Votes | undefined): CardDto =>
+  other && other.votesRev > card.votesRev ? { ...card, votes: other.votes, votesRev: other.votesRev } : card;
 
 const newer = (a: CardDto, b: CardDto | undefined): CardDto =>
   b && Date.parse(b.updatedAt) > Date.parse(a.updatedAt) ? b : a;
@@ -81,9 +87,9 @@ const upsertCards = (cards: Record<string, CardDto>, incoming: CardDto[]): Recor
     if (deletedSinceFetch.has(c.id)) continue;
     touchedSinceFetch.add(c.id);
     const cur = next[c.id];
+    // Text by updatedAt, votes by votesRev: a late broadcast cannot undo a newer vote count.
     const win = newer(c, cur);
-    // A card's own vote count never decreases, so a late broadcast cannot lower it.
-    next[c.id] = cur && cur.votes > win.votes ? { ...win, votes: cur.votes } : win;
+    next[c.id] = withVotes(win, win === c ? cur : c);
   }
   return next;
 };
@@ -171,13 +177,14 @@ export const useRoom = create<RoomState>((set, get) => ({
       case 'votes_changed': {
         const cards = { ...s.cards };
         let changed = false;
-        for (const { id, votes } of m.cards) {
-          votesSinceFetch?.set(id, votes);
+        for (const { id, votes, votesRev } of m.cards) {
+          const prev = votesSinceFetch?.get(id);
+          if (!prev || votesRev > prev.votesRev) votesSinceFetch?.set(id, { votes, votesRev });
           const c = cards[id];
           if (!c) continue;
           // Votes never bump updatedAt, so mark the card: a stale REST list must not overwrite them.
           touchedSinceFetch.add(id);
-          cards[id] = { ...c, votes: Math.max(votes, c.votes) };
+          cards[id] = withVotes(c, { votes, votesRev });
           changed = true;
         }
         if (changed) set({ cards });
@@ -207,18 +214,20 @@ export const useRoom = create<RoomState>((set, get) => ({
     const cur = get().cards;
     const cards: Record<string, CardDto> = {};
     for (const c of list) {
-      if (!deletedSinceFetch.has(c.id)) cards[c.id] = newer(c, cur[c.id]);
+      if (deletedSinceFetch.has(c.id)) continue;
+      const win = newer(c, cur[c.id]);
+      cards[c.id] = withVotes(win, win === c ? cur[c.id] : c);
     }
     // Events since the fetch started are newer than the list, even when updatedAt ties (votes never bump it).
     for (const id of touchedSinceFetch) {
       const c = cur[id];
       const fetched = cards[id];
-      if (c && !(fetched && Date.parse(fetched.updatedAt) > Date.parse(c.updatedAt))) cards[id] = c;
+      if (c && !(fetched && Date.parse(fetched.updatedAt) > Date.parse(c.updatedAt))) cards[id] = withVotes(c, fetched);
     }
     if (votesSinceFetch) {
       for (const [id, votes] of votesSinceFetch) {
         const c = cards[id];
-        if (c) cards[id] = { ...c, votes: Math.max(votes, c.votes) };
+        if (c) cards[id] = withVotes(c, votes);
       }
       votesSinceFetch = null;
     }

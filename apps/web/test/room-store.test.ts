@@ -337,26 +337,50 @@ describe('card fetch merge', () => {
     expect(useRoom.getState().cards.c?.votes).toBe(0);
   });
 
-  it('a late card_updated with an older vote count does not lower votes (text still updates)', () => {
+  it('a late card_updated with an older votesRev keeps votes, takes text', () => {
     useRoom.getState().setCards([card('c', 'x')]);
     apply({ t: 'votes_changed', cards: [{ id: 'c', votes: 4, votesRev: 4 }] });
-    apply({ t: 'card_updated', card: { ...card('c', 'edited'), votes: 3, updatedAt: '2030-01-01T00:00:00.000Z' } });
+    apply({ t: 'card_updated', card: { ...card('c', 'edited'), votes: 3, votesRev: 3, updatedAt: '2030-01-01T00:00:00.000Z' } });
     const c = useRoom.getState().cards.c;
-    expect([c?.text, c?.votes]).toEqual(['edited', 4]);
-    apply({ t: 'cards_updated', cards: [{ ...card('c', 'again'), votes: 2, updatedAt: '2031-01-01T00:00:00.000Z' }] });
+    expect([c?.text, c?.votes, c?.votesRev]).toEqual(['edited', 4, 4]);
+    apply({ t: 'cards_updated', cards: [{ ...card('c', 'again'), votes: 2, votesRev: 2, updatedAt: '2031-01-01T00:00:00.000Z' }] });
     expect(useRoom.getState().cards.c?.votes).toBe(4);
   });
 
-  it('votes_changed never lowers a count', () => {
-    useRoom.getState().setCards([{ ...card('c', 'x'), votes: 4 }]);
+  it('a card_updated with a newer votesRev takes its votes even when lower', () => {
+    useRoom.getState().setCards([{ ...card('c', 'x'), votes: 4, votesRev: 4 }]);
+    apply({ t: 'card_updated', card: { ...card('c', 'edited'), votes: 3, votesRev: 5, updatedAt: '2030-01-01T00:00:00.000Z' } });
+    expect(useRoom.getState().cards.c?.votes).toBe(3);
+  });
+
+  it('votes_changed with a newer rev lowers the count (retract)', () => {
+    useRoom.getState().setCards([{ ...card('c', 'x'), votes: 4, votesRev: 4 }]);
+    apply({ t: 'votes_changed', cards: [{ id: 'c', votes: 3, votesRev: 5 }] });
+    expect(useRoom.getState().cards.c?.votes).toBe(3);
+  });
+
+  it('votes_changed with an older rev is ignored', () => {
+    useRoom.getState().setCards([{ ...card('c', 'x'), votes: 4, votesRev: 4 }]);
     apply({ t: 'votes_changed', cards: [{ id: 'c', votes: 3, votesRev: 3 }] });
     expect(useRoom.getState().cards.c?.votes).toBe(4);
   });
 
-  it('the fetch vote overlay never lowers a count', () => {
+  it('fetch overlay: the higher rev wins either way', () => {
     useRoom.getState().beginCardsFetch();
     apply({ t: 'votes_changed', cards: [{ id: 'c', votes: 3, votesRev: 3 }] });
-    useRoom.getState().setCards([{ ...card('c', 'x'), votes: 5 }]);
+    useRoom.getState().setCards([{ ...card('c', 'x'), votes: 5, votesRev: 5 }]);
     expect(useRoom.getState().cards.c?.votes).toBe(5);
+    useRoom.getState().beginCardsFetch();
+    apply({ t: 'votes_changed', cards: [{ id: 'c', votes: 2, votesRev: 6 }] });
+    useRoom.getState().setCards([{ ...card('c', 'x'), votes: 5, votesRev: 5 }]);
+    expect(useRoom.getState().cards.c?.votes).toBe(2);
+  });
+
+  it('a fetched list with a newer updatedAt but an older votesRev keeps the newer votes', () => {
+    useRoom.getState().setCards([{ ...card('c', 'x'), votes: 2, votesRev: 6 }]);
+    useRoom.getState().beginCardsFetch();
+    useRoom.getState().setCards([{ ...card('c', 'edited', '2030-01-01T00:00:00.000Z'), votes: 3, votesRev: 5 }]);
+    const c = useRoom.getState().cards.c;
+    expect([c?.text, c?.votes]).toEqual(['edited', 2]);
   });
 });
