@@ -223,6 +223,20 @@ describe('BoardOverlay', () => {
     expect(useUi.getState().modal).toBeNull();
   });
 
+  it('own delete shows no toast even when the broadcast beats the HTTP response', async () => {
+    vi.mocked(api.deleteCard).mockImplementation(async (id) => {
+      act(() => useRoom.getState().apply({ t: 'card_deleted', cardId: id }));
+    });
+    const user = userEvent.setup();
+    render(<BoardOverlay />);
+    await user.click(screen.getByText('Пицца'));
+    await user.click(within(document.querySelector('.card-view-main') as HTMLElement).getByRole('button', { name: 'Править' }));
+    await user.click(screen.getByRole('button', { name: 'Удалить' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Удалить карточку?' })).getByRole('button', { name: 'Удалить' }));
+    await waitFor(() => expect(document.querySelector('.card-view')).toBeNull());
+    expect(useUi.getState().toast).toBeNull();
+  });
+
   it('deleting the viewed card yourself closes the view without a toast', async () => {
     vi.mocked(api.deleteCard).mockResolvedValue(undefined);
     const user = userEvent.setup();
@@ -319,6 +333,45 @@ describe('BoardOverlay', () => {
       render(<BoardOverlay />);
       await user.click(within(stackEl()).getByRole('button', { name: 'Править' }));
       expect(screen.getByLabelText('Текст карточки')).toHaveValue('Релиз');
+    });
+
+    const dissolve = (card: CardDto) =>
+      act(() => useRoom.getState().apply({ t: 'cards_updated', cards: [{ ...card, stackId: null, stackPos: null, updatedAt: '2026-12-01T11:00:00.000Z' }] }));
+
+    it('someone deletes the opened top card of a 2-card stack → the view shows the remaining card', async () => {
+      const user = userEvent.setup();
+      render(<BoardOverlay />);
+      await user.click(screen.getByText('Релиз'));
+      act(() => useRoom.getState().apply({ t: 'card_deleted', cardId: 'c1' }));
+      dissolve(stacked[1]!);
+      expect(document.querySelector('.card-view-main')).toHaveTextContent('Тесты');
+      expect(useUi.getState().toast).toBeNull();
+    });
+
+    it('the opened card pulled out while another is in the centre → the view keeps the centre card', async () => {
+      const user = userEvent.setup();
+      render(<BoardOverlay />);
+      await user.click(screen.getByText('Релиз'));
+      await user.click(document.querySelector('.card-view-sat') as HTMLElement); // «Тесты» to the centre
+      dissolve(stacked[0]!);
+      dissolve(stacked[1]!);
+      expect(document.querySelector('.card-view-main')).toHaveTextContent('Тесты');
+    });
+
+    it('own delete of the opened card in a 2-card stack: the view stays on the rest, no toast', async () => {
+      vi.mocked(api.deleteCard).mockImplementation(async (id) => {
+        act(() => useRoom.getState().apply({ t: 'card_deleted', cardId: id }));
+        dissolve(stacked[1]!);
+      });
+      const user = userEvent.setup();
+      render(<BoardOverlay />);
+      await user.click(screen.getByText('Релиз'));
+      await user.click(within(document.querySelector('.card-view-main') as HTMLElement).getByRole('button', { name: 'Править' }));
+      await user.click(screen.getByRole('button', { name: 'Удалить' }));
+      await user.click(within(screen.getByRole('dialog', { name: 'Удалить карточку?' })).getByRole('button', { name: 'Удалить' }));
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Карточка' })).not.toBeInTheDocument());
+      expect(document.querySelector('.card-view-main')).toHaveTextContent('Тесты');
+      expect(useUi.getState().toast).toBeNull();
     });
 
     it('view follows live changes: the centre card deleted → the top takes it; stack dissolved → the view stays on the card', async () => {

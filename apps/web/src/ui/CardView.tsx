@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import type { CardStack } from '@campfire/shared';
 import { api } from '../api/client';
 import { selectIsAdmin, useRoom } from '../state/room';
@@ -31,11 +31,14 @@ export function CardView({
   initialId,
   onClose,
   onEdit,
+  onCentreChange,
 }: {
   stack: CardStack;
   initialId: string;
   onClose(): void;
   onEdit(cardId: string): void;
+  /** The card in the centre changed (picked, or the previous one left the stack). */
+  onCentreChange?(cardId: string): void;
 }) {
   const voting = useRoom((s) => s.voting);
   const isAdmin = useRoom(selectIsAdmin);
@@ -44,6 +47,11 @@ export function CardView({
   const mainId = stack.cards.some((c) => c.id === mainPick) ? mainPick : stack.top.id;
   const main = stack.cards.find((c) => c.id === mainId)!;
   const satellites = stack.cards.filter((c) => c.id !== mainId);
+  const centreChanged = useRef(onCentreChange);
+  centreChanged.current = onCentreChange;
+  useEffect(() => {
+    centreChanged.current?.(mainId);
+  }, [mainId]);
 
   // Slots are handed out once per card and kept across re-renders; only cards new to the view get fresh ones.
   const slots = useRef<Map<string, RingSlot> | null>(null);

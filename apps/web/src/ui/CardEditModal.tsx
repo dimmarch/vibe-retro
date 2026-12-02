@@ -17,12 +17,12 @@ const status = (e: unknown) => (e as { status?: unknown } | null)?.status;
 export function CardEditModal({
   cardId,
   onClose,
-  onDeleted,
+  onDeleting,
 }: {
   cardId: string;
   onClose(): void;
-  /** Called before the local delete is applied when the user deleted the card here. */
-  onDeleted?(cardId: string): void;
+  /** The user confirmed deleting the card here; called before the request is sent. */
+  onDeleting?(cardId: string): void;
 }) {
   const card = useRoom((s) => s.cards[cardId]);
   const voting = useRoom((s) => s.voting);
@@ -77,15 +77,14 @@ export function CardEditModal({
   const remove = async () => {
     setConfirming(false);
     selfDeleting.current = true;
+    // Before the request: the server's broadcast can arrive before its response.
+    onDeleting?.(card.id);
     try {
       await api.deleteCard(card.id);
-      onDeleted?.(card.id);
       useRoom.getState().apply({ t: 'card_deleted', cardId: card.id });
     } catch (e) {
-      if (status(e) === 404) {
-        onDeleted?.(card.id);
-        useRoom.getState().apply({ t: 'card_deleted', cardId: card.id });
-      } else {
+      if (status(e) === 404) useRoom.getState().apply({ t: 'card_deleted', cardId: card.id });
+      else {
         selfDeleting.current = false;
         setError('Не удалось удалить карточку.');
       }

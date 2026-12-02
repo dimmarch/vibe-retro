@@ -70,8 +70,8 @@ function VotingHead({ roomId }: { roomId: string | undefined }) {
   );
 }
 
-/** The open view: the stack it shows and the card it opened on (followed if the stack dissolves). */
-type Viewing = { stackId: string; cardId: string };
+/** The open view: the stack it shows, its centre card and the cards it last showed (followed if the stack dissolves). */
+type Viewing = { stackId: string; centreId: string; ids: string[] };
 
 /** Fullscreen wooden board: open while `useUi.modal === 'board'`. */
 export function BoardOverlay() {
@@ -105,28 +105,39 @@ function BoardOverlayView() {
     });
   }, [cards, sortByVotes]);
 
-  // The viewed stack, live: by its id, or — once it dissolved — the stack now holding the card the view opened on.
+  // The viewed stack, live: by its id; once it dissolved — the stack now holding the centre card, else any card the
+  // view showed.
   const viewedStack = useMemo(() => {
     if (!viewing) return null;
     const all = columns.flatMap((c) => c.stacks);
+    const holding = (id: string) => all.find((st) => st.cards.some((c) => c.id === id));
     return (
       all.find((st) => st.id === viewing.stackId) ??
-      all.find((st) => st.cards.some((c) => c.id === viewing.cardId)) ??
+      holding(viewing.centreId) ??
+      viewing.ids.map(holding).find((st) => st !== undefined) ??
       null
     );
   }, [columns, viewing]);
 
+  // Follow the stack (its id and cards) so the next change is looked up from where the view is now.
+  useEffect(() => {
+    if (!viewing || !viewedStack) return;
+    const ids = viewedStack.cards.map((c) => c.id);
+    if (viewedStack.id === viewing.stackId && ids.join() === viewing.ids.join()) return;
+    setViewing({ ...viewing, stackId: viewedStack.id, ids });
+  }, [viewing, viewedStack]);
+
   useEffect(() => {
     if (!viewing || viewedStack) return;
-    if (selfDeleted.current === null) useUi.getState().showToast('Карточку удалили');
+    const mine = selfDeleted.current !== null && viewing.ids.includes(selfDeleted.current);
+    if (!mine) useUi.getState().showToast('Карточку удалили');
+    selfDeleted.current = null;
     setViewing(null);
   }, [viewing, viewedStack]);
-  // After the effect above (same commit, declared later): my delete only silences the update it caused.
-  useEffect(() => {
-    selfDeleted.current = null;
-  }, [cards]);
 
-  const openView = (stack: CardStack) => setViewing({ stackId: stack.id, cardId: stack.top.id });
+  const openView = (stack: CardStack) =>
+    setViewing({ stackId: stack.id, centreId: stack.top.id, ids: stack.cards.map((c) => c.id) });
+  const onCentreChange = (id: string) => setViewing((v) => (v && v.centreId !== id ? { ...v, centreId: id } : v));
 
   // Esc: the view first, then the board. F closes the board unless the user is typing. Returns true if handled.
   const onKey = (e: { key: string; code: string; repeat: boolean; target: EventTarget | null } & ModifierKeys) => {
@@ -314,7 +325,8 @@ function BoardOverlayView() {
       {viewing && viewedStack && (
         <CardView
           stack={viewedStack}
-          initialId={viewing.cardId}
+          initialId={viewing.centreId}
+          onCentreChange={onCentreChange}
           onClose={() => setViewing(null)}
           onEdit={setEditingId}
         />
@@ -323,7 +335,7 @@ function BoardOverlayView() {
         <CardEditModal
           cardId={editingId}
           onClose={() => setEditingId(null)}
-          onDeleted={(id) => {
+          onDeleting={(id) => {
             selfDeleted.current = id;
           }}
         />
