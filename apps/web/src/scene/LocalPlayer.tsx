@@ -91,6 +91,8 @@ function takePinsFromBox() {
     .takePins(roomId)
     .then((res) => {
       useRoom.getState().applyPins(res.pins);
+      // Straight into the hand, like a taken bottle or log (pins live in slot 0).
+      if (res.pins > 0) useUi.getState().setHeldSlot(0);
       useUi.getState().showToast(`+${res.pins} ${pluralRu(res.pins, 'булавка', 'булавки', 'булавок')}`);
     })
     .catch((e: unknown) => {
