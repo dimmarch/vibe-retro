@@ -4,10 +4,10 @@ import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import multipart from '@fastify/multipart';
 import { HttpError } from '../errors';
+import { UPLOAD_REF_RE } from '../services/gallery';
 import { processPhoto } from '../services/photo';
 
 const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const REF_RE = /^[0-9a-f-]{36}\.webp$/;
 
 export async function photoRoutes(api: FastifyInstance): Promise<void> {
   const { uploadsDir, maxUploadMb, photoSize } = api.deps.config;
@@ -44,7 +44,7 @@ export async function photoRoutes(api: FastifyInstance): Promise<void> {
 
   api.get<{ Params: { ref: string } }>('/photos/:ref', async (req, reply) => {
     const { ref } = req.params;
-    if (!REF_RE.test(ref)) throw new HttpError(404, 'Фото не найдено');
+    if (!UPLOAD_REF_RE.test(ref)) throw new HttpError(404, 'Фото не найдено');
     let data: Buffer;
     try {
       data = await fs.readFile(path.join(uploadsDir, ref));

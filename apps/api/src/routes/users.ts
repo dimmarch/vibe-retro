@@ -5,6 +5,7 @@ import { CreateUserBody, UpdateUserBody, type UserDto } from '@campfire/shared';
 import { requireUserId } from '../app';
 import { users } from '../db/schema';
 import { HttpError } from '../errors';
+import { needsPublish, publishUpload } from '../services/gallery';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -19,20 +20,23 @@ export const toUserDto = (row: UserRow): UserDto => ({
 
 export async function userRoutes(api: FastifyInstance): Promise<void> {
   const { db } = api.deps;
+  const { uploadsDir } = api.deps.config;
 
   api.post('/users', async (req, reply) => {
     const body = CreateUserBody.parse(req.body);
-    const [row] = await db
-      .insert(users)
-      .values({
-        id: randomUUID(),
-        name: body.name,
-        avatarKind: body.avatar.kind,
-        avatarRef: body.avatar.ref,
-        outfit: body.outfit,
-      })
-      .returning();
-    return reply.status(201).send(toUserDto(row!));
+    const { avatar } = body;
+    // Checked before any write: a missing photo must not leave a user behind. The photo row needs the user (FK),
+    // so both are inserted in one transaction.
+    if (avatar.kind === 'upload') await needsPublish(db, uploadsDir, avatar.ref);
+    const row = await db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(users)
+        .values({ id: randomUUID(), name: body.name, avatarKind: avatar.kind, avatarRef: avatar.ref, outfit: body.outfit })
+        .returning();
+      if (avatar.kind === 'upload') await publishUpload(tx, uploadsDir, avatar.ref, created!.id);
+      return created!;
+    });
+    return reply.status(201).send(toUserDto(row));
   });
 
   api.get<{ Params: { id: string } }>('/users/:id', async (req) => {
@@ -48,17 +52,22 @@ export async function userRoutes(api: FastifyInstance): Promise<void> {
     const { id } = req.params;
     if (callerId !== id) throw new HttpError(403, 'Нельзя менять чужой профиль');
     const body = UpdateUserBody.parse(req.body);
-    const [row] = await db
-      .update(users)
-      .set({
-        ...(body.name !== undefined && { name: body.name }),
-        ...(body.avatar !== undefined && { avatarKind: body.avatar.kind, avatarRef: body.avatar.ref }),
-        ...(body.outfit !== undefined && { outfit: body.outfit }),
-        updatedAt: new Date(),
-      })
-      .where(eq(users.id, id))
-      .returning();
-    const dto = toUserDto(row!);
+    const { avatar } = body;
+    const row = await db.transaction(async (tx) => {
+      if (avatar?.kind === 'upload') await publishUpload(tx, uploadsDir, avatar.ref, id);
+      const [updated] = await tx
+        .update(users)
+        .set({
+          ...(body.name !== undefined && { name: body.name }),
+          ...(avatar !== undefined && { avatarKind: avatar.kind, avatarRef: avatar.ref }),
+          ...(body.outfit !== undefined && { outfit: body.outfit }),
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, id))
+        .returning();
+      return updated!;
+    });
+    const dto = toUserDto(row);
     api.deps.onUserUpdated?.(dto);
     return dto;
   });

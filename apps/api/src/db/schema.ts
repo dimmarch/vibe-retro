@@ -117,3 +117,13 @@ export const cardVotes = pgTable(
     check('card_votes_count_check', sql`${t.count} > 0`),
   ],
 );
+
+/** Shared gallery of uploaded photos; a row is never removed, only marked deleted (the file stays on disk). */
+export const photos = pgTable('photos', {
+  ref: text('ref').primaryKey(),
+  authorId: uuid('author_id')
+    .notNull()
+    .references(() => users.id),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+});
