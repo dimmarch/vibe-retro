@@ -13,6 +13,7 @@ import { photoRoutes } from './routes/photos';
 import { presetRoutes } from './routes/presets';
 import { roomRoutes } from './routes/rooms';
 import { userRoutes } from './routes/users';
+import { votingRoutes } from './routes/voting';
 
 export interface Broadcaster {
   broadcast(roomId: string, msg: ServerMessage): void;
@@ -87,6 +88,7 @@ export async function buildApp(deps: AppDeps, opts: BuildAppOptions = {}): Promi
       await api.register(roomRoutes);
       await api.register(cardRoutes);
       await api.register(adminRoutes);
+      await api.register(votingRoutes);
       await api.register(exportRoutes);
     },
     { prefix: '/api' },

@@ -10,7 +10,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export const ROOM_ID_RE = /^[0-9A-Za-z]{8}$/;
 const RECENT_LIMIT = 10;
 
-const toRoomDto = (row: typeof rooms.$inferSelect): RoomDto => ({
+export const toRoomDto = (row: typeof rooms.$inferSelect): RoomDto => ({
   id: row.id,
   name: row.name,
   adminId: row.adminId,

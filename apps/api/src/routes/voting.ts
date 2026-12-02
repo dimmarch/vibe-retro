@@ -1,0 +1,58 @@
+import type { FastifyInstance } from 'fastify';
+import { eq } from 'drizzle-orm';
+import { PINS_PER_BOX, VotingBody } from '@campfire/shared';
+import { requireUserId } from '../app';
+import { cards, rooms } from '../db/schema';
+import { HttpError } from '../errors';
+import { castVote, takePins } from '../services/pins';
+import { assertNotBanned, requireRoomAdmin } from './admin';
+import { ROOM_ID_RE, toRoomDto } from './rooms';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const NO_ROOM = 'Комната не найдена';
+const NO_CARD = 'Карточка не найдена';
+
+export async function votingRoutes(api: FastifyInstance): Promise<void> {
+  const { db, broadcaster, moderator } = api.deps;
+
+  api.patch<{ Params: { id: string } }>('/rooms/:id/voting', async (req) => {
+    const roomId = req.params.id;
+    const userId = await requireRoomAdmin(req, roomId);
+    assertNotBanned(moderator, roomId, userId);
+    const body = VotingBody.parse(req.body);
+    const [row] = await db
+      .update(rooms)
+      .set({
+        ...(body.voting !== undefined && { voting: body.voting }),
+        ...(body.sortByVotes !== undefined && { sortByVotes: body.sortByVotes }),
+      })
+      .where(eq(rooms.id, roomId))
+      .returning();
+    if (!row) throw new HttpError(404, NO_ROOM);
+    broadcaster.broadcast(roomId, { t: 'voting_changed', voting: row.voting, sortByVotes: row.sortByVotes });
+    return toRoomDto(row);
+  });
+
+  api.post<{ Params: { id: string } }>('/rooms/:id/pins', async (req, reply) => {
+    const userId = await requireUserId(req);
+    const roomId = req.params.id;
+    if (!ROOM_ID_RE.test(roomId)) throw new HttpError(404, NO_ROOM);
+    const [room] = await db.select({ id: rooms.id }).from(rooms).where(eq(rooms.id, roomId)).limit(1);
+    if (!room) throw new HttpError(404, NO_ROOM);
+    assertNotBanned(moderator, roomId, userId);
+    if (!(await takePins(db, roomId, userId))) throw new HttpError(409, 'Булавки уже взяты');
+    return reply.status(201).send({ pins: PINS_PER_BOX });
+  });
+
+  api.post<{ Params: { id: string } }>('/cards/:id/vote', async (req) => {
+    const userId = await requireUserId(req);
+    const { id } = req.params;
+    if (!UUID_RE.test(id)) throw new HttpError(404, NO_CARD);
+    const [card] = await db.select({ roomId: cards.roomId }).from(cards).where(eq(cards.id, id)).limit(1);
+    if (!card) throw new HttpError(404, NO_CARD);
+    assertNotBanned(moderator, card.roomId, userId);
+    const result = await castVote(db, userId, id);
+    broadcaster.broadcast(result.roomId, { t: 'votes_changed', cards: [{ id: result.cardId, votes: result.cardVotes }] });
+    return { pins: result.pins, votes: result.unitVotes };
+  });
+}
