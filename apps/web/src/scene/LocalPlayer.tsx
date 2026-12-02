@@ -13,13 +13,13 @@ import {
   type Mesh,
   type Object3D,
 } from 'three';
-import { groupStacks, SCENE, SEATS, type CardDto, type Held, type ParticipantDto } from '@campfire/shared';
+import { groupStacks, PINS_PER_BOX, SCENE, SEATS, type CardDto, type Held, type ParticipantDto } from '@campfire/shared';
 import { api, ApiError } from '../api/client';
 import { useKeys } from '../input/keys';
 import { useRoom } from '../state/room';
 import { cursorVisible, useUi } from '../state/ui';
 import { resolveMove } from './collision';
-import { pickInteraction, runInteraction, type Interaction } from './interaction';
+import { aimTargets, pickInteraction, runInteraction, type Interaction } from './interaction';
 
 export const EYE_STANDING = 1.6;
 export const EYE_SEATED = 1.15;
@@ -62,17 +62,22 @@ const SCREEN_CENTRE = new Vector2(0, 0);
  * collisions, eye at 1.6 m. Every frame the crosshair ray picks the F target and outlines it.
  */
 /** F on the pin box: the server gives out pins once per participant; its error text is shown as is. */
+let takingPins = false;
 function takePinsFromBox() {
   const roomId = useRoom.getState().room?.id;
-  if (!roomId) return;
+  if (!roomId || takingPins) return;
+  takingPins = true;
   api
     .takePins(roomId)
     .then((res) => {
       useRoom.getState().setPins(res.pins);
-      useUi.getState().showToast('+3 булавки');
+      useUi.getState().showToast(`+${PINS_PER_BOX} булавки`);
     })
     .catch((e: unknown) => {
       useUi.getState().showToast(e instanceof ApiError ? e.message : 'Не удалось взять булавки');
+    })
+    .finally(() => {
+      takingPins = false;
     });
 }
 
@@ -224,8 +229,9 @@ export function LocalPlayer({ self, seats, onSit, onStand, onTransform }: Props)
     }
     raycaster.setFromCamera(SCREEN_CENTRE, camera);
     raycaster.far = SCENE.interactDistance;
-    const hit = ui.modal === null ? raycaster.intersectObjects(interactables.current.list, false)[0] : undefined;
     const room = useRoom.getState();
+    const targets = aimTargets(interactables.current.list, room.voting && ui.heldSlot !== null);
+    const hit = ui.modal === null ? raycaster.intersectObjects(targets, false)[0] : undefined;
     if (room.cards !== unitVotes.current.cards) {
       unitVotes.current = { cards: room.cards, votes: unitVotesOf(room.cards) };
     }

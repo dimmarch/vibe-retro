@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { interactionLabel, pickInteraction, runInteraction } from '../src/scene/interaction';
+import { aimTargets, interactionLabel, pickInteraction, runInteraction } from '../src/scene/interaction';
 
 const hit = (interact: string, distance: number) => ({ object: { userData: { interact }, parent: null }, distance });
 
@@ -128,5 +128,18 @@ describe('card (vote)', () => {
     expect(runInteraction({ kind: 'vote', cardId: 'x', full: false }, true, hs)).toBe(false);
     expect(hs.vote).not.toHaveBeenCalled();
     expect(hs.openBoard).not.toHaveBeenCalled();
+  });
+});
+
+describe('aimTargets', () => {
+  const mk = (interact: string) => ({ userData: { interact } });
+  const list = [mk('board'), mk('card:a'), mk('table:bad'), mk('seat:L0S0')];
+  const tags = (l: { userData: { interact: string } }[]) => l.map((o) => o.userData.interact);
+
+  it('drops card hitboxes unless voting with a pin in hand', () => {
+    expect(tags(aimTargets(list, false))).toEqual(['board', 'table:bad', 'seat:L0S0']);
+  });
+  it('keeps card hitboxes in vote mode', () => {
+    expect(aimTargets(list, true)).toBe(list);
   });
 });

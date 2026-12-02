@@ -59,14 +59,14 @@ export async function castVote(db: Db, userId: string, cardId: string): Promise<
       .from(cards)
       .where(inArray(cards.id, unit.map((r) => r.id)));
     const unitVotes = counts.reduce((sum, r) => sum + r.votes, 0);
-    if (unitVotes >= MAX_VOTES_PER_UNIT) throw new HttpError(409, 'На карточке максимум булавок');
-
     const [spent] = await tx
       .update(roomPins)
       .set({ pinsLeft: sql`${roomPins.pinsLeft} - 1` })
       .where(and(eq(roomPins.roomId, card.roomId), eq(roomPins.userId, userId), gt(roomPins.pinsLeft, 0)))
       .returning({ pinsLeft: roomPins.pinsLeft });
     if (!spent) throw new HttpError(409, 'Нет булавок');
+    // Thrown after the decrement: the transaction rolls back, so a rejected vote spends no pin.
+    if (unitVotes >= MAX_VOTES_PER_UNIT) throw new HttpError(409, 'На карточке максимум булавок');
 
     const [voted] = await tx
       .update(cards)

@@ -475,11 +475,19 @@ describe('BoardOverlay', () => {
       expect(screen.queryByLabelText('Текст карточки')).not.toBeInTheDocument();
     });
 
-    it('without pins the vote button is disabled with a hint', () => {
+    it('before the box is taken the card shows a hint instead of the vote button', () => {
       setup({ voting: true, pins: null });
       render(<BoardOverlay />);
-      expect(screen.getByText('Возьми булавки на столе')).toBeInTheDocument();
-      for (const b of screen.getAllByRole('button', { name: 'Проголосовать' })) expect(b).toBeDisabled();
+      expect(screen.queryByRole('button', { name: 'Проголосовать' })).not.toBeInTheDocument();
+      expect(screen.getAllByText('Возьми булавки на столе').length).toBeGreaterThan(1);
+    });
+
+    it('with 0 pins the vote button stays but is disabled', () => {
+      setup({ voting: true, pins: 0 });
+      render(<BoardOverlay />);
+      const btns = screen.getAllByRole('button', { name: 'Проголосовать' });
+      expect(btns.length).toBeGreaterThan(0);
+      for (const b of btns) expect(b).toBeDisabled();
     });
 
     it('vote button is disabled at the stack limit; star shows the stack sum', () => {

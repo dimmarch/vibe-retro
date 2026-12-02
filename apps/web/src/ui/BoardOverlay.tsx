@@ -103,10 +103,11 @@ function VoteControls({ stack }: { stack: CardStack }) {
   return (
     <div className="board-vote" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
       {stack.votes > 0 && <span className="board-vote-count">★ {stack.votes}</span>}
-      {voting && (
+      {voting && pins === null && <span className="board-overlay-hint">Возьми булавки на столе</span>}
+      {voting && pins !== null && (
         <Button
           className="btn-small"
-          disabled={!pins || stack.votes >= MAX_VOTES_PER_UNIT || busy}
+          disabled={pins <= 0 || stack.votes >= MAX_VOTES_PER_UNIT || busy}
           onClick={() => void vote()}
         >
           Проголосовать

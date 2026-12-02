@@ -127,6 +127,16 @@ describe('voting', () => {
     expect(await cardVotes(card.id)).toBe(0);
   });
 
+  it('no pins on a full card: «Нет булавок» wins over the cap', async () => {
+    const { a, b, room } = await votingRoom();
+    const card = await addCard(room.id, a.id);
+    await setVotes(card.id, 10);
+    const res = await vote(card.id, b.id);
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toEqual({ error: 'Нет булавок' });
+    expect(await cardVotes(card.id)).toBe(10);
+  });
+
   it('three votes into one card', async () => {
     const { a, room } = await votingRoom();
     const card = await addCard(room.id, a.id);

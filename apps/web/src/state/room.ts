@@ -18,7 +18,7 @@ type RoomState = {
   bannedUntil: string | null;
   voting: boolean;
   sortByVotes: boolean;
-  /** Pins in our hand (null = not taken yet / voting off). */
+  /** Pins in our hand (null = the pin box has not been taken yet; unrelated to voting mode). */
   pins: number | null;
   setPins(n: number | null): void;
   apply(m: ServerMessage): void;
@@ -70,7 +70,10 @@ const upsertCards = (cards: Record<string, CardDto>, incoming: CardDto[]): Recor
   for (const c of incoming) {
     if (deletedSinceFetch.has(c.id)) continue;
     touchedSinceFetch.add(c.id);
-    next[c.id] = newer(c, next[c.id]);
+    const cur = next[c.id];
+    const win = newer(c, cur);
+    // A card's own vote count never decreases, so a late broadcast cannot lower it.
+    next[c.id] = cur && cur.votes > win.votes ? { ...win, votes: cur.votes } : win;
   }
   return next;
 };
@@ -164,7 +167,7 @@ export const useRoom = create<RoomState>((set, get) => ({
           if (!c) continue;
           // Votes never bump updatedAt, so mark the card: a stale REST list must not overwrite them.
           touchedSinceFetch.add(id);
-          cards[id] = { ...c, votes };
+          cards[id] = { ...c, votes: Math.max(votes, c.votes) };
           changed = true;
         }
         if (changed) set({ cards });
@@ -199,7 +202,7 @@ export const useRoom = create<RoomState>((set, get) => ({
     if (votesSinceFetch) {
       for (const [id, votes] of votesSinceFetch) {
         const c = cards[id];
-        if (c) cards[id] = { ...c, votes };
+        if (c) cards[id] = { ...c, votes: Math.max(votes, c.votes) };
       }
       votesSinceFetch = null;
     }

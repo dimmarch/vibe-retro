@@ -45,6 +45,12 @@ function tagOf(object: HitObject | null): string | null {
   return null;
 }
 
+/** Raycast candidates: card hitboxes are aim targets only in vote mode (voting with a pin in hand). */
+export function aimTargets<T extends { userData: { interact?: unknown } }>(list: T[], voteMode: boolean): T[] {
+  if (voteMode) return list;
+  return list.filter((o) => !(typeof o.userData.interact === 'string' && o.userData.interact.startsWith('card:')));
+}
+
 /** What F would do for the object under the crosshair (see World's INTERACTABLE_NAMES tags). */
 export function pickInteraction(
   hit: { object: HitObject; distance: number } | null,
