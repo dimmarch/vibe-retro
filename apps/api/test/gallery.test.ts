@@ -114,4 +114,71 @@ describe('photo gallery publication', () => {
     expect((await patch(id, { avatar: { kind: 'preset', ref: 'human-3' } })).statusCode).toBe(200);
     expect(await db.select().from(photos)).toEqual(before);
   });
+
+  describe('list and remove', () => {
+    const list = (id?: string) =>
+      app.inject({ method: 'GET', url: '/api/photos', headers: id ? { 'x-user-id': id } : {} });
+    const del = (ref: string, id?: string) =>
+      app.inject({ method: 'DELETE', url: `/api/photos/${ref}`, headers: id ? { 'x-user-id': id } : {} });
+
+    it('lists live photos newest first', async () => {
+      const a = uploadFile();
+      const b = uploadFile();
+      const c = uploadFile();
+      const author = await createUser(upload(a));
+      await db.update(photos).set({ createdAt: new Date('2030-01-01') }).where(eq(photos.ref, a));
+      await patch(author, { avatar: upload(b) });
+      await db.update(photos).set({ createdAt: new Date('2030-01-03') }).where(eq(photos.ref, b));
+      await patch(author, { avatar: upload(c) });
+      await db.update(photos).set({ createdAt: new Date('2030-01-02') }).where(eq(photos.ref, c));
+      const res = await list();
+      expect(res.statusCode).toBe(200);
+      const refs = res.json<{ photos: { ref: string; authorId: string }[] }>().photos;
+      expect(refs.slice(0, 3)).toEqual([
+        { ref: b, authorId: author },
+        { ref: c, authorId: author },
+        { ref: a, authorId: author },
+      ]);
+      await db.update(photos).set({ deletedAt: new Date() }).where(eq(photos.ref, c));
+      const after = (await list()).json<{ photos: { ref: string }[] }>().photos.map((p) => p.ref);
+      expect(after).not.toContain(c);
+    });
+
+    it('lets the author remove a photo; the file is still served', async () => {
+      const ref = uploadFile();
+      const id = await createUser(upload(ref));
+      const res = await del(ref, id);
+      expect(res.statusCode).toBe(204);
+      const refs = (await list()).json<{ photos: { ref: string }[] }>().photos.map((p) => p.ref);
+      expect(refs).not.toContain(ref);
+      expect((await app.inject({ method: 'GET', url: `/api/photos/${ref}` })).statusCode).toBe(200);
+      expect((await photoRow(ref))!.deletedAt).not.toBeNull();
+    });
+
+    it('forbids removing someone else\'s photo', async () => {
+      const ref = uploadFile();
+      await createUser(upload(ref));
+      const other = await createUser();
+      const res = await del(ref, other);
+      expect(res.statusCode).toBe(403);
+      expect(res.json()).toMatchObject({ error: 'Нельзя удалить чужое фото' });
+      expect((await photoRow(ref))!.deletedAt).toBeNull();
+    });
+
+    it('404s on a repeated or unknown removal', async () => {
+      const ref = uploadFile();
+      const id = await createUser(upload(ref));
+      await del(ref, id);
+      const again = await del(ref, id);
+      expect(again.statusCode).toBe(404);
+      expect(again.json()).toMatchObject({ error: 'Фото не найдено' });
+      expect((await del(`${randomUUID()}.webp`, id)).statusCode).toBe(404);
+    });
+
+    it('requires a user', async () => {
+      const ref = uploadFile();
+      await createUser(upload(ref));
+      expect((await del(ref)).statusCode).toBe(401);
+    });
+  });
 });

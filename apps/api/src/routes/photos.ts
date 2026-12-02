@@ -2,7 +2,11 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
+import { and, desc, eq, isNull } from 'drizzle-orm';
 import multipart from '@fastify/multipart';
+import { requireUserId } from '../app';
+import { photos } from '../db/schema';
+import type { GalleryPhotoDto } from '@campfire/shared';
 import { HttpError } from '../errors';
 import { UPLOAD_REF_RE } from '../services/gallery';
 import { processPhoto } from '../services/photo';
@@ -40,6 +44,28 @@ export async function photoRoutes(api: FastifyInstance): Promise<void> {
     await fs.mkdir(uploadsDir, { recursive: true });
     await fs.writeFile(path.join(uploadsDir, ref), out);
     return reply.status(201).send({ ref });
+  });
+
+  api.get('/photos', async () => {
+    const rows = await api.deps.db
+      .select({ ref: photos.ref, authorId: photos.authorId })
+      .from(photos)
+      .where(isNull(photos.deletedAt))
+      .orderBy(desc(photos.createdAt), desc(photos.ref));
+    return { photos: rows satisfies GalleryPhotoDto[] };
+  });
+
+  api.delete<{ Params: { ref: string } }>('/photos/:ref', async (req, reply) => {
+    const userId = await requireUserId(req);
+    const { db } = api.deps;
+    const [row] = await db.select().from(photos).where(eq(photos.ref, req.params.ref)).limit(1);
+    if (!row || row.deletedAt) throw new HttpError(404, 'Фото не найдено');
+    if (row.authorId !== userId) throw new HttpError(403, 'Нельзя удалить чужое фото');
+    await db
+      .update(photos)
+      .set({ deletedAt: new Date() })
+      .where(and(eq(photos.ref, row.ref), isNull(photos.deletedAt)));
+    return reply.status(204).send();
   });
 
   api.get<{ Params: { ref: string } }>('/photos/:ref', async (req, reply) => {

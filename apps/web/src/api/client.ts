@@ -2,6 +2,7 @@ import type {
   BanDto,
   CardDto,
   CardType,
+  GalleryPhotoDto,
   RecentRoomDto,
   RoomDto,
   RoomSettings,
@@ -76,6 +77,8 @@ export const api = {
     form.append('file', file);
     return request<{ ref: string }>('/api/uploads/photo', { method: 'POST', body: form });
   },
+  galleryPhotos: () => request<{ photos: GalleryPhotoDto[] }>('/api/photos'),
+  deletePhoto: (ref: string) => request<void>(`/api/photos/${ref}`, { method: 'DELETE' }),
   presetPhotos: () => request<{ ids: string[] }>('/api/presets/photos'),
   createRoom: (name: string, settings?: Partial<RoomSettings>) =>
     request<RoomDto>('/api/rooms', { method: 'POST', json: { name, settings } }),

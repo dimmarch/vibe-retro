@@ -4,6 +4,8 @@ import type { Outfit } from './outfit';
 import type { Avatar } from './schemas';
 
 export type UserDto = { id: string; name: string; avatar: Avatar; outfit: Outfit };
+/** A photo in the shared gallery. */
+export type GalleryPhotoDto = { ref: string; authorId: string };
 export type RoomSettings = { pinsPerUser: number; maxVotesPerCard: number; oneVotePerCard: boolean };
 /** cardId -> how many pins the current user has put on it. Only ever sent to that user. */
 export type MyVotes = Record<string, number>;
