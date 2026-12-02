@@ -395,6 +395,12 @@ describe('card fetch merge', () => {
       apply({ t: 'inventory', inventory: { beerSips: null, log: false } });
       expect(useUi.getState().heldSlot).toBeNull();
     });
+    it('a welcome without the bottle drops a held beer slot (e.g. after a reconnect)', () => {
+      apply({ ...welcome, inventory: { beerSips: 2, log: false } } as ServerMessage);
+      useUi.getState().setHeldSlot(1);
+      apply({ ...welcome, inventory: { beerSips: null, log: false } } as ServerMessage);
+      expect(useUi.getState().heldSlot).toBeNull();
+    });
     it('transforms map held codes', () => {
       apply(welcome);
       apply({ t: 'participant_joined', participant: participant('b') });
