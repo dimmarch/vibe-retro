@@ -24,6 +24,7 @@ import { api } from '../api/client';
 import { selectIsAdmin, selectMyUnitVotes, useRoom } from '../state/room';
 import { useUi } from '../state/ui';
 import { Button } from './Button';
+import { CardFace, colorStyle, mineClass, VoteStepper } from './BoardCardFace';
 import { CardModalView, CardTextArea, cardTextValid, TypeSwitch } from './CardModal';
 import { ConfirmDialog } from './ConfirmDialog';
 
@@ -59,105 +60,6 @@ const isTyping = (t: EventTarget | null) =>
 const status = (e: unknown) => (e as { status?: unknown } | null)?.status;
 
 const VOTE_LOCK_HINT = 'Во время голосования карточку с голосами может менять только админ';
-
-const colorStyle = (t: CardType) => ({ '--card-color': CARD_TYPE_COLORS[t] }) as CSSProperties;
-
-/** Pin icons drawn one per vote; more than this become «+N». */
-const MAX_PIN_ICONS = 10;
-
-/** All votes of a unit (or of one card in a fan) as pins stuck into the card's top edge. */
-function VotePins({ votes }: { votes: number }) {
-  if (votes <= 0) return null;
-  const shown = Math.min(votes, MAX_PIN_ICONS);
-  return (
-    <span className="board-card-pins" aria-label={`Голосов: ${votes}`}>
-      {Array.from({ length: shown }, (_, i) => (
-        <span key={i} className="board-pin" />
-      ))}
-      {votes > shown && <span className="board-card-pins-more">+{votes - shown}</span>}
-    </span>
-  );
-}
-
-/** Pins on top, the text, and a footer row: author, then `footer` (the vote stepper) on the right. */
-function CardFace({ card, votes, footer }: { card: CardDto; votes: number; footer?: ReactNode }) {
-  return (
-    <>
-      <VotePins votes={votes} />
-      <div className="board-card-text">{card.text}</div>
-      <div className="board-card-meta">
-        <img src={photoUrl(card.author.avatar)} alt="" width={20} height={20} />
-        <span className="board-card-author">{card.author.name}</span>
-        {footer}
-      </div>
-    </>
-  );
-}
-
-const ALREADY_VOTED = 'Вы уже проголосовали';
-
-/** My votes in a unit (on any of its cards); > 0 marks the unit as mine (`board-card--mine`). */
-const useMyUnitVotes = (stack: CardStack) => useRoom((s) => selectMyUnitVotes(s.myVotes, stack));
-
-/** `board-card--mine` for a unit (or a fan card) holding my vote. */
-const mineClass = (mine: number) => (mine > 0 ? ' board-card--mine' : '');
-
-/**
- * While voting: «− N +», N = my pins in the unit; «−» takes one of mine back (the server picks which card of the unit
- * loses it), «+» pins a vote on the stack's top card. Before the pins are taken, a hint instead.
- * `tabIndex`: -1 for the enlarged copy's duplicate controls (keyboard users vote on the card itself).
- */
-function VoteStepper({ stack, tabIndex }: { stack: CardStack; tabIndex?: number }) {
-  const voting = useRoom((s) => s.voting);
-  const pins = useRoom((s) => s.pins);
-  const settings = useRoom((s) => s.settings);
-  const mine = useMyUnitVotes(stack);
-  const [busy, setBusy] = useState(false);
-  if (!voting) return null;
-  if (pins === null) return <span className="board-overlay-hint board-vote-hint">Возьми булавки на столе</span>;
-
-  const act = async (call: () => ReturnType<typeof api.vote>, fallback: string) => {
-    setBusy(true);
-    try {
-      const res = await call();
-      useRoom.getState().applyPins(res.pins, res.myVotes);
-    } catch (e) {
-      useUi.getState().showToast(e instanceof Error && e.message ? e.message : fallback);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const already = settings.oneVotePerCard && mine > 0;
-
-  // Clicks and keys act on the vote, not on the card (which would open its editor).
-  return (
-    <span className="board-vote" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-      <Button
-        className="btn-small board-vote-btn"
-        tabIndex={tabIndex}
-        aria-label="Забрать булавку"
-        disabled={mine <= 0 || busy}
-        onClick={() => void act(() => api.retractVote(stack.top.id), 'Не удалось забрать булавку')}
-      >
-        −
-      </Button>
-      <span className="board-vote-mine" aria-label={`Моих булавок: ${mine}`}>
-        <span className="board-pin" aria-hidden="true" />
-        {mine}
-      </span>
-      <Button
-        className="btn-small board-vote-btn"
-        tabIndex={tabIndex}
-        aria-label="Проголосовать"
-        title={already ? ALREADY_VOTED : undefined}
-        disabled={pins <= 0 || stack.votes >= settings.maxVotesPerCard || already || busy}
-        onClick={() => void act(() => api.vote(stack.top.id), 'Не удалось проголосовать')}
-      >
-        +
-      </Button>
-    </span>
-  );
-}
 
 /** Voting state for the head: pins in hand, plus the admin's two switches. */
 function VotingHead({ roomId }: { roomId: string | undefined }) {
