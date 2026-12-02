@@ -24,7 +24,7 @@ describe('sipPhase and item arm poses', () => {
     expect(sipPhase(0, SIP_ANIM_MS + 1)).toBe(0);
   });
   it('brings the beer to the face on a sip', () => {
-    expect(rightArmPitch('beer', false, 0, 1)).toBeCloseTo(-2.6);
+    expect(rightArmPitch('beer', false, 0, 1)).toBeCloseTo(-2.15); // to the mouth, not the top of the head
     expect(rightArmPitch('beer', false, 0)).toBeCloseTo(-0.6);
     expect(rightArmPitch('log', false, 0)).toBeCloseTo(-0.4);
   });
@@ -52,6 +52,9 @@ describe('held item orientation in torso space', () => {
     const a = axis(new Vector3(0, 1, 0), bottleWristPitch(1), rightArmPitch('beer', false, 0, 1));
     expect(a.y).toBeGreaterThan(0.3);
     expect(a.z).toBeGreaterThan(0.3);
+    // Same tilt as before the arm was lowered: the neck at 0.9 rad from vertical, toward the face.
+    expect(a.y).toBeCloseTo(Math.cos(0.9));
+    expect(a.z).toBeCloseTo(Math.sin(0.9));
   });
   it('log stays horizontal along the facing direction', () => {
     const a = axis(new Vector3(0, 0, 1), LOG_WRIST_PITCH, rightArmPitch('log', false, 0));

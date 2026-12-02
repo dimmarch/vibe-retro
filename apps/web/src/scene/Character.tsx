@@ -35,16 +35,22 @@ export const sipPhase = (sipAt: number | undefined, now: number): number => {
   return t < 0 || t > 1 ? 0 : Math.sin(t * Math.PI);
 };
 
+/** Arm pitch at the peak of a sip: the hand at the mouth (−2.6 put the bottle beside the top of the head). */
+const SIP_ARM_PITCH = -2.15;
+
 /** Right arm pitch: pin raised (~60 deg), beer/log held out front (beer rises to the face on a sip), else rest/swing. */
 export const rightArmPitch = (held: Held, seated: boolean, swing: number, sip = 0): number => {
   if (held === 'pin') return -1.05;
-  if (held === 'beer') return -0.6 + (-2.6 + 0.6) * sip;
+  if (held === 'beer') return -0.6 + (SIP_ARM_PITCH + 0.6) * sip;
   if (held === 'log') return -0.4;
   return seated ? -0.35 : swing;
 };
 
-/** Wrist rotation.x of the bottle (its +Y axis is the neck) inside the arm: upright at rest, neck to the mouth on a sip. */
-export const bottleWristPitch = (sip: number): number => 0.6 + 2.9 * sip;
+/**
+ * Wrist rotation.x of the bottle (its +Y axis is the neck) inside the arm: upright at rest (wrist + arm = 0), and at
+ * the peak of a sip tipped 0.9 rad from vertical toward the face (wrist + arm = 0.9).
+ */
+export const bottleWristPitch = (sip: number): number => 0.6 + (0.9 - SIP_ARM_PITCH - 0.6) * sip;
 /** The log lies along Z; this cancels the -0.4 arm pitch so it stays horizontal. */
 export const LOG_WRIST_PITCH = 0.4;
 
