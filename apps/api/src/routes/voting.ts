@@ -1,11 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
-import { PINS_PER_BOX, VotingBody } from '@campfire/shared';
+import { VotingBody, type VoteResponse } from '@campfire/shared';
 import { requireUserId } from '../app';
 import { cards, rooms } from '../db/schema';
 import { HttpError } from '../errors';
 import type { Db } from '../db/client';
-import { castVote, takePins } from '../services/pins';
+import { castVote, getPinsState, takePins } from '../services/pins';
 import { assertNotBanned, requireRoomAdmin } from './admin';
 import { ROOM_ID_RE, toRoomDto } from './rooms';
 
@@ -63,10 +63,11 @@ export async function votingRoutes(api: FastifyInstance): Promise<void> {
     if (!room) throw new HttpError(404, NO_ROOM);
     assertNotBanned(moderator, roomId, userId);
     if (!(await takePins(db, roomId, userId))) throw new HttpError(409, 'Булавки уже взяты');
-    return reply.status(201).send({ pins: PINS_PER_BOX });
+    const { pins } = await getPinsState(db, roomId, userId);
+    return reply.status(201).send({ pins });
   });
 
-  api.post<{ Params: { id: string } }>('/cards/:id/vote', async (req) => {
+  api.post<{ Params: { id: string } }>('/cards/:id/vote', async (req): Promise<VoteResponse> => {
     const userId = await requireUserId(req);
     const { id } = req.params;
     if (!UUID_RE.test(id)) throw new HttpError(404, NO_CARD);
@@ -75,6 +76,6 @@ export async function votingRoutes(api: FastifyInstance): Promise<void> {
     assertNotBanned(moderator, card.roomId, userId);
     const result = await castVote(db, userId, id);
     broadcaster.broadcast(result.roomId, { t: 'votes_changed', cards: [{ id: result.cardId, votes: result.cardVotes }] });
-    return { pins: result.pins, votes: result.unitVotes };
+    return { pins: result.pins, votes: result.unitVotes, myVotes: result.myVotes };
   });
 }

@@ -7,7 +7,7 @@ import type { Db } from '../db/client';
 import { roomVisits, rooms, users } from '../db/schema';
 import { ROOM_ID_RE } from '../routes/rooms';
 import { toUserDto } from '../routes/users';
-import { getPins } from '../services/pins';
+import { getPinsState } from '../services/pins';
 import type { PresenceHub } from './hub';
 
 const PING_INTERVAL_MS = 15_000;
@@ -102,7 +102,7 @@ export function attachWs(app: FastifyInstance, hub: PresenceHub, db: Db): void {
     if (ws.readyState !== WebSocket.OPEN) return;
     if (rejectIfBanned()) return;
     // Fetched before join: join → addConn → welcome → listener registration must stay synchronous.
-    const pins = await getPins(db, roomId, userId);
+    const { pins } = await getPinsState(db, roomId, userId);
     if (ws.readyState !== WebSocket.OPEN) return;
     if (rejectIfBanned()) return;
 
