@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { useUi } from './ui';
 import { useDrunk } from './drunk';
 import { heldItemOf, slotContents } from './slots';
-import { DEFAULT_ROOM_SETTINGS, EMPTY_INVENTORY, SEATS, freshFire, fromFireDto, heldFromCode, type FireState, type Inventory, type BanDto, type CardDto, type CardStack, type MyVotes, type ParticipantDto, type RoomDto, type RoomSettings, type ServerMessage } from '@campfire/shared';
+import { DEFAULT_ROOM_SETTINGS, EMPTY_INVENTORY, SEATS, SIP_ANIM_MS, freshFire, fromFireDto, heldFromCode, type FireState, type Inventory, type BanDto, type CardDto, type CardStack, type MyVotes, type ParticipantDto, type RoomDto, type RoomSettings, type ServerMessage } from '@campfire/shared';
 
 export type Connection = 'idle' | 'connecting' | 'open' | 'closed' | 'replaced' | 'not_found' | 'banned';
 
@@ -33,6 +33,11 @@ type RoomState = {
   fireFlareAt: number;
   /** userId → `performance.now()` of their last sip (ours included). */
   sipAt: Record<string, number>;
+  /**
+   * The bottle ran out on a sip still being animated: it stays in hand (an empty bottle in `currentSlots`, so the
+   * held slot keeps rendering and reporting 'beer') until the sip animation ends, then the held slot is dropped.
+   */
+  finishingBeer: boolean;
   applyInventory(inv: Inventory): void;
   /** Sets the pins in hand (and our votes when given); no pins left drops the held slot. */
   applyPins(pins: number | null, myVotes?: MyVotes): void;
@@ -65,10 +70,18 @@ const initial = {
   inventory: EMPTY_INVENTORY as Inventory,
   fireFlareAt: -Infinity,
   sipAt: {} as Record<string, number>,
+  finishingBeer: false,
 };
 
-/** Slots as the hotbar shows them. */
-export const currentSlots = (s: Pick<RoomState, 'pins' | 'inventory'>) => slotContents(s.pins, s.inventory);
+/** Slots as the hand sees them (an emptied bottle lingers while its last sip is animated, see `finishingBeer`). */
+export const currentSlots = (s: Pick<RoomState, 'pins' | 'inventory'> & { finishingBeer?: boolean }) =>
+  slotContents(s.pins, s.finishingBeer && s.inventory.beerSips === null ? { ...s.inventory, beerSips: 0 } : s.inventory);
+
+let finishTimer: ReturnType<typeof setTimeout> | null = null;
+const stopFinishing = () => {
+  if (finishTimer) clearTimeout(finishTimer);
+  finishTimer = null;
+};
 
 /** Puts the held slot away once it has nothing in it (pins spent, bottle emptied, log thrown). */
 function dropEmptyHeld(): void {
@@ -135,7 +148,8 @@ export const useRoom = create<RoomState>((set, get) => ({
         const participants: Record<string, ParticipantDto> = {};
         for (const p of m.participants) participants[p.user.id] = p;
         participants[m.self.user.id] = m.self;
-        set({ selfId: m.self.user.id, participants, seats: { ...m.seats }, adminId: m.adminId, bans: m.bans, bannedUntil: null, voting: m.voting, sortByVotes: m.sortByVotes, pins: m.pins, settings: m.settings, myVotes: m.myVotes, inventory: m.inventory, fire: fromFireDto(m.fire, performance.now()) });
+        set({ selfId: m.self.user.id, participants, seats: { ...m.seats }, adminId: m.adminId, bans: m.bans, bannedUntil: null, voting: m.voting, sortByVotes: m.sortByVotes, pins: m.pins, settings: m.settings, myVotes: m.myVotes, inventory: m.inventory, fire: fromFireDto(m.fire, performance.now()), finishingBeer: false });
+        stopFinishing();
         dropEmptyHeld();
         return;
       }
@@ -273,7 +287,21 @@ export const useRoom = create<RoomState>((set, get) => ({
     dropEmptyHeld();
   },
   applyInventory(inventory) {
-    set({ inventory });
+    const s = get();
+    const holdingBeer = heldItemOf(useUi.getState().heldSlot, currentSlots(s)) === 'beer';
+    const sinceSip = performance.now() - (s.sipAt[s.selfId ?? ''] ?? -Infinity);
+    stopFinishing();
+    if (inventory.beerSips === null && holdingBeer && sinceSip < SIP_ANIM_MS) {
+      // The last sip: let everyone see it to the end before the bottle leaves the hand.
+      set({ inventory, finishingBeer: true });
+      finishTimer = setTimeout(() => {
+        finishTimer = null;
+        set({ finishingBeer: false });
+        dropEmptyHeld();
+      }, SIP_ANIM_MS - sinceSip);
+      return;
+    }
+    set({ inventory, finishingBeer: false });
     dropEmptyHeld();
   },
   setRoom(room) {
@@ -289,6 +317,7 @@ export const useRoom = create<RoomState>((set, get) => ({
     touchedSinceFetch = new Set();
     deletedSinceFetch = new Set();
     votesSinceFetch = null;
+    stopFinishing();
     set({ ...initial, fire: freshFire(performance.now()) });
     useUi.getState().setHeldSlot(null);
     useDrunk.getState().reset();

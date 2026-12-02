@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { DEFAULT_ROOM_SETTINGS, fireVisualAt, SEATS, groupStacks, type CardDto, type ParticipantDto, type ServerMessage } from '@campfire/shared';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_ROOM_SETTINGS, fireVisualAt, SEATS, SIP_ANIM_MS, groupStacks, type CardDto, type ParticipantDto, type ServerMessage } from '@campfire/shared';
 import { useUi } from '../src/state/ui';
-import { selectIsAdmin, selectMyUnitVotes, useRoom } from '../src/state/room';
+import { currentSlots, selectIsAdmin, selectMyUnitVotes, useRoom } from '../src/state/room';
+import { heldItemOf } from '../src/state/slots';
 
 const outfit = { top: 'tshirt', topColor: 'red', bottom: 'pants', bottomColor: 'blue' } as const;
 const participant = (id: string, over: Partial<ParticipantDto> = {}): ParticipantDto => ({
@@ -400,6 +401,54 @@ describe('card fetch merge', () => {
       useUi.getState().setHeldSlot(1);
       apply({ ...welcome, inventory: { beerSips: null, log: false } } as ServerMessage);
       expect(useUi.getState().heldSlot).toBeNull();
+    });
+    describe('the last sip', () => {
+      beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] }));
+      afterEach(() => vi.useRealTimers());
+      const held = () => heldItemOf(useUi.getState().heldSlot, currentSlots(useRoom.getState()));
+      const holdBeer = (sipAgoMs: number | null) => {
+        apply({ ...welcome, inventory: { beerSips: 1, log: false } } as ServerMessage);
+        useUi.getState().setHeldSlot(1);
+        if (sipAgoMs !== null) useRoom.setState({ sipAt: { a: performance.now() - sipAgoMs } });
+      };
+
+      it('keeps the emptied bottle in hand until the sip animation ends', () => {
+        holdBeer(100);
+        apply({ t: 'inventory', inventory: { beerSips: null, log: false } });
+        expect(useUi.getState().heldSlot).toBe(1);
+        expect(held()).toBe('beer');
+        vi.advanceTimersByTime(SIP_ANIM_MS - 100 - 1);
+        expect(held()).toBe('beer');
+        vi.advanceTimersByTime(1);
+        expect(useUi.getState().heldSlot).toBeNull();
+        expect(held()).toBeNull();
+      });
+      it('drops it at once without a recent sip of mine', () => {
+        holdBeer(null);
+        apply({ t: 'inventory', inventory: { beerSips: null, log: false } });
+        expect(useUi.getState().heldSlot).toBeNull();
+        holdBeer(SIP_ANIM_MS + 1);
+        apply({ t: 'inventory', inventory: { beerSips: null, log: false } });
+        expect(useUi.getState().heldSlot).toBeNull();
+      });
+      it('a welcome or reset ends the linger', () => {
+        holdBeer(100);
+        apply({ t: 'inventory', inventory: { beerSips: null, log: false } });
+        useRoom.getState().reset();
+        expect(held()).toBeNull();
+        holdBeer(100);
+        apply({ t: 'inventory', inventory: { beerSips: null, log: false } });
+        apply(welcome);
+        expect(useUi.getState().heldSlot).toBeNull();
+      });
+      it('a new bottle taken while lingering stays in hand', () => {
+        holdBeer(100);
+        apply({ t: 'inventory', inventory: { beerSips: null, log: false } });
+        apply({ t: 'inventory', inventory: { beerSips: 3, log: false } });
+        vi.advanceTimersByTime(SIP_ANIM_MS);
+        expect(useUi.getState().heldSlot).toBe(1);
+        expect(currentSlots(useRoom.getState())[1]).toEqual({ item: 'beer', count: 3 });
+      });
     });
     it('transforms map held codes', () => {
       apply(welcome);
