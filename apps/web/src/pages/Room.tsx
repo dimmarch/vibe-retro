@@ -193,6 +193,7 @@ function RoomScene({ room, onRoomGone }: { room: RoomDto; onRoomGone(): void }) 
 
 export function Room() {
   const { roomId = '' } = useParams();
+  const location = useLocation();
   // undefined = loading, null = 404, 'error' = anything else (offer a retry).
   const [room, setRoom] = useState<RoomDto | null | 'error' | undefined>(undefined);
   const [attempt, setAttempt] = useState(0);
@@ -211,6 +212,10 @@ export function Room() {
   }, [roomId, attempt]);
 
   if (room && room !== 'error') return <RoomScene room={room} onRoomGone={onRoomGone} />;
+  // Coming from «Создать комнату» the screen is already black: keep it so until RoomScene's Entrance takes over.
+  if (room === undefined && (location.state as { entrance?: unknown } | null)?.entrance === true) {
+    return <div className="entrance" aria-hidden="true" />;
+  }
 
   return (
     <main className="screen night">

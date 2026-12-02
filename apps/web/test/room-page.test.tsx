@@ -97,6 +97,24 @@ describe('Room page', () => {
     expect(await screen.findByText('Комната не найдена')).toBeInTheDocument();
   });
 
+  it('stays black (no loading panel) while a just-created room loads, and still reports a missing one', async () => {
+    let resolve!: (r: null) => void;
+    getRoom.mockReturnValue(new Promise((r) => (resolve = r)));
+    const { container } = renderRoom({ entrance: true });
+    expect(container.querySelector('.entrance')).toBeInTheDocument();
+    expect(screen.queryByText('Загрузка…')).not.toBeInTheDocument();
+    await act(async () => resolve(null));
+    expect(await screen.findByText('Комната не найдена')).toBeInTheDocument();
+    expect(container.querySelector('.entrance')).not.toBeInTheDocument();
+  });
+
+  it('shows the loading panel on a plain visit', () => {
+    getRoom.mockReturnValue(new Promise(() => {}));
+    const { container } = renderRoom();
+    expect(screen.getByText('Загрузка…')).toBeInTheDocument();
+    expect(container.querySelector('.entrance')).not.toBeInTheDocument();
+  });
+
   it('offers a retry when the room cannot be loaded', async () => {
     const user = userEvent.setup();
     getRoom.mockRejectedValueOnce(new Error('503')).mockResolvedValue({ id: 'AbCd1234', name: 'Ретро 42', createdAt: '', adminId: 'me', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false } });
