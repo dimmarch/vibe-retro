@@ -31,6 +31,12 @@ describe('drunk', () => {
     expect(DRUNK.maxBlurPx).toBe(10);
   });
 
+  it('staggers up to 1 rad, swaying 1.5x faster than the base noise', () => {
+    expect(DRUNK.maxWobble).toBe(1);
+    const noise = (t: number) => (Math.sin(t * 1.3) + Math.sin(t * 2.1 + 1.7) + Math.sin(t * 3.7 + 4.2)) / 3;
+    for (const t of [0.4, 1.9, 7.3]) expect(wobble(t, 1)).toBeCloseTo(noise(t * 1.5));
+  });
+
   it('wobble is zero when sober and bounded when drunk', () => {
     for (let t = 0; t < 200; t += 0.37) {
       expect(wobble(t, 0)).toBe(0);

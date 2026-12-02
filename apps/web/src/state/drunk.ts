@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export const DRUNK = { step: 1 / 3, holdMs: 30_000, fadeMs: 10_000, maxBlurPx: 10, maxWobble: 0.6 } as const;
+export const DRUNK = { step: 1 / 3, holdMs: 30_000, fadeMs: 10_000, maxBlurPx: 10, maxWobble: 1.0, wobbleRate: 1.5 } as const;
 
 /** `lastSipAt` is in `performance.now()` milliseconds. */
 export type Drunk = { level: number; lastSipAt: number };
@@ -19,7 +19,8 @@ export function addSip(d: Drunk, now: number): Drunk {
 }
 
 /** Rotation of the walking direction in radians: a sum of incommensurable sines in [-1, 1], scaled. */
-export function wobble(t: number, drunk: number): number {
+export function wobble(time: number, drunk: number): number {
+  const t = time * DRUNK.wobbleRate;
   const noise = (Math.sin(t * 1.3) + Math.sin(t * 2.1 + 1.7) + Math.sin(t * 3.7 + 4.2)) / 3;
   return drunk === 0 ? 0 : drunk * DRUNK.maxWobble * noise;
 }
