@@ -138,6 +138,23 @@ describe('Hud room admin', () => {
     expect(screen.getByLabelText('Админ')).toBeInTheDocument();
   });
 
+  it('opens the menu outside the scrolling participants panel, so it is never clipped', async () => {
+    setupAdmin('me');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Боря' }));
+    const menu = screen.getByRole('menu');
+    expect(within(screen.getByLabelText('Участники')).queryByRole('menu')).toBeNull();
+    expect(menu.parentElement).toBe(document.body);
+  });
+
+  it('closes the menu on a pointerdown outside it', async () => {
+    setupAdmin('me');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Боря' }));
+    act(() => {
+      document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    });
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
   it('non-admin sees no admin menu', () => {
     setupAdmin('b');
     expect(screen.queryByRole('button', { name: /Боря/ })).toBeNull();

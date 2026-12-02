@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { photoUrl } from '@campfire/shared';
 import { api } from '../api/client';
@@ -198,6 +199,9 @@ function Participants() {
   const isAdmin = useRoom(selectIsAdmin);
   const bans = useRoom((s) => s.bans);
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  /** Viewport placement of the open menu: left of the clicked name, top-aligned with it. */
+  const [menuAt, setMenuAt] = useState<{ top: number; right: number }>({ top: 0, right: 0 });
+  const menuRef = useRef<HTMLDivElement>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const now = useNow(bans.length > 0);
@@ -213,7 +217,8 @@ function Participants() {
   useEffect(() => {
     if (menuFor === null) return;
     const onDown = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) setMenuFor(null);
+      const t = e.target as Node;
+      if (!root.current?.contains(t) && !menuRef.current?.contains(t)) setMenuFor(null);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -265,7 +270,11 @@ function Participants() {
                   aria-haspopup="menu"
                   aria-expanded={menuFor === u.id}
                   onMouseDown={noFocus}
-                  onClick={() => setMenuFor(menuFor === u.id ? null : u.id)}
+                  onClick={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    setMenuAt({ top: r.top, right: window.innerWidth - r.left + 6 });
+                    setMenuFor(menuFor === u.id ? null : u.id);
+                  }}
                 >
                   {u.name}
                 </button>
@@ -277,25 +286,35 @@ function Participants() {
                   👑
                 </span>
               )}
-              {showMenuFor === u.id && (
-                <div className="participant-menu" role="menu">
-                  {MENU_ITEMS.filter(({ kind }) => kind !== 'admin' || !offline.includes(u.id)).map(({ kind, label }) => (
-                    <button
-                      key={kind}
-                      type="button"
-                      role="menuitem"
-                      className="btn btn-small"
-                      onMouseDown={noFocus}
-                      onClick={() => {
-                        setMenuFor(null);
-                        setPending({ kind, userId: u.id, name: u.name });
-                      }}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              )}
+              {showMenuFor === u.id &&
+                // Portalled and fixed: inside the panel (overflow: auto) the menu would be clipped.
+                createPortal(
+                  <div
+                    ref={menuRef}
+                    className="participant-menu"
+                    role="menu"
+                    style={{ top: menuAt.top, right: menuAt.right }}
+                  >
+                    {MENU_ITEMS.filter(({ kind }) => kind !== 'admin' || !offline.includes(u.id)).map(
+                      ({ kind, label }) => (
+                        <button
+                          key={kind}
+                          type="button"
+                          role="menuitem"
+                          className="btn btn-small"
+                          onMouseDown={noFocus}
+                          onClick={() => {
+                            setMenuFor(null);
+                            setPending({ kind, userId: u.id, name: u.name });
+                          }}
+                        >
+                          {label}
+                        </button>
+                      ),
+                    )}
+                  </div>,
+                  document.body,
+                )}
             </li>
           ))}
         </ul>
