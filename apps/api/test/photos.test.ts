@@ -92,8 +92,8 @@ describe('presets', () => {
   });
   afterAll(() => app.close());
 
-  it('ships 20 presets', () => {
-    expect(fs.readdirSync(realPresets).filter((f) => f.endsWith('.png'))).toHaveLength(20);
+  it('ships 26 presets', () => {
+    expect(fs.readdirSync(realPresets).filter((f) => f.endsWith('.png'))).toHaveLength(26);
   });
 
   it('returns 5 unique ids by default, all servable as png', async () => {
