@@ -105,6 +105,23 @@ describe('RoomSession', () => {
     expect(useRoom.getState().sipAt['a']).toBeGreaterThan(-Infinity);
   });
 
+  it('take marks a pending take so the item goes straight into the hand', () => {
+    const { session } = make();
+    last().receive(welcome(self()));
+    session.take('beer');
+    expect(useRoom.getState().pendingTake).toBe('beer');
+    last().receive({ t: 'inventory', inventory: { beerSips: 3, log: false } });
+    expect(useUi.getState().heldSlot).toBe(1);
+  });
+
+  it('a take while the socket is down leaves nothing pending', () => {
+    const { session } = make();
+    last().receive(welcome(self()));
+    last().drop(1006);
+    session.take('beer');
+    expect(useRoom.getState().pendingTake).toBeNull();
+  });
+
   it('a sip while the socket is down is neither animated nor drunk (it never reaches the server)', () => {
     const { session } = make();
     last().receive(welcome(self()));

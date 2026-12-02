@@ -68,8 +68,9 @@ export class RoomSession {
     this.socket.send({ t: 'stand' });
   }
 
+  /** The taken item goes straight into the hand once the server's inventory confirms it (see `pendingTake`). */
   take(item: 'beer' | 'log'): void {
-    this.socket.send({ t: 'take', item });
+    if (this.socket.send({ t: 'take', item })) useRoom.getState().beginTake(item);
   }
 
   /** Animated and counted locally only when it actually goes out: a sip dropped by a down socket never happened. */

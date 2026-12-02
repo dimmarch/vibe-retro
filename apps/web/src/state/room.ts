@@ -38,6 +38,10 @@ type RoomState = {
    * held slot keeps rendering and reporting 'beer') until the sip animation ends, then the held slot is dropped.
    */
   finishingBeer: boolean;
+  /** An item we asked the server for: once `inventory` confirms it, its slot goes into the hand. */
+  pendingTake: 'beer' | 'log' | null;
+  /** Remembers a take in flight (see `pendingTake`). */
+  beginTake(item: 'beer' | 'log'): void;
   applyInventory(inv: Inventory): void;
   /** Sets the pins in hand (and our votes when given); no pins left drops the held slot. */
   applyPins(pins: number | null, myVotes?: MyVotes): void;
@@ -71,7 +75,11 @@ const initial = {
   fireFlareAt: -Infinity,
   sipAt: {} as Record<string, number>,
   finishingBeer: false,
+  pendingTake: null as 'beer' | 'log' | null,
 };
+
+/** The slot each takeable item lands in (see `slotContents`). */
+const TAKE_SLOT = { beer: 1, log: 2 } as const;
 
 /** Slots as the hand sees them (an emptied bottle lingers while its last sip is animated, see `finishingBeer`). */
 export const currentSlots = (s: Pick<RoomState, 'pins' | 'inventory'> & { finishingBeer?: boolean }) =>
@@ -148,7 +156,7 @@ export const useRoom = create<RoomState>((set, get) => ({
         const participants: Record<string, ParticipantDto> = {};
         for (const p of m.participants) participants[p.user.id] = p;
         participants[m.self.user.id] = m.self;
-        set({ selfId: m.self.user.id, participants, seats: { ...m.seats }, adminId: m.adminId, bans: m.bans, bannedUntil: null, voting: m.voting, sortByVotes: m.sortByVotes, pins: m.pins, settings: m.settings, myVotes: m.myVotes, inventory: m.inventory, fire: fromFireDto(m.fire, performance.now()), finishingBeer: false });
+        set({ selfId: m.self.user.id, participants, seats: { ...m.seats }, adminId: m.adminId, bans: m.bans, bannedUntil: null, voting: m.voting, sortByVotes: m.sortByVotes, pins: m.pins, settings: m.settings, myVotes: m.myVotes, inventory: m.inventory, fire: fromFireDto(m.fire, performance.now()), finishingBeer: false, pendingTake: null });
         stopFinishing();
         dropEmptyHeld();
         return;
@@ -286,8 +294,22 @@ export const useRoom = create<RoomState>((set, get) => ({
     set(myVotes ? { pins, myVotes } : { pins });
     dropEmptyHeld();
   },
+  beginTake(item) {
+    set({ pendingTake: item });
+  },
   applyInventory(inventory) {
     const s = get();
+    const taken = s.pendingTake;
+    if (taken) {
+      // The answer to our take: the item now in the inventory goes straight into the hand; a rejection just clears.
+      set({ pendingTake: null });
+      if (taken === 'beer' ? inventory.beerSips !== null : inventory.log) {
+        stopFinishing();
+        set({ inventory, finishingBeer: false });
+        useUi.getState().setHeldSlot(TAKE_SLOT[taken]);
+        return;
+      }
+    }
     const holdingBeer = heldItemOf(useUi.getState().heldSlot, currentSlots(s)) === 'beer';
     const sinceSip = performance.now() - (s.sipAt[s.selfId ?? ''] ?? -Infinity);
     stopFinishing();

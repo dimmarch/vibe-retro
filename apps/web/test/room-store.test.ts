@@ -402,6 +402,47 @@ describe('card fetch merge', () => {
       apply({ ...welcome, inventory: { beerSips: null, log: false } } as ServerMessage);
       expect(useUi.getState().heldSlot).toBeNull();
     });
+    describe('a pending take goes straight into the hand', () => {
+      it('selects the bottle slot once the inventory confirms the bottle', () => {
+        apply(welcome);
+        useRoom.getState().beginTake('beer');
+        expect(useRoom.getState().pendingTake).toBe('beer');
+        apply({ t: 'inventory', inventory: { beerSips: 3, log: false } });
+        expect(useUi.getState().heldSlot).toBe(1);
+        expect(useRoom.getState().pendingTake).toBeNull();
+      });
+      it('selects the log slot once the inventory confirms the log', () => {
+        apply(welcome);
+        useUi.getState().setHeldSlot(null);
+        useRoom.getState().beginTake('log');
+        apply({ t: 'inventory', inventory: { beerSips: null, log: true } });
+        expect(useUi.getState().heldSlot).toBe(2);
+        expect(useRoom.getState().pendingTake).toBeNull();
+      });
+      it('a rejected take (inventory without the item) clears pending and keeps the hand', () => {
+        apply({ ...welcome, inventory: { beerSips: 2, log: false } } as ServerMessage);
+        useUi.getState().setHeldSlot(1);
+        useRoom.getState().beginTake('log');
+        apply({ t: 'inventory', inventory: { beerSips: 2, log: false } });
+        expect(useUi.getState().heldSlot).toBe(1);
+        expect(useRoom.getState().pendingTake).toBeNull();
+      });
+      it('an inventory without a pending take does not change the held slot', () => {
+        apply(welcome);
+        apply({ t: 'inventory', inventory: { beerSips: 3, log: false } });
+        expect(useUi.getState().heldSlot).toBeNull();
+      });
+      it('welcome and reset clear a pending take', () => {
+        apply(welcome);
+        useRoom.getState().beginTake('beer');
+        apply(welcome);
+        expect(useRoom.getState().pendingTake).toBeNull();
+        useRoom.getState().beginTake('beer');
+        useRoom.getState().reset();
+        expect(useRoom.getState().pendingTake).toBeNull();
+      });
+    });
+
     describe('the last sip', () => {
       beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] }));
       afterEach(() => vi.useRealTimers());
