@@ -1,9 +1,11 @@
-import { useEffect, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { photoUrl } from '@campfire/shared';
-import { useRoom } from '../state/room';
+import { api } from '../api/client';
+import { useRoom, selectIsAdmin } from '../state/room';
 import { useUi } from '../state/ui';
 import { Button } from './Button';
+import { ConfirmDialog } from './ConfirmDialog';
 import { ExportMenu } from './ExportMenu';
 import { Modal } from './Modal';
 import { Panel } from './Panel';
@@ -14,7 +16,7 @@ const TOAST_MS = 2500;
 type Props = {
   onSitAuto(): void;
   onStand(): void;
-  /** Re-open the connection after another tab took it over. */
+  /** Re-open the connection after another tab took it over, or after a ban ended. */
   onReconnect(): void;
 };
 
@@ -31,6 +33,8 @@ export function Hud({ onSitAuto, onStand, onReconnect }: Props) {
   });
   const reconnecting = useRoom((s) => s.connection === 'connecting' && s.selfId !== null);
   const replaced = useRoom((s) => s.connection === 'replaced');
+  const banned = useRoom((s) => s.connection === 'banned');
+  const bannedUntil = useRoom((s) => s.bannedUntil);
   const modal = useUi((s) => s.modal);
   const openModal = useUi((s) => s.openModal);
   const soundOn = useUi((s) => s.soundOn);
@@ -38,6 +42,11 @@ export function Hud({ onSitAuto, onStand, onReconnect }: Props) {
   useEffect(() => {
     if (replaced) useUi.getState().openModal('replaced');
   }, [replaced]);
+
+  useEffect(() => {
+    if (banned) useUi.getState().openModal('banned');
+    else if (bannedUntil === null && useUi.getState().modal === 'banned') useUi.getState().closeModal();
+  }, [banned, bannedUntil]);
 
   const copyLink = async () => {
     try {
@@ -108,9 +117,53 @@ export function Hud({ onSitAuto, onStand, onReconnect }: Props) {
         <p>Здесь соединение закрыто, чтобы вы не появились у костра дважды.</p>
         <Button onClick={returnHere}>Вернуться сюда</Button>
       </Modal>
+      <BanModal open={modal === 'banned'} until={bannedUntil} onRetry={onReconnect} />
     </>
   );
 }
+
+const minutesLeft = (until: string | null, now: number): number =>
+  until ? Math.max(0, Math.ceil((Date.parse(until) - now) / 60000)) : 0;
+
+/** Current time, refreshed every second while `active`, so countdowns stay current. */
+function useNow(active: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [active]);
+  return now;
+}
+
+function BanModal({ open, until, onRetry }: { open: boolean; until: string | null; onRetry(): void }) {
+  const now = useNow(open);
+  const left = minutesLeft(until, now);
+  const waiting = until !== null && Date.parse(until) > now;
+  return (
+    <Modal open={open} onClose={() => {}} title="Вас удалили из комнаты">
+      <p>Вернуться можно через {left} мин.</p>
+      <div className="card-actions">
+        <a className="btn" href="/">
+          На главную
+        </a>
+        <Button disabled={waiting} onClick={onRetry}>
+          Попробовать снова
+        </Button>
+      </div>
+    </Modal>
+  );
+}
+
+type Pending = { kind: 'ban' | 'admin'; userId: string; name: string };
+
+const failed = () => useUi.getState().showToast('Не удалось выполнить действие');
+
+const MENU_ITEMS: { kind: Pending['kind']; label: string }[] = [
+  { kind: 'admin', label: 'Сделать админом' },
+  { kind: 'ban', label: 'Удалить на 10 мин' },
+];
 
 function Participants() {
   const users = useRoom(useShallow((s) => Object.values(s.participants).map((p) => p.user)));
@@ -121,17 +174,139 @@ function Participants() {
         .map((p) => p.user.id),
     ),
   );
+  const selfId = useRoom((s) => s.selfId);
+  const adminId = useRoom((s) => s.adminId);
+  const isAdmin = useRoom(selectIsAdmin);
+  const bans = useRoom((s) => s.bans);
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const now = useNow(bans.length > 0);
+  const liveBans = bans.filter((b) => Date.parse(b.until) > now);
+
+  // An open menu or dialog keeps the cursor visible; the menu owns Esc and closes on an outside click.
+  const active = menuFor !== null || pending !== null;
+  useEffect(() => {
+    if (!active) return;
+    useUi.getState().setMenuOpen(true);
+    return () => useUi.getState().setMenuOpen(false);
+  }, [active]);
+  useEffect(() => {
+    if (menuFor === null) return;
+    const onDown = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setMenuFor(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      setMenuFor(null);
+    };
+    window.addEventListener('pointerdown', onDown);
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('keydown', onKey, true);
+    };
+  }, [menuFor]);
+
+  // Drop a stale menu/dialog when admin rights are lost or its target leaves the room.
+  const targetGone = (id: string | undefined) => id !== undefined && !users.some((u) => u.id === id);
+  const stale = !isAdmin || targetGone(menuFor ?? undefined) || targetGone(pending?.userId);
+  useEffect(() => {
+    if (!stale) return;
+    setMenuFor(null);
+    setPending(null);
+  }, [stale]);
+
   if (users.length === 0) return null;
+  const showMenuFor = stale ? null : menuFor;
+  const showPending = stale ? null : pending;
+  const confirm = () => {
+    const p = pending;
+    setPending(null);
+    const roomId = useRoom.getState().room?.id;
+    if (!p || !roomId) return;
+    (p.kind === 'ban' ? api.banUser(roomId, p.userId) : api.setAdmin(roomId, p.userId)).catch(failed);
+  };
+  const unban = (userId: string) => {
+    const roomId = useRoom.getState().room?.id;
+    if (roomId) api.unbanUser(roomId, userId).catch(failed);
+  };
   return (
     <Panel className="hud-participants" aria-label="Участники">
-      <ul>
-        {users.map((u) => (
-          <li key={u.id} className={offline.includes(u.id) ? 'offline' : undefined}>
-            <img src={photoUrl(u.avatar)} alt="" width={24} height={24} />
-            <span>{u.name}</span>
-          </li>
-        ))}
-      </ul>
+      <div ref={root}>
+        <ul>
+          {users.map((u) => (
+            <li key={u.id} className={offline.includes(u.id) ? 'offline' : undefined}>
+              <img src={photoUrl(u.avatar)} alt="" width={24} height={24} />
+              {isAdmin && u.id !== selfId ? (
+                <button
+                  type="button"
+                  className="participant-name"
+                  aria-haspopup="menu"
+                  aria-expanded={menuFor === u.id}
+                  onMouseDown={noFocus}
+                  onClick={() => setMenuFor(menuFor === u.id ? null : u.id)}
+                >
+                  {u.name}
+                </button>
+              ) : (
+                <span>{u.name}</span>
+              )}
+              {u.id === adminId && (
+                <span role="img" aria-label="Админ">
+                  👑
+                </span>
+              )}
+              {showMenuFor === u.id && (
+                <div className="participant-menu" role="menu">
+                  {MENU_ITEMS.filter(({ kind }) => kind !== 'admin' || !offline.includes(u.id)).map(({ kind, label }) => (
+                    <button
+                      key={kind}
+                      type="button"
+                      role="menuitem"
+                      className="btn btn-small"
+                      onMouseDown={noFocus}
+                      onClick={() => {
+                        setMenuFor(null);
+                        setPending({ kind, userId: u.id, name: u.name });
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+        {isAdmin && liveBans.length > 0 && (
+          <section className="hud-bans" aria-label="Удалённые">
+            <h3>Удалённые</h3>
+            <ul>
+              {liveBans.map((b) => (
+                <li key={b.userId}>
+                  <span>{b.name}</span>
+                  <small>осталось {minutesLeft(b.until, now)} мин</small>
+                  <button type="button" className="btn btn-small" onMouseDown={noFocus} onClick={() => unban(b.userId)}>
+                    Разбанить
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+      <ConfirmDialog
+        open={showPending !== null}
+        title={
+          showPending?.kind === 'admin'
+            ? `Сделать ${showPending.name} админом? Вы потеряете права админа.`
+            : `Удалить ${showPending?.name ?? ''} из комнаты на 10 минут?`
+        }
+        onConfirm={confirm}
+        onCancel={() => setPending(null)}
+      />
     </Panel>
   );
 }

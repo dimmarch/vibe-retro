@@ -1,4 +1,5 @@
-import { index, jsonb, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import type { CardType, Outfit } from '@campfire/shared';
 
 export const users = pgTable('users', {
@@ -15,6 +16,9 @@ export const rooms = pgTable('rooms', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
   createdBy: uuid('created_by')
+    .notNull()
+    .references(() => users.id),
+  adminId: uuid('admin_id')
     .notNull()
     .references(() => users.id),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -54,6 +58,12 @@ export const cards = pgTable(
     updatedBy: uuid('updated_by')
       .notNull()
       .references(() => users.id),
+    stackId: uuid('stack_id'),
+    stackPos: integer('stack_pos'),
   },
-  (t) => [index('cards_room_id_idx').on(t.roomId)],
+  (t) => [
+    index('cards_room_id_idx').on(t.roomId),
+    index('cards_room_stack_idx').on(t.roomId, t.stackId),
+    check('cards_stack_fields_check', sql`(${t.stackId} is null) = (${t.stackPos} is null)`),
+  ],
 );

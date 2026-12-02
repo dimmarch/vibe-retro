@@ -1,4 +1,4 @@
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, inArray } from 'drizzle-orm';
 import type { CardDto } from '@campfire/shared';
 import type { Db } from '../db/client';
 import { cards, users } from '../db/schema';
@@ -14,6 +14,8 @@ export const toCardDto = (row: CardRow, author: AuthorRow): CardDto => ({
   author: { id: author.id, name: author.name, avatar: { kind: author.avatarKind, ref: author.avatarRef } },
   createdAt: row.createdAt.toISOString(),
   updatedAt: row.updatedAt.toISOString(),
+  stackId: row.stackId,
+  stackPos: row.stackPos,
 });
 
 const authorColumns = {
@@ -41,4 +43,15 @@ export async function getCardWithAuthor(db: Db, cardId: string): Promise<CardDto
     .where(eq(cards.id, cardId))
     .limit(1);
   return r ? toCardDto(r.card, r.author) : null;
+}
+
+export async function getCardsWithAuthor(db: Db, ids: string[]): Promise<CardDto[]> {
+  if (ids.length === 0) return [];
+  const rows = await db
+    .select({ card: cards, author: authorColumns })
+    .from(cards)
+    .innerJoin(users, eq(users.id, cards.authorId))
+    .where(inArray(cards.id, ids))
+    .orderBy(asc(cards.createdAt), asc(cards.id));
+  return rows.map((r) => toCardDto(r.card, r.author));
 }

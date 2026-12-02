@@ -36,3 +36,11 @@ export const UpdateCardBody = z
   .object({ text: text(LIMITS.cardText), type: z.enum(CARD_TYPES) })
   .partial()
   .refine((v) => v.text !== undefined || v.type !== undefined, { message: 'at least one field is required' });
+
+export const SetAdminBody = z.object({ userId: z.string().uuid() });
+export const BanBody = z.object({ userId: z.string().uuid() });
+export const MergeStacksBody = z.object({
+  sourceId: z.string().uuid(),
+  targetId: z.string().uuid(),
+  whole: z.boolean(),
+});

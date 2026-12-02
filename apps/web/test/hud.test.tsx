@@ -5,6 +5,7 @@ import { SEATS } from '@campfire/shared';
 import { Hud } from '../src/ui/Hud';
 import { useRoom } from '../src/state/room';
 import { useUi } from '../src/state/ui';
+import { api } from '../src/api/client';
 
 vi.mock('../src/ui/ExportMenu', () => ({ ExportMenu: () => null }));
 
@@ -20,7 +21,7 @@ const me = (seatId: string | null) => ({
 });
 
 function setup(seats: Record<string, string | null>, seatId: string | null = null) {
-  useRoom.setState({ room: { id: 'r', name: 'R', createdAt: '' }, selfId: 'me', participants: { me: me(seatId) }, seats });
+  useRoom.setState({ room: { id: 'r', name: 'R', createdAt: '', adminId: 'me' }, selfId: 'me', participants: { me: me(seatId) }, seats });
   const props = { onSitAuto: vi.fn(), onStand: vi.fn(), onReconnect: vi.fn() };
   render(<Hud {...props} />);
   return props;
@@ -73,5 +74,114 @@ describe('Hud sound toggle', () => {
     expect(useUi.getState().soundOn).toBe(false);
     expect(btn).toHaveAttribute('aria-pressed', 'false');
     expect(btn).toHaveAttribute('title', 'Включить звук');
+  });
+});
+
+describe('Hud room admin', () => {
+  const other = { ...me(null), user: { ...me(null).user, id: 'b', name: 'Боря' } };
+  const setupAdmin = (adminId: string, extra: Record<string, unknown> = {}) => {
+    useRoom.setState({
+      room: { id: 'r', name: 'R', createdAt: '', adminId },
+      selfId: 'me',
+      adminId,
+      participants: { me: me(null), b: other },
+      seats: {},
+      ...extra,
+    });
+    render(<Hud onSitAuto={vi.fn()} onStand={vi.fn()} onReconnect={vi.fn()} />);
+  };
+  const openBanConfirm = async () => {
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Боря' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Удалить на 10 мин' }));
+    return user;
+  };
+
+  it('marks the admin with a crown for everyone', () => {
+    setupAdmin('b');
+    expect(screen.getByLabelText('Админ')).toBeInTheDocument();
+  });
+
+  it('non-admin sees no admin menu', () => {
+    setupAdmin('b');
+    expect(screen.queryByRole('button', { name: /Боря/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Удалить на 10 мин/ })).toBeNull();
+  });
+
+  it('admin bans after confirmation', async () => {
+    const ban = vi.spyOn(api, 'banUser').mockResolvedValue({ userId: 'b', name: 'Боря', until: '' });
+    setupAdmin('me');
+    const user = await openBanConfirm();
+    expect(screen.getByText('Удалить Боря из комнаты на 10 минут?')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Да' }));
+    expect(ban).toHaveBeenCalledWith('r', 'b');
+  });
+
+  it('admin transfers the role after confirmation', async () => {
+    const set = vi.spyOn(api, 'setAdmin').mockResolvedValue(undefined as never);
+    setupAdmin('me');
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Боря' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Сделать админом' }));
+    expect(screen.getByText('Сделать Боря админом? Вы потеряете права админа.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Да' }));
+    expect(set).toHaveBeenCalledWith('r', 'b');
+  });
+
+  it('does not offer the admin transfer for an offline participant', async () => {
+    setupAdmin('me', { participants: { me: me(null), b: { ...other, connected: false } } });
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Боря' }));
+    expect(screen.queryByRole('menuitem', { name: 'Сделать админом' })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: 'Удалить на 10 мин' })).toBeInTheDocument();
+  });
+
+  it('shows a toast when the action fails', async () => {
+    vi.spyOn(api, 'banUser').mockRejectedValue(new Error('x'));
+    setupAdmin('me');
+    const user = await openBanConfirm();
+    await user.click(screen.getByRole('button', { name: 'Да' }));
+    await vi.waitFor(() => expect(useUi.getState().toast?.text).toBe('Не удалось выполнить действие'));
+  });
+
+  it('lists bans with time left and unbans', async () => {
+    const unban = vi.spyOn(api, 'unbanUser').mockResolvedValue(undefined as never);
+    setupAdmin('me', { bans: [{ userId: 'b', name: 'Боря', until: new Date(Date.now() + 5 * 60000 - 500).toISOString() }] });
+    expect(screen.getByText('Удалённые')).toBeInTheDocument();
+    expect(screen.getByText('осталось 5 мин')).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Разбанить' }));
+    expect(unban).toHaveBeenCalledWith('r', 'b');
+  });
+
+  it('hides expired bans', () => {
+    setupAdmin('me', { bans: [{ userId: 'b', name: 'Боря', until: new Date(Date.now() - 1000).toISOString() }] });
+    expect(screen.queryByText('Удалённые')).toBeNull();
+  });
+
+  it('drops the open menu and releases the cursor when admin rights are lost', async () => {
+    setupAdmin('me');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Боря' }));
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    expect(useUi.getState().menuOpen).toBe(true);
+    act(() => useRoom.getState().apply({ t: 'admin_changed', adminId: 'b' }));
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(useUi.getState().menuOpen).toBe(false);
+  });
+
+  it('banned status opens the ban modal; retry is disabled until the ban ends', () => {
+    vi.useFakeTimers();
+    try {
+      const until = new Date(Date.now() + 3000).toISOString();
+      setupAdmin('b', { connection: 'banned', bannedUntil: until });
+      expect(screen.getByRole('dialog', { name: 'Вас удалили из комнаты' })).toBeInTheDocument();
+      expect(screen.getByText('Вернуться можно через 1 мин.')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'На главную' })).toHaveAttribute('href', '/');
+      expect(screen.getByRole('button', { name: 'Попробовать снова' })).toBeDisabled();
+      act(() => {
+        vi.advanceTimersByTime(4000);
+      });
+      expect(screen.getByRole('button', { name: 'Попробовать снова' })).toBeEnabled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

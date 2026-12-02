@@ -1,7 +1,9 @@
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
+import { eq } from 'drizzle-orm';
 import WebSocket from 'ws';
+import { roomVisits } from '../src/db/schema';
 import { SEATS, type RoomDto, type ServerMessage, type UserDto } from '@campfire/shared';
 import { PresenceHub } from '../src/realtime/hub';
 import { attachWs } from '../src/realtime/ws';
@@ -64,7 +66,7 @@ describe('websocket hub', () => {
 
   beforeEach(async () => {
     hub = new PresenceHub({ tickHz: 50, graceMs: 200 });
-    ({ app } = await buildTestApp({}, { broadcaster: hub, onUserUpdated: (u) => hub.onUserUpdated(u) }));
+    ({ app } = await buildTestApp({}, { broadcaster: hub, moderator: hub, onUserUpdated: (u) => hub.onUserUpdated(u) }));
     attachWs(app, hub, app.deps.db);
     await app.listen({ port: 0, host: '127.0.0.1' });
     port = (app.server.address() as AddressInfo).port;
@@ -302,6 +304,176 @@ describe('websocket hub', () => {
     const c = await mkUser('Вика');
     const { welcome } = await join(room.id, c.id);
     expect(welcome.participants.find((p) => p.user.id === a.id)?.user.name).toBe('Анна');
+  });
+
+  const post = (roomId: string, as: string, path: string, payload?: unknown) =>
+    app.inject({ method: 'POST', url: `/api/rooms/${roomId}${path}`, headers: { 'x-user-id': as }, payload: payload as object });
+  const del = (roomId: string, as: string, path: string) =>
+    app.inject({ method: 'DELETE', url: `/api/rooms/${roomId}${path}`, headers: { 'x-user-id': as } });
+
+  it('welcome carries the current admin', async () => {
+    const { a, b, room } = await setup();
+    const c = await mkUser('Вика');
+    const { welcome: w0 } = await join(room.id, a.id);
+    expect(w0.adminId).toBe(a.id);
+    await join(room.id, b.id);
+    expect((await post(room.id, a.id, '/admin', { userId: b.id })).statusCode).toBe(204);
+    const { welcome: wc } = await join(room.id, c.id);
+    expect(wc.adminId).toBe(b.id);
+    const { welcome: wa } = await join(room.id, a.id);
+    expect(wa.adminId).toBe(b.id);
+  });
+
+  it('concurrent transfers by the same admin: one wins, the other is rejected', async () => {
+    const { a, b, room } = await setup();
+    const c = await mkUser('Вика');
+    await join(room.id, a.id);
+    await join(room.id, b.id);
+    await join(room.id, c.id);
+    const [r1, r2] = await Promise.all([
+      post(room.id, a.id, '/admin', { userId: b.id }),
+      post(room.id, a.id, '/admin', { userId: c.id }),
+    ]);
+    const codes = [r1.statusCode, r2.statusCode].sort();
+    expect(codes[0]).toBe(204);
+    expect([403, 409]).toContain(codes[1]);
+    const loser = r1.statusCode === 204 ? r2 : r1;
+    if (loser.statusCode === 409) expect(loser.json()).toEqual({ error: 'Админ уже сменился' });
+    expect(hub.adminOf(room.id)).toBe(r1.statusCode === 204 ? b.id : c.id);
+  });
+
+  it('a join cannot overwrite a newer admin already known to the hub', async () => {
+    const { a, b, room } = await setup();
+    hub.setAdmin(room.id, b.id); // a transfer committed after this join read the room row (DB still says a)
+    const { welcome } = await join(room.id, a.id);
+    expect(welcome.adminId).toBe(b.id);
+    expect(welcome.bans).toEqual([]);
+    expect(hub.adminOf(room.id)).toBe(b.id);
+  });
+
+  it('a banned join records no room visit', async () => {
+    const { a, b, room } = await setup();
+    await join(room.id, a.id);
+    await join(room.id, b.id);
+    await post(room.id, a.id, '/bans', { userId: b.id });
+    await app.deps.db.delete(roomVisits).where(eq(roomVisits.userId, b.id));
+    const cb2 = open(room.id, b.id);
+    expect((await cb2.closed).code).toBe(4403);
+    const rows = await app.deps.db.select().from(roomVisits).where(eq(roomVisits.userId, b.id));
+    expect(rows).toEqual([]);
+  });
+
+  it('only the admin can transfer the role', async () => {
+    const { a, b, room } = await setup();
+    const c = await mkUser('Вика');
+    await join(room.id, a.id);
+    await join(room.id, b.id);
+    const res = await post(room.id, b.id, '/admin', { userId: a.id });
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toEqual({ error: 'Только админ комнаты' });
+    expect((await post(room.id, a.id, '/admin', { userId: c.id })).statusCode).toBe(400);
+    expect((await post(room.id, a.id, '/admin', { userId: a.id })).statusCode).toBe(400);
+  });
+
+  it('admin_changed is broadcast and the new admin gets bans_changed', async () => {
+    const { a, b, room } = await setup();
+    const { c: ca } = await join(room.id, a.id);
+    const { c: cb } = await join(room.id, b.id);
+    await post(room.id, a.id, '/admin', { userId: b.id });
+    expect((await ca.next('admin_changed')).adminId).toBe(b.id);
+    expect((await cb.next('admin_changed')).adminId).toBe(b.id);
+    await cb.next('bans_changed');
+    await ca.next('bans_changed', (m) => m.bans.length === 0);
+  });
+
+  it('ban frees the seat at once', async () => {
+    const { a, b, room } = await setup();
+    const { c: ca } = await join(room.id, a.id);
+    const { c: cb, welcome } = await join(room.id, b.id);
+    const seatId = welcome.self.seatId!;
+    const res = await post(room.id, a.id, '/bans', { userId: b.id });
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toMatchObject({ userId: b.id, name: 'Боря' });
+    await ca.next('seat_changed', (m) => m.seatId === seatId && m.userId === null);
+    await ca.next('participant_left', (m) => m.userId === b.id);
+    expect((await cb.closed).code).toBe(4403);
+    const bans = await ca.next('bans_changed');
+    expect(bans.bans.map((x) => x.userId)).toEqual([b.id]);
+  });
+
+  it('rejects a banned user before welcome, carrying the reason', async () => {
+    const { a, b, room } = await setup();
+    const { c: ca } = await join(room.id, a.id);
+    await join(room.id, b.id);
+    await ca.next('participant_joined', (m) => m.participant.user.id === b.id);
+    await post(room.id, a.id, '/bans', { userId: b.id });
+    const joinedBefore = ca.all('participant_joined').length;
+    const cb2 = open(room.id, b.id);
+    let reason = '';
+    cb2.ws.on('close', (_code, r) => (reason = String(r)));
+    expect((await cb2.closed).code).toBe(4403);
+    expect(reason).toMatch(/^banned:\d{4}-\d{2}-\d{2}T/);
+    expect(cb2.all('welcome')).toHaveLength(0);
+    await sleep(50);
+    expect(ca.all('participant_joined')).toHaveLength(joinedBefore);
+  });
+
+  it('unban lets the user back in', async () => {
+    const { a, b, room } = await setup();
+    await join(room.id, a.id);
+    await join(room.id, b.id);
+    await post(room.id, a.id, '/bans', { userId: b.id });
+    expect((await del(room.id, a.id, `/bans/${b.id}`)).statusCode).toBe(204);
+    expect((await del(room.id, a.id, `/bans/${b.id}`)).statusCode).toBe(404);
+    const { welcome } = await join(room.id, b.id);
+    expect(welcome.self.user.id).toBe(b.id);
+  });
+
+  it('welcome lists bans for the admin only', async () => {
+    const { a, b, room } = await setup();
+    const c = await mkUser('Вика');
+    await join(room.id, a.id);
+    await join(room.id, b.id);
+    await post(room.id, a.id, '/bans', { userId: b.id });
+    const { welcome: wc } = await join(room.id, c.id);
+    expect(wc.bans).toEqual([]);
+    const { welcome: wa } = await join(room.id, a.id);
+    expect(wa.bans.map((x) => x.userId)).toEqual([b.id]);
+  });
+
+  it('banned user cannot create, edit or delete cards in that room', async () => {
+    const { a, b, room } = await setup();
+    await join(room.id, a.id);
+    await join(room.id, b.id);
+    const card = (
+      await app.inject({
+        method: 'POST',
+        url: `/api/rooms/${room.id}/cards`,
+        headers: { 'x-user-id': a.id },
+        payload: { type: 'good', text: 'x' },
+      })
+    ).json<{ id: string }>();
+    await post(room.id, a.id, '/bans', { userId: b.id });
+    const h = { 'x-user-id': b.id };
+    const results = await Promise.all([
+      app.inject({ method: 'POST', url: `/api/rooms/${room.id}/cards`, headers: h, payload: { type: 'good', text: 'y' } }),
+      app.inject({ method: 'PATCH', url: `/api/cards/${card.id}`, headers: h, payload: { text: 'z' } }),
+      app.inject({ method: 'DELETE', url: `/api/cards/${card.id}`, headers: h }),
+    ]);
+    for (const r of results) {
+      expect(r.statusCode).toBe(403);
+      expect(r.json()).toEqual({ error: 'Вы удалены из комнаты' });
+    }
+  });
+
+  it('admin cannot ban self; non-admin cannot ban', async () => {
+    const { a, b, room } = await setup();
+    const c = await mkUser('Вика');
+    await join(room.id, a.id);
+    await join(room.id, b.id);
+    expect((await post(room.id, a.id, '/bans', { userId: a.id })).statusCode).toBe(400);
+    expect((await post(room.id, b.id, '/bans', { userId: a.id })).statusCode).toBe(403);
+    expect((await post(room.id, a.id, '/bans', { userId: c.id })).statusCode).toBe(404);
   });
 
   it('ignores garbage messages and keeps the connection alive', async () => {

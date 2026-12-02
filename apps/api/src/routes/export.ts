@@ -24,7 +24,7 @@ export async function exportRoutes(api: FastifyInstance): Promise<void> {
       if (format !== 'md' && format !== 'html') throw new HttpError(400, 'Неверный формат экспорта');
       const [row] = await db.select().from(rooms).where(eq(rooms.id, id)).limit(1);
       if (!row) throw new HttpError(404, 'Комната не найдена');
-      const room: RoomDto = { id: row.id, name: row.name, createdAt: row.createdAt.toISOString() };
+      const room: RoomDto = { id: row.id, name: row.name, adminId: row.adminId, createdAt: row.createdAt.toISOString() };
       const cards = await listRoomCards(db, id);
       const exportedAt = new Date();
       const f = FORMATS[format];

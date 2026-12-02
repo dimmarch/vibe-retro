@@ -1,7 +1,25 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
-import { CARD_TYPES, CARD_TYPE_COLORS, CARD_TYPE_LABELS, photoUrl, type CardDto, type CardType } from '@campfire/shared';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type DragEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+} from 'react';
+import {
+  CARD_TYPES,
+  CARD_TYPE_COLORS,
+  CARD_TYPE_LABELS,
+  groupStacks,
+  photoUrl,
+  type CardDto,
+  type CardStack,
+  type CardType,
+} from '@campfire/shared';
 import { api } from '../api/client';
-import { useRoom } from '../state/room';
+import { selectIsAdmin, useRoom } from '../state/room';
 import { useUi } from '../state/ui';
 import { Button } from './Button';
 import { CardModalView, CardTextArea, cardTextValid, TypeSwitch } from './CardModal';
@@ -16,8 +34,27 @@ export const hhmm = (iso: string) => {
   return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 };
 
-const byCreated = (a: CardDto, b: CardDto) =>
-  Date.parse(a.createdAt) - Date.parse(b.createdAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+/** DnD payload type: `{ cardId, type, whole }` as JSON. */
+const DRAG_MIME = 'application/x-campfire-card';
+/** `whole`: the card's whole stack moves (closed stack or single); otherwise only the card (dragged out of the fan). */
+type DragPayload = { cardId: string; type: CardType; whole: boolean };
+
+const parsePayload = (raw: string): DragPayload | null => {
+  if (!raw) return null;
+  try {
+    const p = JSON.parse(raw) as Partial<DragPayload>;
+    return typeof p.cardId === 'string' && CARD_TYPES.includes(p.type as CardType) && typeof p.whole === 'boolean'
+      ? (p as DragPayload)
+      : null;
+  } catch {
+    return null;
+  }
+};
+
+/** Max number of card edges peeking out from under a stack's top card. */
+const MAX_EDGES = 2;
+/** Min gap, px, between an open fan and the viewport edge. */
+const FAN_MARGIN = 8;
 
 const isTyping = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.isContentEditable);
@@ -40,6 +77,9 @@ function CardFace({ card }: { card: CardDto }) {
 }
 
 type Zoom = { id: string; left: number; top: number; width: number; origin: string };
+
+/** Open fan of stack `id`, in viewport px: hangs from `top` (below the stack) or rises from `bottom` (above it). */
+type Fan = { id: string; left: number; width: number; maxHeight: number; top?: number; bottom?: number };
 
 /** Unsaved edits of one card; `type: null` = not changed locally (follows the card's current type). */
 type Draft = { text: string; type: CardType | null };
@@ -125,10 +165,26 @@ function BoardOverlayView() {
   const [zoom, setZoom] = useState<Zoom | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const selfDeleting = useRef<string | null>(null);
+  const isAdmin = useRoom(selectIsAdmin);
+  const roomId = useRoom((s) => s.room?.id);
+  /** Open fan (hovered/focused stack), placed like the zoom popup so the column layout never shifts. */
+  const [fan, setFan] = useState<Fan | null>(null);
+  const closeFan = (id?: string) => setFan((f) => (id === undefined || f?.id === id ? null : f));
+  /** A drag is in progress: open fans let it through to the cards they cover. */
+  const [dragActive, setDragActive] = useState(false);
+  const dragTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(dragTimer.current), []);
+  /** Stack highlighted as a valid drop target. */
+  const [dropTargetId, setDropTargetId] = useState<string | null>(null);
+  // dataTransfer is unreadable during dragover in browsers, so the payload of our own drag is kept here too.
+  const dragging = useRef<DragPayload | null>(null);
 
   const columns = useMemo(() => {
-    const all = Object.values(cards).sort(byCreated);
-    return CARD_TYPES.map((t) => ({ type: t, cards: all.filter((c) => c.type === t) }));
+    const all = Object.values(cards);
+    return CARD_TYPES.map((t) => {
+      const list = all.filter((c) => c.type === t);
+      return { type: t, count: list.length, stacks: groupStacks(list) };
+    });
   }, [cards]);
 
   // The card being edited disappeared: our own delete, or someone else's.
@@ -142,6 +198,7 @@ function BoardOverlayView() {
 
   const startEdit = (id: string) => {
     setZoom(null);
+    closeFan();
     setDeleteError(null);
     setDraft({ text: cards[id]?.text ?? '', type: null });
     setEditingId(id);
@@ -204,6 +261,100 @@ function BoardOverlayView() {
     const y = r.top + r.height / 2 > window.innerHeight / 2 ? 'bottom' : 'top';
     setZoom({ id: card.id, left: r.left, top: r.top, width: r.width, origin: `${x} ${y}` });
   };
+  // The fan hangs right under the stack (or right above it in the lower half of the screen), touching it, so
+  // the pointer can move from the stack onto the fan without leaving the stack's element (the fan is its child).
+  const openFan = (id: string, el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    const up = r.top + r.height / 2 > window.innerHeight / 2;
+    const next: Fan = up
+      ? { id, left: r.left, width: r.width, maxHeight: r.top - FAN_MARGIN, bottom: window.innerHeight - r.top }
+      : { id, left: r.left, width: r.width, maxHeight: window.innerHeight - r.bottom - FAN_MARGIN, top: r.bottom };
+    setZoom(null);
+    // Functional: a leave+enter pair may be batched into one render, so the rendered `fan` can be stale here.
+    setFan((f) => (f?.id === id ? f : next));
+  };
+  const stackKeyOf = (cardId: string) => {
+    const c = cards[cardId];
+    return c ? (c.stackId ?? c.id) : null;
+  };
+  /** Same type (= same column) and not the stack the dragged card is in. */
+  const accepts = (p: DragPayload | null, target: CardStack): p is DragPayload => {
+    if (!p || p.type !== target.top.type) return false;
+    const key = stackKeyOf(p.cardId);
+    return key !== null && key !== target.id;
+  };
+
+  const dragSource = (card: CardDto, whole: boolean) =>
+    isAdmin
+      ? {
+          draggable: true,
+          onDragStart: (e: DragEvent<HTMLElement>) => {
+            e.stopPropagation(); // a fan card sits inside its stack
+            const payload: DragPayload = { cardId: card.id, type: card.type, whole };
+            dragging.current = payload;
+            e.dataTransfer.setData(DRAG_MIME, JSON.stringify(payload));
+            e.dataTransfer.effectAllowed = 'move';
+            setZoom(null);
+            // After the browser took the drag image: changing the dragged element during dragstart can cancel the drag.
+            clearTimeout(dragTimer.current);
+            dragTimer.current = setTimeout(() => setDragActive(true));
+          },
+          onDragEnd: () => {
+            clearTimeout(dragTimer.current);
+            dragging.current = null;
+            setDragActive(false);
+            setDropTargetId(null);
+            closeFan(); // no mouse events fire during a drag, so the fan's mouseleave never came
+          },
+        }
+      : {};
+
+  /** Runs a stack operation and applies its result; true on success. */
+  const stackAction = async (call: () => Promise<CardDto[]>, failure: string) => {
+    try {
+      const updated = await call();
+      if (updated.length) useRoom.getState().apply({ t: 'cards_updated', cards: updated });
+      return true;
+    } catch {
+      useUi.getState().showToast(failure);
+      return false;
+    }
+  };
+
+  const merge = async (p: DragPayload, target: CardStack) => {
+    if (!roomId) return;
+    const body = { sourceId: p.cardId, targetId: target.top.id, whole: p.whole };
+    if (await stackAction(() => api.mergeStacks(roomId, body), 'Не удалось объединить карточки')) closeFan();
+  };
+
+  const dropTarget = (target: CardStack) =>
+    isAdmin
+      ? {
+          onDragOver: (e: DragEvent<HTMLElement>) => {
+            if (!Array.from(e.dataTransfer.types).includes(DRAG_MIME) || !accepts(dragging.current, target)) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            setDropTargetId(target.id);
+          },
+          onDragLeave: (e: DragEvent<HTMLElement>) => {
+            if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
+            setDropTargetId((id) => (id === target.id ? null : id));
+          },
+          onDrop: (e: DragEvent<HTMLElement>) => {
+            e.preventDefault();
+            setDropTargetId(null);
+            const p = parsePayload(e.dataTransfer.getData(DRAG_MIME)) ?? dragging.current;
+            if (!accepts(p, target)) return;
+            dragging.current = null;
+            void merge(p, target);
+          },
+        }
+      : {};
+
+  const editOnEnter = (id: string) => (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key === 'Enter' && e.target === e.currentTarget) startEdit(id);
+  };
+
   const zoomed = zoom && zoom.id !== editingId ? cards[zoom.id] : undefined;
   const editing = editingId ? cards[editingId] : undefined;
 
@@ -232,42 +383,147 @@ function BoardOverlayView() {
         </p>
       )}
       <div className="board-columns">
-        {columns.map(({ type, cards: list }, col) => {
+        {columns.map(({ type, count, stacks }, col) => {
           return (
             <section key={type} className="board-column" aria-label={CARD_TYPE_LABELS[type]} style={colorStyle(type)}>
               <h3 className="board-column-title">
-                {CARD_TYPE_LABELS[type]} <span className="board-column-count">{list.length}</span>
+                {CARD_TYPE_LABELS[type]} <span className="board-column-count">{count}</span>
               </h3>
-              <div className="board-column-list" onScroll={() => setZoom(null)}>
-                {list.map((card) =>
-                  card.id === editingId ? (
-                    <CardEditor
-                      key={card.id}
-                      card={card}
-                      draft={draft}
-                      onDraft={setDraft}
-                      onCancel={stopEdit}
-                      onDelete={() => setConfirming(true)}
-                    />
-                  ) : (
+              <div
+                className="board-column-list"
+                onScroll={() => {
+                  setZoom(null);
+                  closeFan(); // it is placed in screen coordinates
+                }}
+              >
+                {stacks.map((stack) => {
+                  // A card being edited takes its stack's place until the editor closes.
+                  const edited = stack.cards.find((c) => c.id === editingId);
+                  if (edited)
+                    return (
+                      <CardEditor
+                        key={edited.id}
+                        card={edited}
+                        draft={draft}
+                        onDraft={setDraft}
+                        onCancel={stopEdit}
+                        onDelete={() => setConfirming(true)}
+                      />
+                    );
+                  const { top } = stack;
+                  const dropClass = dropTargetId === stack.id ? ' drop-target' : '';
+                  if (stack.cards.length === 1)
+                    return (
+                      <div
+                        key={stack.id}
+                        className={`board-card${dropClass}`}
+                        role="button"
+                        tabIndex={0}
+                        style={colorStyle(top.type)}
+                        onMouseEnter={hover(top, col)}
+                        onMouseLeave={() => setZoom((z) => (z?.id === top.id ? null : z))}
+                        onClick={() => startEdit(top.id)}
+                        onKeyDown={editOnEnter(top.id)}
+                        {...dragSource(top, true)}
+                        {...dropTarget(stack)}
+                      >
+                        <CardFace card={top} />
+                      </div>
+                    );
+                  const edges = Math.min(stack.cards.length - 1, MAX_EDGES);
+                  return (
                     <div
-                      key={card.id}
-                      className="board-card"
-                      role="button"
-                      tabIndex={0}
-                      style={colorStyle(card.type)}
-                      onMouseEnter={hover(card, col)}
-                      onMouseLeave={() => setZoom((z) => (z?.id === card.id ? null : z))}
-                      onClick={() => startEdit(card.id)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && e.target === e.currentTarget) startEdit(card.id);
+                      key={stack.id}
+                      className={`board-stack${dropClass}`}
+                      style={colorStyle(top.type)}
+                      onMouseEnter={(e) => openFan(stack.id, e.currentTarget)}
+                      onMouseLeave={() => closeFan(stack.id)}
+                      onFocus={(e) => openFan(stack.id, e.currentTarget)}
+                      onBlur={(e) => {
+                        if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)))
+                          closeFan(stack.id);
                       }}
+                      {...dropTarget(stack)}
                     >
-                      <CardFace card={card} />
+                      <div className="board-stack-pile" style={{ '--edges': edges } as CSSProperties}>
+                        {Array.from({ length: edges }, (_, i) => (
+                          <div
+                            key={i}
+                            className="board-stack-edge"
+                            aria-hidden="true"
+                            style={{ '--edge': edges - i } as CSSProperties}
+                          />
+                        ))}
+                        <div
+                          className="board-card board-stack-top"
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => startEdit(top.id)}
+                          onKeyDown={editOnEnter(top.id)}
+                          {...dragSource(top, true)}
+                        >
+                          <CardFace card={top} />
+                          <span className="board-stack-badge" title={`Карточек в стопке: ${stack.cards.length}`}>
+                            ×{stack.cards.length}
+                          </span>
+                        </div>
+                      </div>
+                      {fan?.id === stack.id && (
+                        // Fixed, out of the column's flow (and its scroll clipping), yet still the stack's child: hover
+                        // and focus inside it count as inside the stack, and Tab reaches it right after the stack.
+                        <div
+                          className={`board-stack-fan${dragActive ? ' dragging' : ''}`}
+                          style={{
+                            position: 'fixed',
+                            left: fan.left,
+                            width: fan.width,
+                            maxHeight: fan.maxHeight,
+                            top: fan.top,
+                            bottom: fan.bottom,
+                          }}
+                        >
+                          {stack.cards.map((card) => (
+                            <div
+                              key={card.id}
+                              className="board-card board-stack-fan-card"
+                              role="button"
+                              tabIndex={0}
+                              onClick={() => startEdit(card.id)}
+                              onKeyDown={editOnEnter(card.id)}
+                              {...dragSource(card, false)}
+                            >
+                              <CardFace card={card} />
+                              {isAdmin && (
+                                // Buttons act on the card; their clicks must not open its editor.
+                                <div className="board-stack-actions" onClick={(e) => e.stopPropagation()}>
+                                  <Button
+                                    className="btn-small"
+                                    onClick={() =>
+                                      void stackAction(() => api.unstackCard(card.id), 'Не удалось выполнить действие')
+                                    }
+                                  >
+                                    Вынуть
+                                  </Button>
+                                  {card.id !== top.id && (
+                                    <Button
+                                      className="btn-small"
+                                      onClick={() =>
+                                        void stackAction(() => api.stackTop(card.id), 'Не удалось выполнить действие')
+                                      }
+                                    >
+                                      Наверх
+                                    </Button>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
-                  ),
-                )}
-                {list.length === 0 && <p className="board-column-empty">Пока пусто</p>}
+                  );
+                })}
+                {count === 0 && <p className="board-column-empty">Пока пусто</p>}
               </div>
             </section>
           );

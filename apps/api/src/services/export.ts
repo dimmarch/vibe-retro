@@ -1,4 +1,4 @@
-import { CARD_TYPES, CARD_TYPE_COLORS, CARD_TYPE_LABELS, type CardDto, type RoomDto } from '@campfire/shared';
+import { CARD_TYPES, CARD_TYPE_COLORS, CARD_TYPE_LABELS, groupStacks, type CardDto, type RoomDto } from '@campfire/shared';
 
 export type ExportData = { room: RoomDto; cards: CardDto[]; exportedAt: Date; tz: string };
 
@@ -57,6 +57,14 @@ export function escapeHtml(s: string): string {
     .replace(/'/g, '&#39;');
 }
 
+const mdItem = (c: CardDto, indent: string, suffix: string, tz: string): string => {
+  const text = escapeMd(c.text.replace(/\r\n?/g, '\n')).split('\n').join(`\n${indent}  `);
+  return `${indent}- ${text} — *${escapeMd(c.author.name)}*, ${formatTime(new Date(c.createdAt), tz)}${suffix}`;
+};
+
+const htmlItem = (c: CardDto, suffix: string, nested: string, tz: string): string =>
+  `<li><div class="text">${escapeHtml(c.text)}</div><div class="meta">${escapeHtml(c.author.name)}, ${formatTime(new Date(c.createdAt), tz)}${suffix}</div>${nested}</li>`;
+
 export function renderMarkdown({ room, cards, exportedAt, tz }: ExportData): string {
   const names = participants(cards).map(escapeMd);
   const out: string[] = [
@@ -72,9 +80,10 @@ export function renderMarkdown({ room, cards, exportedAt, tz }: ExportData): str
       out.push('_Нет карточек_');
       continue;
     }
-    for (const c of items) {
-      const text = escapeMd(c.text.replace(/\r\n?/g, '\n')).split('\n').join('\n  ');
-      out.push(`- ${text} — *${escapeMd(c.author.name)}*, ${formatTime(new Date(c.createdAt), tz)}`);
+    for (const stack of groupStacks(items)) {
+      const count = stack.cards.length;
+      out.push(mdItem(stack.top, '', count > 1 ? ` (×${count})` : '', tz));
+      for (const c of stack.cards.slice(1)) out.push(mdItem(c, '  ', '', tz));
     }
   }
   return out.join('\n') + '\n';
@@ -84,11 +93,14 @@ export function renderHtml({ room, cards, exportedAt, tz }: ExportData): string 
   const columns = CARD_TYPES.map((type) => {
     const items = cards.filter((c) => c.type === type);
     const body = items.length
-      ? items
-          .map(
-            (c) =>
-              `<li><div class="text">${escapeHtml(c.text)}</div><div class="meta">${escapeHtml(c.author.name)}, ${formatTime(new Date(c.createdAt), tz)}</div></li>`,
-          )
+      ? groupStacks(items)
+          .map((stack) => {
+            const rest = stack.cards.slice(1);
+            const nested = rest.length
+              ? `<ul class="stack">${rest.map((c) => htmlItem(c, '', '', tz)).join('')}</ul>`
+              : '';
+            return htmlItem(stack.top, rest.length ? ` (×${stack.cards.length})` : '', nested, tz);
+          })
           .join('')
       : '<li class="empty">Нет карточек</li>';
     return `<section style="border-top-color:${CARD_TYPE_COLORS[type]}"><h2 style="color:${CARD_TYPE_COLORS[type]}">${CARD_TYPE_LABELS[type]}</h2><ul>${body}</ul></section>`;
@@ -108,6 +120,8 @@ section { background: #2a2622; border-top: 4px solid; border-radius: 6px; paddin
 h2 { margin: 0 0 8px; font-size: 18px; }
 ul { list-style: none; margin: 0; padding: 0; }
 li { background: #35302b; border-radius: 4px; padding: 8px 10px; margin-bottom: 8px; }
+.stack { margin-top: 8px; margin-left: 12px; }
+.stack li { margin-bottom: 4px; }
 .text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .meta { color: #aaa; font-size: 12px; margin-top: 4px; }
 .empty { color: #888; font-style: italic; background: none; }

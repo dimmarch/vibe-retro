@@ -8,7 +8,7 @@ const config = loadConfig(process.env);
 const { db, close: closeDb } = await createPgDb(config.databaseUrl);
 const hub = new PresenceHub({ tickHz: config.tickHz, graceMs: config.seatGraceSeconds * 1000 });
 const app = await buildApp(
-  { config, db, broadcaster: hub, onUserUpdated: (u) => hub.onUserUpdated(u) },
+  { config, db, broadcaster: hub, moderator: hub, onUserUpdated: (u) => hub.onUserUpdated(u) },
   { logger: { level: process.env.LOG_LEVEL || 'info' } },
 );
 attachWs(app, hub, db);

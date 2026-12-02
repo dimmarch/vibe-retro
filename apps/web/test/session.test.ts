@@ -49,6 +49,8 @@ const welcome = (p: ParticipantDto): ServerMessage => ({
   self: p,
   participants: [p],
   seats: p.seatId ? { [p.seatId]: p.user.id } : {},
+  adminId: p.user.id,
+  bans: [],
 });
 const card = (id: string): CardDto => ({
   id,
@@ -58,6 +60,8 @@ const card = (id: string): CardDto => ({
   author: { id: 'a', name: 'A', avatar: { kind: 'preset', ref: 'p1' } },
   createdAt: '2026-12-01T10:00:00.000Z',
   updatedAt: '2026-12-01T10:00:00.000Z',
+  stackId: null,
+  stackPos: null,
 });
 
 function make(listCards = vi.fn(async () => [] as CardDto[])) {

@@ -1,4 +1,4 @@
-import { CARD_TYPES, type CardDto } from '@campfire/shared';
+import { CARD_TYPES, groupStacks, type CardDto, type CardStack } from '@campfire/shared';
 
 /** Card size on the 3D board at scale 1, metres (aspect 1.6, same as the card texture). */
 export const BOARD_CARD = { w: 0.8, h: 0.5 } as const;
@@ -10,14 +10,24 @@ export const MIN_CARD_SCALE = 0.25;
  * One card placed on the board. Metres from the card area's top-left corner, +x right, +y DOWN;
  * (x, y) is the card's top-left corner and (w, h) its already scaled size.
  */
-export type BoardItem = { id: string; x: number; y: number; w: number; h: number; scale: number };
+export type BoardItem = {
+  /** Id of the top card (the only one drawn) of the unit. */
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  scale: number;
+  /** Cards in the unit: 1 for a single card, N for a stack. */
+  stackSize: number;
+};
 
-const byCreated = (a: CardDto, b: CardDto) =>
-  Date.parse(a.createdAt) - Date.parse(b.createdAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+const byCreated = (a: CardStack, b: CardStack) =>
+  Date.parse(a.top.createdAt) - Date.parse(b.top.createdAt) || (a.top.id < b.top.id ? -1 : a.top.id > b.top.id ? 1 : 0);
 
 /**
- * Lays the cards out in three columns (good | bad | idea, left to right), each read top to bottom in
- * `createdAt` order. A column that does not fit shrinks all its cards by one common scale and, when that
+ * Lays the units (a single card or a stack, see `groupStacks`) out in three columns (good | bad | idea, left to right), each read top to bottom in
+ * `createdAt` order (of the top card). A column that does not fit shrinks all its cards by one common scale and, when that
  * helps, wraps them into several sub-columns (row by row). Below `MIN_CARD_SCALE` the cards overlap
  * vertically instead of shrinking further, still staying inside the board.
  */
@@ -29,9 +39,10 @@ export function layoutBoard(cards: CardDto[], board: { width: number; height: nu
   const scaleW = (k: number) => availW / (k * w + (k - 1) * GAP);
   const scaleH = (rows: number) => availH / (rows * h + (rows - 1) * GAP);
   const out: BoardItem[] = [];
+  const units = groupStacks(cards);
 
   CARD_TYPES.forEach((type, colIndex) => {
-    const list = cards.filter((c) => c.type === type).sort(byCreated);
+    const list = units.filter((u) => u.top.type === type).sort(byCreated);
     const n = list.length;
     if (n === 0) return;
 
@@ -58,14 +69,15 @@ export function layoutBoard(cards: CardDto[], board: { width: number; height: nu
 
     const gridW = (k * w + (k - 1) * GAP) * s;
     const x0 = colIndex * colW + (colW - gridW) / 2;
-    list.forEach((c, j) => {
+    list.forEach((u, j) => {
       out.push({
-        id: c.id,
+        id: u.top.id,
         x: x0 + (j % k) * (w + GAP) * s,
         y: PAD + Math.floor(j / k) * stepY,
         w: w * s,
         h: h * s,
         scale: s,
+        stackSize: u.cards.length,
       });
     });
   });

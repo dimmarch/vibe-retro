@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
 import { WebSocket, WebSocketServer } from 'ws';
-import { ClientMessageSchema, type ServerMessage } from '@campfire/shared';
+import { CLOSE_BANNED, ClientMessageSchema, type ServerMessage } from '@campfire/shared';
 import type { Db } from '../db/client';
 import { roomVisits, rooms, users } from '../db/schema';
 import { ROOM_ID_RE } from '../routes/rooms';
@@ -75,23 +75,35 @@ export function attachWs(app: FastifyInstance, hub: PresenceHub, db: Db): void {
       return;
     }
     const [[roomRow], [userRow]] = await Promise.all([
-      db.select({ id: rooms.id }).from(rooms).where(eq(rooms.id, roomId)).limit(1),
+      db.select({ id: rooms.id, adminId: rooms.adminId }).from(rooms).where(eq(rooms.id, roomId)).limit(1),
       db.select().from(users).where(eq(users.id, userId)).limit(1),
     ]);
     if (!roomRow || !userRow) {
       ws.close(CLOSE_NOT_FOUND, 'not found');
       return;
     }
+    const send = (msg: ServerMessage) => {
+      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
+    };
+    // Checked before the visit upsert (a banned user records no visit) and again after the awaits (a ban may land meanwhile).
+    const rejectIfBanned = (): boolean => {
+      const bannedUntil = hub.bannedUntil(roomId, userId);
+      if (bannedUntil === null) return false;
+      ws.close(CLOSE_BANNED, 'banned:' + new Date(bannedUntil).toISOString());
+      return true;
+    };
+    if (rejectIfBanned()) return;
     await db
       .insert(roomVisits)
       .values({ userId, roomId, lastVisitedAt: new Date() })
       .onConflictDoUpdate({ target: [roomVisits.userId, roomVisits.roomId], set: { lastVisitedAt: new Date() } });
     // The client may have gone away while we were querying.
     if (ws.readyState !== WebSocket.OPEN) return;
+    if (rejectIfBanned()) return;
 
-    const send = (msg: ServerMessage) => {
-      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
-    };
+    // Once the hub knows the admin it is the truth: a transfer may have committed since roomRow was read.
+    if (hub.adminOf(roomId) === undefined) hub.setAdmin(roomId, roomRow.adminId);
+    const adminId = hub.adminOf(roomId)!;
     const presence = hub.room(roomId);
     const connId = randomUUID();
     const { participant, isNew, replacedConnId } = presence.join(toUserDto(userRow), connId);
@@ -102,9 +114,15 @@ export function attachWs(app: FastifyInstance, hub: PresenceHub, db: Db): void {
       old?.close(CLOSE_REPLACED);
       hub.removeConn(roomId, replacedConnId);
     }
-    hub.addConn(roomId, { connId, userId, send, close: (code) => ws.close(code) });
+    hub.addConn(roomId, { connId, userId, send, close: (code, reason) => ws.close(code, reason) });
 
-    send({ t: 'welcome', self: participant, ...presence.snapshot() });
+    send({
+      t: 'welcome',
+      self: participant,
+      adminId,
+      bans: userId === adminId ? hub.bans(roomId) : [],
+      ...presence.snapshot(),
+    });
     // participant_joined is an upsert on the client: on a rejoin within grace it flips the user back online.
     hub.broadcastOthers(roomId, userId, { t: 'participant_joined', participant });
     if (isNew && participant.seatId) {

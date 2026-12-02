@@ -1,11 +1,12 @@
 import Fastify, { type FastifyInstance, type FastifyRequest, type FastifyServerOptions } from 'fastify';
 import { ZodError } from 'zod';
 import { eq } from 'drizzle-orm';
-import type { ServerMessage, UserDto } from '@campfire/shared';
+import type { BanDto, ServerMessage, UserDto } from '@campfire/shared';
 import type { Config } from './config';
 import type { Db } from './db/client';
 import { users } from './db/schema';
 import { HttpError } from './errors';
+import { adminRoutes } from './routes/admin';
 import { cardRoutes } from './routes/cards';
 import { exportRoutes } from './routes/export';
 import { photoRoutes } from './routes/photos';
@@ -17,10 +18,25 @@ export interface Broadcaster {
   broadcast(roomId: string, msg: ServerMessage): void;
 }
 
+export interface Moderator {
+  /** Records the room admin; on a change the new admin gets the ban list, the previous one `[]`. */
+  setAdmin(roomId: string, adminId: string): void;
+  isOnline(roomId: string, userId: string): boolean;
+  /** Online or within the grace period. */
+  isPresent(roomId: string, userId: string): boolean;
+  /** Null if the user is not present. */
+  ban(roomId: string, userId: string): BanDto | null;
+  unban(roomId: string, userId: string): boolean;
+  /** Ms timestamp of an active ban only. */
+  bannedUntil(roomId: string, userId: string): number | null;
+  bans(roomId: string): BanDto[];
+}
+
 export type AppDeps = {
   config: Config;
   db: Db;
   broadcaster: Broadcaster;
+  moderator: Moderator;
   onUserUpdated?: (user: UserDto) => void;
 };
 
@@ -70,6 +86,7 @@ export async function buildApp(deps: AppDeps, opts: BuildAppOptions = {}): Promi
       await api.register(presetRoutes);
       await api.register(roomRoutes);
       await api.register(cardRoutes);
+      await api.register(adminRoutes);
       await api.register(exportRoutes);
     },
     { prefix: '/api' },

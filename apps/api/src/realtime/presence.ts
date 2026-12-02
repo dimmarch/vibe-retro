@@ -81,6 +81,21 @@ export class RoomPresence {
     return removed;
   }
 
+  /** Removes the participant immediately (no grace); null if not present. */
+  remove(userId: string): { seatId: string | null } | null {
+    const e = this.entries.get(userId);
+    if (!e) return null;
+    if (e.seatId) this.seatOwners.delete(e.seatId);
+    this.entries.delete(userId);
+    this.dirty.delete(userId);
+    return { seatId: e.seatId };
+  }
+
+  get(userId: string): ParticipantDto | undefined {
+    const e = this.entries.get(userId);
+    return e ? this.dto(e) : undefined;
+  }
+
   sit(userId: string, seatId: string): SitResult {
     const e = this.entries.get(userId);
     const seat = SEATS.find((s) => s.id === seatId);

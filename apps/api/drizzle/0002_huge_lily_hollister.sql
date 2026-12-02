@@ -1,0 +1,1 @@
+ALTER TABLE "cards" ADD CONSTRAINT "cards_stack_fields_check" CHECK (("cards"."stack_id" is null) = ("cards"."stack_pos" is null));

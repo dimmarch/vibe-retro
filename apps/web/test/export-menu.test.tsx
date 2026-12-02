@@ -11,7 +11,7 @@ let clicked: { href: string; download: string; attached: boolean }[];
 beforeEach(() => {
   useUi.setState(initialUi, true);
   useRoom.getState().reset();
-  useRoom.getState().setRoom({ id: 'AbCd1234', name: 'R', createdAt: '' });
+  useRoom.getState().setRoom({ id: 'AbCd1234', name: 'R', createdAt: '', adminId: 'me' });
   clicked = [];
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
     clicked.push({ href: this.getAttribute('href') ?? '', download: this.getAttribute('download') ?? '', attached: this.isConnected });

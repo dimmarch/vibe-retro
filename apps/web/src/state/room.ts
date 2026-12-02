@@ -1,7 +1,7 @@
 import { create } from 'zustand';
-import { SEATS, type CardDto, type ParticipantDto, type RoomDto, type ServerMessage } from '@campfire/shared';
+import { SEATS, type BanDto, type CardDto, type ParticipantDto, type RoomDto, type ServerMessage } from '@campfire/shared';
 
-export type Connection = 'idle' | 'connecting' | 'open' | 'closed' | 'replaced' | 'not_found';
+export type Connection = 'idle' | 'connecting' | 'open' | 'closed' | 'replaced' | 'not_found' | 'banned';
 
 type RoomState = {
   room: RoomDto | null;
@@ -11,6 +11,10 @@ type RoomState = {
   seats: Record<string, string | null>;
   cards: Record<string, CardDto>;
   connection: Connection;
+  adminId: string | null;
+  bans: BanDto[];
+  /** ISO time until which we are banned from this room (set on close 4403). */
+  bannedUntil: string | null;
   apply(m: ServerMessage): void;
   /** Marks the start of a REST card fetch: card events from now on win over its (older) result. */
   beginCardsFetch(): void;
@@ -18,6 +22,7 @@ type RoomState = {
   setCards(c: CardDto[]): void;
   setRoom(room: RoomDto | null): void;
   setConnection(c: Connection): void;
+  setBanned(until: string | null): void;
   reset(): void;
 };
 
@@ -28,7 +33,13 @@ const initial = {
   seats: {},
   cards: {},
   connection: 'idle' as Connection,
+  adminId: null as string | null,
+  bans: [] as BanDto[],
+  bannedUntil: null as string | null,
 };
+
+export const selectIsAdmin = (s: Pick<RoomState, 'selfId' | 'adminId'>): boolean =>
+  s.selfId !== null && s.selfId === s.adminId;
 
 const seatPos = (seatId: string): [number, number] | null => {
   const seat = SEATS.find((s) => s.id === seatId);
@@ -41,6 +52,17 @@ let deletedSinceFetch = new Set<string>();
 
 const newer = (a: CardDto, b: CardDto | undefined): CardDto =>
   b && Date.parse(b.updatedAt) > Date.parse(a.updatedAt) ? b : a;
+
+/** Upserts live card events; ids deleted since the fetch started are skipped so a late event cannot resurrect them. */
+const upsertCards = (cards: Record<string, CardDto>, incoming: CardDto[]): Record<string, CardDto> => {
+  const next = { ...cards };
+  for (const c of incoming) {
+    if (deletedSinceFetch.has(c.id)) continue;
+    touchedSinceFetch.add(c.id);
+    next[c.id] = newer(c, next[c.id]);
+  }
+  return next;
+};
 
 const without = <T>(rec: Record<string, T>, key: string): Record<string, T> => {
   const { [key]: _drop, ...rest } = rec;
@@ -59,7 +81,7 @@ export const useRoom = create<RoomState>((set, get) => ({
         const participants: Record<string, ParticipantDto> = {};
         for (const p of m.participants) participants[p.user.id] = p;
         participants[m.self.user.id] = m.self;
-        set({ selfId: m.self.user.id, participants, seats: { ...m.seats } });
+        set({ selfId: m.self.user.id, participants, seats: { ...m.seats }, adminId: m.adminId, bans: m.bans, bannedUntil: null });
         return;
       }
       case 'participant_joined':
@@ -101,14 +123,23 @@ export const useRoom = create<RoomState>((set, get) => ({
       }
       case 'card_created':
       case 'card_updated':
-        touchedSinceFetch.add(m.card.id);
-        set({ cards: { ...s.cards, [m.card.id]: newer(m.card, s.cards[m.card.id]) } });
+        set({ cards: upsertCards(s.cards, [m.card]) });
         return;
       case 'card_deleted':
         touchedSinceFetch.delete(m.cardId);
         deletedSinceFetch.add(m.cardId);
         set({ cards: without(s.cards, m.cardId) });
         return;
+      case 'admin_changed':
+        set({ adminId: m.adminId });
+        return;
+      case 'bans_changed':
+        set({ bans: m.bans });
+        return;
+      case 'cards_updated': {
+        set({ cards: upsertCards(s.cards, m.cards) });
+        return;
+      }
       case 'replaced':
         set({ connection: 'replaced' });
         return;
@@ -135,10 +166,13 @@ export const useRoom = create<RoomState>((set, get) => ({
     set({ cards });
   },
   setRoom(room) {
-    set({ room });
+    set(room ? { room, adminId: room.adminId } : { room });
   },
   setConnection(connection) {
     set({ connection });
+  },
+  setBanned(bannedUntil) {
+    set({ bannedUntil });
   },
   reset() {
     touchedSinceFetch = new Set();

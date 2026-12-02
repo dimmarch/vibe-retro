@@ -30,6 +30,7 @@ export class RoomSession {
       url: opts.url,
       onMessage: (m) => this.onMessage(m),
       onStatus: (s) => useRoom.getState().setConnection(s),
+      onBanned: (until) => useRoom.getState().setBanned(until),
       WebSocketImpl: opts.WebSocketImpl,
     });
   }

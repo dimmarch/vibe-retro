@@ -60,7 +60,7 @@ describe('Home', () => {
 
   it('lists recent rooms for a ready user', async () => {
     vi.mocked(api.recentRooms).mockResolvedValue([
-      { id: 'AbCd1234', name: 'Ретро 42', createdAt: '2026-01-01T00:00:00Z', lastVisitedAt: new Date(Date.now() - 2 * 86_400_000).toISOString() },
+      { id: 'AbCd1234', name: 'Ретро 42', createdAt: '2026-01-01T00:00:00Z', adminId: 'me', lastVisitedAt: new Date(Date.now() - 2 * 86_400_000).toISOString() },
     ]);
     useIdentity.setState({ userId: 'u1', status: 'ready', user: null });
     renderHome();

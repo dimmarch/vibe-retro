@@ -4,6 +4,7 @@ import { loadConfig } from '../src/config';
 import { newRoomId } from '../src/services/ids';
 import { buildApp } from '../src/app';
 import { createMemoryDb } from '../src/db/client';
+import { PresenceHub } from '../src/realtime/hub';
 import { buildTestApp } from './helpers';
 
 describe('app', () => {
@@ -26,7 +27,12 @@ describe('unexpected errors', () => {
     const stream = { write: (l: string) => void lines.push(l) };
     const { db, close: closeDb } = await createMemoryDb();
     const app = await buildApp(
-      { config: loadConfig({}), db, broadcaster: { broadcast() {} } },
+      {
+        config: loadConfig({}),
+        db,
+        broadcaster: { broadcast() {} },
+        moderator: new PresenceHub({ tickHz: 50, graceMs: 200 }),
+      },
       { logger: { level: 'error', stream } },
     );
     app.get('/api/boom', async () => {
