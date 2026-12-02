@@ -151,6 +151,38 @@ describe('websocket hub', () => {
     expect(ca.all('transforms').flatMap((m) => m.items).some((i) => i[0] === a.id)).toBe(false);
   });
 
+  it('relays the held item to others', async () => {
+    const { a, b, room } = await setup();
+    const { c: ca } = await join(room.id, a.id);
+    const { c: cb } = await join(room.id, b.id);
+    ca.send({ t: 'stand' });
+    ca.send({ t: 'transform', pos: [1, 2], yaw: 0.5, pitch: 0.1, held: 'pin' });
+    const tr = await cb.next('transforms', (m) => m.items.some((i) => i[0] === a.id && i[5] === 1));
+    expect(tr.items.find((i) => i[0] === a.id)).toEqual([a.id, 1, 2, 0.5, 0.1, 1]);
+  });
+
+  it('restores pins and voting flags on reconnect, and refuses a second take', async () => {
+    const { a, room } = await setup();
+    const h = { 'x-user-id': a.id };
+    const first = await join(room.id, a.id);
+    expect(first.welcome.pins).toBeNull();
+    const take = await app.inject({ method: 'POST', url: `/api/rooms/${room.id}/pins`, headers: h });
+    expect(take.statusCode).toBe(201);
+    first.c.ws.terminate();
+    await first.c.closed;
+    const patch = await app.inject({
+      method: 'PATCH',
+      url: `/api/rooms/${room.id}/voting`,
+      headers: h,
+      payload: { voting: true, sortByVotes: true },
+    });
+    expect(patch.statusCode).toBe(200);
+    const { welcome } = await join(room.id, a.id);
+    expect(welcome).toMatchObject({ pins: 3, voting: true, sortByVotes: true });
+    const again = await app.inject({ method: 'POST', url: `/api/rooms/${room.id}/pins`, headers: h });
+    expect(again.statusCode).toBe(409);
+  });
+
   it('lets only one of two contenders take a seat', async () => {
     const { a, b, room } = await setup();
     const { c: ca, welcome: wa } = await join(room.id, a.id);

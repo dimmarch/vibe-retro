@@ -234,3 +234,16 @@ describe('RoomPresence.remove', () => {
     expect(p.disconnect('a', 'c1')).toBeNull();
   });
 });
+
+describe('RoomPresence held item', () => {
+  it('reports the held item in tuples and snapshots', () => {
+    const room = new RoomPresence({ rng: () => 0 });
+    room.join(user('A'), 'c1');
+    room.setTransform('A', [0, 6], 0, 0, 'pin');
+    expect(room.takeDirtyTransforms()[0]![5]).toBe(1);
+    expect(room.get('A')!.held).toBe('pin');
+    room.setTransform('A', [0, 6], 0, 0);
+    expect(room.takeDirtyTransforms()[0]![5]).toBe(0);
+    expect(room.get('A')!.held).toBeNull();
+  });
+});

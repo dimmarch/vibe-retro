@@ -1,4 +1,4 @@
-import { SCENE, SEATS, type ParticipantDto, type UserDto } from '@campfire/shared';
+import { SCENE, SEATS, type Held, type ParticipantDto, type UserDto } from '@campfire/shared';
 import { allocateSeat, standingSpawn } from './seating';
 
 type Entry = {
@@ -7,6 +7,7 @@ type Entry = {
   pos: [number, number];
   yaw: number;
   pitch: number;
+  held: Held;
   connId: string;
   connected: boolean;
   disconnectedAt: number | null;
@@ -50,6 +51,7 @@ export class RoomPresence {
       pos: seat ? [...seat.pos] : standingSpawn(this.rng),
       yaw: seat ? seat.yaw : 0,
       pitch: 0,
+      held: null,
       connId,
       connected: true,
       disconnectedAt: null,
@@ -130,7 +132,7 @@ export class RoomPresence {
     return freed;
   }
 
-  setTransform(userId: string, pos: [number, number], yaw: number, pitch: number): void {
+  setTransform(userId: string, pos: [number, number], yaw: number, pitch: number, held: Held = null): void {
     const e = this.entries.get(userId);
     if (!e) return;
     if (!e.seatId) {
@@ -140,6 +142,7 @@ export class RoomPresence {
     }
     e.yaw = yaw;
     e.pitch = pitch;
+    e.held = held;
     this.dirty.add(userId);
   }
 
@@ -147,7 +150,7 @@ export class RoomPresence {
     const out: TransformTuple[] = [];
     for (const id of this.dirty) {
       const e = this.entries.get(id);
-      if (e) out.push([id, e.pos[0], e.pos[1], e.yaw, e.pitch, 0]);
+      if (e) out.push([id, e.pos[0], e.pos[1], e.yaw, e.pitch, e.held ? 1 : 0]);
     }
     this.dirty.clear();
     return out;
@@ -190,7 +193,7 @@ export class RoomPresence {
       yaw: e.yaw,
       pitch: e.pitch,
       connected: e.connected,
-      held: null,
+      held: e.held,
     };
   }
 }

@@ -152,7 +152,7 @@ export function attachWs(app: FastifyInstance, hub: PresenceHub, db: Db): void {
       const msg = parsed.data;
       switch (msg.t) {
         case 'transform':
-          presence.setTransform(userId, msg.pos, msg.yaw, msg.pitch);
+          presence.setTransform(userId, msg.pos, msg.yaw, msg.pitch, msg.held ?? null);
           break;
         case 'sit': {
           const prev = presence.snapshot().participants.find((p) => p.user.id === userId)?.seatId ?? null;
