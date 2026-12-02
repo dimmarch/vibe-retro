@@ -18,7 +18,7 @@ import { useUi } from '../state/ui';
 import { BoardOverlay } from '../ui/BoardOverlay';
 import { Button } from '../ui/Button';
 import { CardModal } from '../ui/CardModal';
-import { Entrance } from '../ui/Entrance';
+import { Entrance, useBlackout } from '../ui/Entrance';
 import { ControlsHint } from '../ui/ControlsHint';
 import { Hud } from '../ui/Hud';
 import { IntroModal } from '../ui/IntroModal';
@@ -101,7 +101,12 @@ function useRealtime(room: RoomDto, userId: string | null, onRoomGone: () => voi
 function useEntrance(status: IdentityStatus) {
   const [show, setShow] = useState(true);
   const joined = useRoom((s) => s.selfId !== null);
-  const active = show && status === 'ready' && joined;
+  // The stranger caught us: black at once, then the eyes open again from the start (a fresh <Entrance> per replay).
+  const blackout = useBlackout();
+  useEffect(() => {
+    if (blackout.replay > 0) setShow(true);
+  }, [blackout.replay]);
+  const active = show && status === 'ready' && joined && !blackout.holding;
 
   // No welcome for too long (server down, connection errors): don't hold a black screen with no
   // feedback — drop the entrance so the room and its connection indicator show. Paused while the
@@ -114,7 +119,7 @@ function useEntrance(status: IdentityStatus) {
   }, [waiting]);
 
   const onDone = useCallback(() => setShow(false), []);
-  return { show, active, onDone };
+  return { show: show || blackout.holding, active, onDone, key: blackout.replay };
 }
 
 function RoomScene({ room, onRoomGone }: { room: RoomDto; onRoomGone(): void }) {
@@ -171,7 +176,7 @@ function RoomScene({ room, onRoomGone }: { room: RoomDto; onRoomGone(): void }) 
         </main>
       )}
       {ready && <ControlsHint lockFailed={lockFailed} />}
-      {entrance.show && <Entrance active={entrance.active} onDone={entrance.onDone} />}
+      {entrance.show && <Entrance key={entrance.key} active={entrance.active} onDone={entrance.onDone} />}
       <IntroModal
         open={modal === 'intro'}
         mode={ready ? 'edit' : 'create'}

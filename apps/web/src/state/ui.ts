@@ -42,6 +42,8 @@ type UiState = {
   standHintUntil: number;
   /** Inventory slot in hand (0-based), null = empty hands. */
   heldSlot: number | null;
+  /** How many times the stranger has caught us (each one blacks the screen out and replays the entrance). */
+  blackouts: number;
   openModal(m: ModalKind, opts?: { type?: CardType }): void;
   closeModal(): void;
   setShift(held: boolean): void;
@@ -53,6 +55,8 @@ type UiState = {
   hideToast(): void;
   pokeStandHint(): void;
   setHeldSlot(n: number | null): void;
+  /** The stranger reached us: black out, then the eyes open again (see useBlackout). */
+  blackout(): void;
   /** Take a non-empty slot into hand, or put it away if it is already held (empty slot → empty hands). See `slotContents`. */
   toggleSlot(slot: number, contents: SlotContent[]): void;
 };
@@ -68,6 +72,7 @@ export const useUi = create<UiState>((set, get) => ({
   toast: null,
   standHintUntil: 0,
   heldSlot: null,
+  blackouts: 0,
   openModal(modal, opts) {
     set({ modal, cardDraftType: opts?.type ?? null });
   },
@@ -110,6 +115,9 @@ export const useUi = create<UiState>((set, get) => ({
   },
   pokeStandHint() {
     set({ standHintUntil: Date.now() + 2500 });
+  },
+  blackout() {
+    set((s) => ({ blackouts: s.blackouts + 1 }));
   },
   setHeldSlot(heldSlot) {
     if (get().heldSlot !== heldSlot) set({ heldSlot });

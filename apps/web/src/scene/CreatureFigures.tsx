@@ -134,6 +134,8 @@ function Human({ spots }: { spots: CreatureSpot[] }) {
       const c = (window.__stranger ??= { leaving: 0, charging: 0 });
       c[next.phase]++;
     }
+    // He reached us: black out, then the eyes open again.
+    if (state.current.phase === 'charging' && next.caught) useUi.getState().blackout();
     state.current = next;
     g.position.set(next.pos[0], 0, next.pos[1]);
     g.rotation.y = next.yaw;

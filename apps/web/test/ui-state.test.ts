@@ -7,6 +7,13 @@ beforeEach(() => useUi.setState(initial, true));
 afterEach(() => vi.restoreAllMocks());
 
 describe('useUi', () => {
+  it('blackout counts the times the player was knocked out', () => {
+    expect(useUi.getState().blackouts).toBe(0);
+    useUi.getState().blackout();
+    useUi.getState().blackout();
+    expect(useUi.getState().blackouts).toBe(2);
+  });
+
   it('pokeStandHint sets the hint deadline 2.5s ahead', () => {
     vi.useFakeTimers();
     try {

@@ -121,6 +121,14 @@ describe("stepHuman", () => {
     expect(s.phase).toBe("charging");
     s = run(s, 1, 0.1, false, 1, chargeRand, [0, 1000]);
     expect(s.phase).toBe("hidden");
+    expect(s.caught).toBeFalsy(); // a timeout never reached the player
+  });
+  it("marks contact as a catch, unlike a timeout or walking away", () => {
+    let s = run(start, 1, 0.1, true, 0.02, chargeRand);
+    s = run(s, 22, 0.1, false, 1, chargeRand);
+    expect(s.phase).toBe("hidden");
+    expect(s.caught).toBe(true);
+    expect(humanAt(spots, 0).caught).toBeFalsy();
   });
   it("hidden ignores gaze and returns after 15 s at another spot, idle at its position", () => {
     let s = run(run(start, 1, 0.1, true, 0.02, leaveRand), 31, 0.1, true, 0.02, leaveRand);

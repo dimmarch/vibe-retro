@@ -22,7 +22,15 @@ const EPS = 1e-9;
 
 export type HumanPhase = "idle" | "leaving" | "charging" | "hidden";
 /** `pos` is the ground x/z (moves while leaving or charging); `t` is seconds spent in the current phase. */
-export type HumanState = { phase: HumanPhase; spot: number; pos: [number, number]; yaw: number; t: number };
+export type HumanState = {
+  phase: HumanPhase;
+  spot: number;
+  pos: [number, number];
+  yaw: number;
+  t: number;
+  /** The charge ended on contact with the player, not on a timeout (kept while hidden, gone on respawn). */
+  caught?: true;
+};
 
 /** A stranger standing idle at `spots[spot]`. */
 export function humanAt(spots: CreatureSpot[], spot: number): HumanState {
@@ -92,7 +100,8 @@ export function stepHuman(
       const pos: [number, number] = [s.pos[0] + dx * k, s.pos[1] + dz * k];
       const yaw = dist > 0 ? Math.atan2(dx, dz) : s.yaw;
       const t = s.t + dt;
-      if (dist - step <= HUMAN.hitDist + EPS || t >= HUMAN.chargeMaxS - EPS) return { ...hidden, pos, yaw };
+      if (dist - step <= HUMAN.hitDist + EPS) return { ...hidden, pos, yaw, caught: true };
+      if (t >= HUMAN.chargeMaxS - EPS) return { ...hidden, pos, yaw };
       return { ...s, pos, yaw, t };
     }
     case "hidden": {

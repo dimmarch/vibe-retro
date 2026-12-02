@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render } from '@testing-library/react';
-import { Entrance, ENTRANCE_FALLBACK_MS } from '../src/ui/Entrance';
+import { act, fireEvent, render, renderHook } from '@testing-library/react';
+import { BLACKOUT_MS, Entrance, ENTRANCE_FALLBACK_MS, useBlackout } from '../src/ui/Entrance';
+import { useUi } from '../src/state/ui';
 
 const root = (c: HTMLElement) => c.querySelector('.entrance') as HTMLElement;
 
@@ -50,5 +51,25 @@ describe('Entrance', () => {
     const { unmount } = render(<Entrance active onDone={() => {}} />);
     unmount();
     expect(document.body).not.toHaveClass('entrance-playing');
+  });
+});
+
+describe('useBlackout', () => {
+  it('ignores blackouts from before it mounted', () => {
+    act(() => useUi.getState().blackout());
+    const { result } = renderHook(() => useBlackout());
+    expect(result.current).toEqual({ replay: 0, holding: false });
+  });
+
+  it('holds a black screen for BLACKOUT_MS on each blackout, then lets the eyes open again', () => {
+    const { result } = renderHook(() => useBlackout());
+    act(() => useUi.getState().blackout());
+    expect(result.current).toEqual({ replay: 1, holding: true });
+    act(() => vi.advanceTimersByTime(BLACKOUT_MS - 1));
+    expect(result.current.holding).toBe(true);
+    act(() => vi.advanceTimersByTime(1));
+    expect(result.current).toEqual({ replay: 1, holding: false });
+    act(() => useUi.getState().blackout());
+    expect(result.current).toEqual({ replay: 2, holding: true });
   });
 });

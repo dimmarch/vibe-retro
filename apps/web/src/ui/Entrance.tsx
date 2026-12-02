@@ -1,7 +1,29 @@
-import { useEffect, useRef, type AnimationEvent } from 'react';
+import { useEffect, useRef, useState, type AnimationEvent } from 'react';
+import { useUi } from '../state/ui';
 
 /** Safety net if `animationend` never arrives (hidden tab, animations disabled): a bit past the 2.2 s effect. */
 export const ENTRANCE_FALLBACK_MS = 2400;
+
+/** How long the screen stays black after the stranger catches us, before the eyes open again. */
+export const BLACKOUT_MS = 1000;
+
+/**
+ * Replays of the entrance after blackouts (see useUi.blackout) since mount: `replay` counts them (a key for a fresh
+ * <Entrance>), `holding` is true for BLACKOUT_MS after each, while the screen stays black before the eyes open.
+ */
+export function useBlackout(): { replay: number; holding: boolean } {
+  const blackouts = useUi((s) => s.blackouts);
+  const before = useRef(blackouts);
+  const replay = blackouts - before.current;
+  // The last replay whose black hold is over: derived, so the black frame shows on the very render of a blackout.
+  const [heldFor, setHeldFor] = useState(0);
+  useEffect(() => {
+    if (replay === 0) return;
+    const timer = setTimeout(() => setHeldFor(replay), BLACKOUT_MS);
+    return () => clearTimeout(timer);
+  }, [replay]);
+  return { replay, holding: replay > heldFor };
+}
 
 /** Body class that blurs and darkens the 3D scene while the eyes open (see styles.css). */
 const SCENE_CLASS = 'entrance-playing';
