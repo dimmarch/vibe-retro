@@ -91,9 +91,13 @@ describe('creatureLayout', () => {
     expect(c.wolves).toHaveLength(3);
     expect(c.owls).toHaveLength(4);
     expect(c.humanSpots.length).toBeGreaterThanOrEqual(5);
-    for (const s of [...c.wolves, ...c.humanSpots]) {
+    for (const s of c.wolves) {
       expect(Math.hypot(s.x, s.z)).toBeGreaterThanOrEqual(20);
       expect(Math.hypot(s.x, s.z)).toBeLessThanOrEqual(26);
+    }
+    for (const s of c.humanSpots) {
+      expect(Math.hypot(s.x, s.z)).toBeGreaterThanOrEqual(27);
+      expect(Math.hypot(s.x, s.z)).toBeLessThanOrEqual(32);
     }
     for (const o of c.owls) {
       expect(Math.hypot(o.x, o.z)).toBeGreaterThanOrEqual(20);
@@ -108,7 +112,7 @@ describe('creatureLayout', () => {
       [0.16, 0.07],
     ]);
     for (const w of c.wolves) expect(w.eyeY).toBe(EYE_HEIGHT.wolf);
-    for (const h of c.humanSpots) expect([h.eyeY, h.eyeGap, h.eyeSize]).toEqual([EYE_HEIGHT.human, 0.12, 0.07]);
+    for (const h of c.humanSpots) expect([h.eyeY, h.eyeGap, h.eyeSize]).toEqual([EYE_HEIGHT.human, 0.1, 0.05]);
     for (const o of c.owls) expect([o.eyeGap, o.eyeSize]).toEqual([CREATURE_EYES.owl.gap, CREATURE_EYES.owl.size]);
   });
 

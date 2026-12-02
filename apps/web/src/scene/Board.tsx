@@ -35,7 +35,7 @@ const FRONT_Z = THICK / 2;
  */
 /**
  * Unlit material for the board's text (header, cards): no fog, so the cards stay readable from the far seats
- * now that the night fog starts at 4 m.
+ * now that the night fog starts at 5 m.
  */
 export const boardTextMaterial = (map: Texture, color = '#ffffff') =>
   new MeshBasicMaterial({ map, color, toneMapped: false, fog: false });

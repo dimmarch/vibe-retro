@@ -342,9 +342,9 @@ describe('night lighting', () => {
 
   it('keeps the fill light low', async () => {
     const byType = await lights();
-    expect(byType('AmbientLight')[0].intensity).toBeCloseTo(0.04);
-    expect(byType('HemisphereLight')[0].intensity).toBeCloseTo(0.08);
-    expect(byType('DirectionalLight')[0].intensity).toBeCloseTo(0.18);
+    expect(byType('AmbientLight')[0].intensity).toBeCloseTo(0.07);
+    expect(byType('HemisphereLight')[0].intensity).toBeCloseTo(0.13);
+    expect(byType('DirectionalLight')[0].intensity).toBeCloseTo(0.28);
   });
 
   it('gives the campfire a short, steep light', async () => {
@@ -356,7 +356,7 @@ describe('night lighting', () => {
 
   it('pins fire and fog constants', () => {
     expect(FIRE_LIGHT).toMatchObject({ base: 6, flicker: 1.6, distance: 10, decay: 2 });
-    expect([FOG_NEAR, FOG_FAR]).toEqual([4, 20]);
+    expect([FOG_NEAR, FOG_FAR]).toEqual([5, 24]);
   });
 });
 

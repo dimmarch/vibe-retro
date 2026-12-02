@@ -4,8 +4,8 @@ import { Canvas } from '@react-three/fiber';
 export const NIGHT_SKY = '#0d1433';
 /** Near-black forest dark: the far trees sink into it instead of fading into the sky blue. */
 export const FOG_COLOR = '#05080f';
-export const FOG_NEAR = 4;
-export const FOG_FAR = 20;
+export const FOG_NEAR = 5;
+export const FOG_FAR = 24;
 
 /**
  * Full-viewport 3D canvas: full resolution, no antialiasing (the pixel look comes from

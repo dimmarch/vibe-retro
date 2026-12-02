@@ -255,7 +255,7 @@ export const CREATURE_EYES = {
   wolf: { gap: 0.16, size: 0.07 },
   bigWolf: { gap: 0.2, size: 0.1 },
   owl: { gap: 0.17, size: 0.1 },
-  human: { gap: 0.12, size: 0.07 },
+  human: { gap: 0.1, size: 0.05 },
 } as const;
 /** Eye-centre heights: wolf (above the ground), human (above the ground), owl (above its perch's top). */
 export const EYE_HEIGHT = { wolf: 0.64, human: 1.73, owlAbovePerch: 0.47 } as const;
@@ -522,12 +522,12 @@ export function creatureLayout() {
     eyeSize: eyes.size,
   });
   const free = (x: number, z: number) => trunks.every((t) => distToBox(x, z, t) >= 0.35);
-  const sample = (n: number, eyeY: number, eyes: Eyes, ok: (a: number) => boolean) => {
+  const sample = (n: number, eyeY: number, eyes: Eyes, ok: (a: number) => boolean, near = 20, far = 26) => {
     const out: CreatureSpot[] = [];
     let attempts = 0;
     while (out.length < n && attempts++ < 20000) {
       const a = r() * Math.PI * 2;
-      const d = 20 + r() * 6;
+      const d = near + r() * (far - near);
       const x = Math.sin(a) * d;
       const z = Math.cos(a) * d;
       if (angleFromBoard(x, z) < Math.PI / 6 || !free(x, z) || !ok(a)) continue;
@@ -547,7 +547,7 @@ export function creatureLayout() {
     if (!w) throw new Error(`creatureLayout: no visible spot for wolf ${wolves.length + 1}`);
     wolves.push(w);
   }
-  const humanSpots = sample(8, EYE_HEIGHT.human, CREATURE_EYES.human, () => true);
+  const humanSpots = sample(8, EYE_HEIGHT.human, CREATURE_EYES.human, () => true, 27, 32);
   if (humanSpots.length < 5) throw new Error(`creatureLayout: only ${humanSpots.length} visible human spots`);
   const owls = owlPerches.map((p) => spot(p.x, p.z, p.top + EYE_HEIGHT.owlAbovePerch, CREATURE_EYES.owl));
   creaturesCached = { wolves, owls, humanSpots };
