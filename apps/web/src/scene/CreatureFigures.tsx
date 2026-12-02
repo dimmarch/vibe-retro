@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { BoxGeometry, Group, MeshBasicMaterial, Vector3 } from 'three';
 import { useUi } from '../state/ui';
 import { creatureLayout, EYE_HEIGHT, owlSpot, type CreatureSpot } from './layout';
-import { angleBetween, blinkOpen, stepHuman, type HumanState } from './creatures';
+import { angleBetween, blinkOpen, humanAt, stepHuman, type HumanState } from './creatures';
 
 const unitBox = new BoxGeometry(1, 1, 1);
 
@@ -102,12 +102,7 @@ function Owl({ spot }: { spot: CreatureSpot }) {
 
 function Human({ spots }: { spots: CreatureSpot[] }) {
   const ref = useRef<Group>(null);
-  const state = useRef<HumanState>({
-    spot: Math.floor(Math.random() * spots.length),
-    visible: true,
-    stareS: 0,
-    hiddenS: 0,
-  });
+  const state = useRef<HumanState>(humanAt(spots, Math.floor(Math.random() * spots.length)));
   const tmp = useMemo(() => ({ dir: new Vector3(), pos: new Vector3() }), []);
   useFrame(({ camera }, dt) => {
     const g = ref.current;
@@ -120,7 +115,7 @@ function Human({ spots }: { spots: CreatureSpot[] }) {
     const gazeActive = document.pointerLockElement != null && !ui.modal && !ui.menuOpen;
     const angleToEyes = angleBetween(
       [tmp.dir.x, tmp.dir.y, tmp.dir.z],
-      [cur.x - tmp.pos.x, cur.eyeY - tmp.pos.y, cur.z - tmp.pos.z],
+      [state.current.pos[0] - tmp.pos.x, cur.eyeY - tmp.pos.y, state.current.pos[1] - tmp.pos.z],
     );
     const next = stepHuman(
       state.current,
@@ -130,15 +125,15 @@ function Human({ spots }: { spots: CreatureSpot[] }) {
       Math.random,
     );
     state.current = next;
-    const sp = spots[next.spot]!;
-    g.position.set(sp.x, 0, sp.z);
-    g.rotation.y = sp.yaw;
-    g.visible = next.visible;
+    g.position.set(next.pos[0], 0, next.pos[1]);
+    g.rotation.y = next.yaw;
+    g.visible = next.phase !== 'hidden';
   });
-  const sp = spots[state.current.spot]!;
+  const init = state.current;
+  const sp = spots[init.spot]!;
   const eyeY = sp.eyeY;
   return (
-    <group ref={ref} name="creature:human" position={[sp.x, 0, sp.z]} rotation-y={sp.yaw}>
+    <group ref={ref} name="creature:human" position={[init.pos[0], 0, init.pos[1]]} rotation-y={init.yaw}>
       <Part p={[-0.1, 0.45, 0]} s={[0.16, 0.9, 0.2]} />
       <Part p={[0.1, 0.45, 0]} s={[0.16, 0.9, 0.2]} />
       <Part p={[0, 1.2, 0]} s={[0.5, 0.65, 0.26]} />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { angleBetween, blinkOpen, pickRespawn, stepHuman, type HumanState } from "../src/scene/creatures";
+import { angleBetween, blinkOpen, humanAt, pickRespawn, stepHuman, type HumanState } from "../src/scene/creatures";
 import { rng } from "../src/scene/layout";
 import type { CreatureSpot } from "../src/scene/layout";
 
@@ -8,38 +8,81 @@ const spotAt = (deg: number): CreatureSpot => {
   return { x: Math.sin(a) * 20, z: Math.cos(a) * 20, eyeY: 1.7, yaw: 0, eyeGap: 0.12, eyeSize: 0.07 };
 };
 const spots = [0, 45, 90, 135, 180, 225, 270, 315].map(spotAt);
-const base = { camForward: [0, 1] as [number, number], camPos: [0, 0] as [number, number] };
-const start: HumanState = { spot: 0, visible: true, stareS: 0, hiddenS: 0 };
+const camForward: [number, number] = [0, 1];
+const start: HumanState = humanAt(spots, 0);
 
-function run(s: HumanState, steps: number, dt: number, gazeActive: boolean, angleToEyes: number, rand = rng(7)) {
+function run(
+  s: HumanState,
+  steps: number,
+  dt: number,
+  gazeActive: boolean,
+  angleToEyes: number,
+  rand: () => number = rng(7),
+  camPos: [number, number] = [0, 0],
+) {
   let cur = s;
-  for (let i = 0; i < steps; i++) cur = stepHuman(cur, dt, { gazeActive, angleToEyes, ...base }, spots, rand);
+  for (let i = 0; i < steps; i++) cur = stepHuman(cur, dt, { gazeActive, angleToEyes, camForward, camPos }, spots, rand);
   return cur;
 }
 
 describe("stepHuman", () => {
-  it("banishes after 1.5 s of continuous stare", () => {
-    expect(run(start, 14, 0.1, true, 0.02).visible).toBe(true);
-    expect(run(start, 15, 0.1, true, 0.02).visible).toBe(false);
+  const fadeRand = () => 0.5; // >= 0.2 -> fade
+  const chargeRand = () => 0.1; // < 0.2 -> charge
+  it("idle without gaze or outside the cone stays idle", () => {
+    expect(run(start, 30, 0.1, false, 0, fadeRand).phase).toBe("idle");
+    expect(run(start, 30, 0.1, true, 0.2, fadeRand).phase).toBe("idle");
   });
-  it("looking away resets the stare", () => {
-    let s = run(start, 14, 0.1, true, 0.02);
-    s = run(s, 1, 0.1, true, 0.2);
-    s = run(s, 14, 0.1, true, 0.02);
-    expect(s.visible).toBe(true);
+  it("one aimed frame starts the fade; looking away does not stop it; gone after 2 s", () => {
+    let s = run(start, 1, 0.1, true, 0.02, fadeRand);
+    expect(s.phase).toBe("fading");
+    s = run(s, 19, 0.1, false, 1, fadeRand);
+    expect(s.phase).toBe("fading");
+    s = run(s, 1, 0.1, false, 1, fadeRand);
+    expect(s.phase).toBe("hidden");
   });
-  it("no banish while gaze is inactive", () => {
-    const s = run(start, 30, 0.1, false, 0);
-    expect(s.visible).toBe(true);
-    expect(s.stareS).toBe(0);
+  it("20 % roll starts a charge", () => {
+    expect(run(start, 1, 0.1, true, 0.02, chargeRand).phase).toBe("charging");
   });
-  it("returns after 15 s at another spot", () => {
-    const hidden = run(start, 15, 0.1, true, 0.02);
-    expect(hidden.visible).toBe(false);
-    expect(run(hidden, 149, 0.1, true, 0.02).visible).toBe(false);
-    const back = run(hidden, 150, 0.1, true, 0.02);
-    expect(back.visible).toBe(true);
-    expect(back.spot).not.toBe(start.spot);
+  it("charge runs at 9 m/s toward the player and faces them", () => {
+    let s = run(start, 1, 0.1, true, 0.02, chargeRand); // spot 0 is at (0, 20)
+    s = run(s, 1, 0.1, false, 1, chargeRand); // player at origin
+    expect(s.pos[0]).toBeCloseTo(0);
+    expect(s.pos[1]).toBeCloseTo(20 - 0.9);
+    expect(s.yaw).toBeCloseTo(Math.PI);
+  });
+  it("vanishes on contact (<= 0.6 m) after ~2.2 s from 20 m", () => {
+    let s = run(start, 1, 0.1, true, 0.02, chargeRand);
+    s = run(s, 21, 0.1, false, 1, chargeRand);
+    expect(s.phase).toBe("charging");
+    s = run(s, 1, 0.1, false, 1, chargeRand);
+    expect(s.phase).toBe("hidden");
+  });
+  it("big dt does not overshoot the player", () => {
+    let s: HumanState = { ...run(start, 1, 0.1, true, 0.02, chargeRand), pos: [0, 0.65] };
+    s = run(s, 1, 0.1, false, 1, chargeRand);
+    expect(s.phase).toBe("hidden");
+  });
+  it("player on top of the human: hidden, no NaN", () => {
+    const s = run({ ...start, phase: "charging", pos: [0, 0] }, 1, 0.1, false, 1, chargeRand);
+    expect(s.phase).toBe("hidden");
+    expect(Number.isNaN(s.yaw)).toBe(false);
+  });
+  it("charge times out after 8 s", () => {
+    let s = run(start, 1, 0.1, true, 0.02, chargeRand);
+    s = run(s, 79, 0.1, false, 1, chargeRand, [0, 1000]);
+    expect(s.phase).toBe("charging");
+    s = run(s, 1, 0.1, false, 1, chargeRand, [0, 1000]);
+    expect(s.phase).toBe("hidden");
+  });
+  it("hidden ignores gaze and returns after 15 s at another spot, idle at its position", () => {
+    let s = run(run(start, 1, 0.1, true, 0.02, fadeRand), 20, 0.1, true, 0.02, fadeRand);
+    expect(s.phase).toBe("hidden");
+    s = run(s, 149, 0.1, true, 0.02, fadeRand);
+    expect(s.phase).toBe("hidden");
+    s = run(s, 1, 0.1, true, 0.02, fadeRand);
+    expect(s.phase).toBe("idle");
+    expect(s.spot).not.toBe(0);
+    expect(s.pos).toEqual([spots[s.spot]!.x, spots[s.spot]!.z]);
   });
 });
 
