@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LIMITS } from '@campfire/shared';
+import { DEFAULT_ROOM_SETTINGS, LIMITS } from '@campfire/shared';
 import { api, ApiError } from '../api/client';
 import { useIdentity } from '../state/identity';
 import { Button } from '../ui/Button';
 import { IntroModal } from '../ui/IntroModal';
 import { Panel } from '../ui/Panel';
+import { RoomSettingsFields, draftOf, parseDraft, type SettingsDraft } from '../ui/RoomSettingsFields';
 import { RecentRooms } from './RecentRooms';
 import { SceneCanvas } from '../scene/SceneCanvas';
 import { World } from '../scene/World';
@@ -25,6 +26,7 @@ export function Home() {
   const { status, userId } = useIdentity();
   const [mode, setMode] = useState<'menu' | 'create' | 'join'>('menu');
   const [roomName, setRoomName] = useState('');
+  const [settings, setSettings] = useState<SettingsDraft>(() => draftOf(DEFAULT_ROOM_SETTINGS));
   const [joinValue, setJoinValue] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,10 +54,12 @@ export function Home() {
       setIntroOpen(true);
       return;
     }
+    const parsed = parseDraft(settings);
+    if (!parsed) return;
     setBusy(true);
     setError(null);
     try {
-      const room = await api.createRoom(roomName.trim());
+      const room = await api.createRoom(roomName.trim(), parsed);
       // Stays busy through the fade: the form must not create a second room.
       setLeavingTo(room.id);
     } catch (e) {
@@ -64,6 +68,7 @@ export function Home() {
     }
   };
 
+  const settingsValid = parseDraft(settings) !== null;
   const joinId = parseRoomId(joinValue);
   const join = () => {
     if (joinId) navigate(`/r/${joinId}`);
@@ -88,7 +93,7 @@ export function Home() {
               className="stack"
               onSubmit={(e) => {
                 e.preventDefault();
-                if (roomName.trim() && !busy && status !== 'loading') void create();
+                if (roomName.trim() && settingsValid && !busy && status !== 'loading') void create();
               }}
             >
               <label htmlFor="room-name">Название комнаты</label>
@@ -100,8 +105,9 @@ export function Home() {
                 value={roomName}
                 onChange={(e) => setRoomName(e.target.value)}
               />
+              <RoomSettingsFields value={settings} onChange={setSettings} />
               <div className="row">
-                <Button type="submit" disabled={!roomName.trim() || busy || status === 'loading'}>
+                <Button type="submit" disabled={!roomName.trim() || !settingsValid || busy || status === 'loading'}>
                   К костру
                 </Button>
                 <Button onClick={() => setMode('menu')}>Назад</Button>

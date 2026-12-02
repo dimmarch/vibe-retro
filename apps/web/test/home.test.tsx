@@ -95,6 +95,43 @@ describe('Home', () => {
     expect(go).toBeEnabled();
   });
 
+  it('shows room settings with defaults in the create form', async () => {
+    const user = userEvent.setup();
+    renderHome();
+    await user.click(screen.getByRole('button', { name: 'Создать комнату' }));
+    expect(screen.getByLabelText('Булавок на человека')).toHaveValue(3);
+    expect(screen.getByLabelText('Максимум голосов на карточку')).toHaveValue(10);
+    expect(screen.getByLabelText('Один голос на карточку')).not.toBeChecked();
+  });
+
+  it('creates the room with the chosen settings', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.createRoom).mockResolvedValue({ id: 'Room0004', name: 'Ретро' } as never);
+    useIdentity.setState({ userId: 'u1', status: 'ready', user: null });
+    renderHome();
+    await user.click(screen.getByRole('button', { name: 'Создать комнату' }));
+    await user.type(screen.getByLabelText('Название комнаты'), 'Ретро');
+    await user.clear(screen.getByLabelText('Булавок на человека'));
+    await user.type(screen.getByLabelText('Булавок на человека'), '5');
+    await user.clear(screen.getByLabelText('Максимум голосов на карточку'));
+    await user.type(screen.getByLabelText('Максимум голосов на карточку'), '2');
+    await user.click(screen.getByLabelText('Один голос на карточку'));
+    await user.click(screen.getByRole('button', { name: 'К костру' }));
+    expect(api.createRoom).toHaveBeenCalledWith('Ретро', { pinsPerUser: 5, maxVotesPerCard: 2, oneVotePerCard: true });
+  });
+
+  it('disables "К костру" for out-of-range settings', async () => {
+    const user = userEvent.setup();
+    renderHome();
+    await user.click(screen.getByRole('button', { name: 'Создать комнату' }));
+    await user.type(screen.getByLabelText('Название комнаты'), 'Ретро');
+    const go = screen.getByRole('button', { name: 'К костру' });
+    expect(go).toBeEnabled();
+    await user.clear(screen.getByLabelText('Булавок на человека'));
+    await user.type(screen.getByLabelText('Булавок на человека'), '0');
+    expect(go).toBeDisabled();
+  });
+
   /** Fake timers for the fade before navigation; userEvent's own delays advance them. */
   const fakeTimers = () => {
     vi.useFakeTimers();
@@ -112,7 +149,7 @@ describe('Home', () => {
     await user.click(screen.getByRole('button', { name: 'К костру' }));
     expect(api.createRoom).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'intro-done' }));
-    expect(api.createRoom).toHaveBeenCalledWith('Ретро');
+    expect(api.createRoom).toHaveBeenCalledWith('Ретро', { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false });
     finishFade();
     expect(navigate).toHaveBeenCalledWith('/r/Room0001', { state: { entrance: true } });
     expect(api.createUser).not.toHaveBeenCalled();
@@ -127,7 +164,7 @@ describe('Home', () => {
     await user.type(screen.getByLabelText('Название комнаты'), 'Ретро');
     await user.click(screen.getByRole('button', { name: 'К костру' }));
     expect(screen.queryByRole('button', { name: 'intro-done' })).not.toBeInTheDocument();
-    expect(api.createRoom).toHaveBeenCalledWith('Ретро');
+    expect(api.createRoom).toHaveBeenCalledWith('Ретро', { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false });
     finishFade();
     expect(navigate).toHaveBeenCalledWith('/r/Room0002', { state: { entrance: true } });
   });
