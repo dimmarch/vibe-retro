@@ -91,6 +91,12 @@ describe('Hud title icon buttons', () => {
     expect(useUi.getState().toast?.text).toBe('Ссылка скопирована');
   });
 
+  it('orders the icons: copy link, edit yourself, sound', () => {
+    setup({});
+    const icons = [...document.querySelectorAll('.hud-top-left .hud-icon-btn')].map((b) => b.getAttribute('aria-label'));
+    expect(icons).toEqual(['Скопировать ссылку', 'Изменить себя', 'Выключить звук']);
+  });
+
   it('the icon buttons show no text, only icons', () => {
     setup({});
     for (const name of ['Выключить звук', 'Изменить себя', 'Скопировать ссылку'])

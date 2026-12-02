@@ -49,35 +49,35 @@ const SOUND_OFF: Rect[] = [
   [9, 9, 2, 2],
 ];
 
-/** Head and shoulders with a small pencil: "edit yourself". */
-const EDIT_SELF: Rect[] = [
-  [3, 1, 5, 1],
-  [2, 2, 7, 4],
-  [3, 6, 5, 1],
-  [1, 9, 9, 1],
-  [0, 10, 11, 5],
-  [14, 6, 2, 2],
+/** Gear: an octagonal ring with eight teeth — "settings" (edit yourself). */
+const GEAR: Rect[] = [
+  [4, 3, 8, 3],
+  [4, 10, 8, 3],
+  [3, 4, 3, 8],
+  [10, 4, 3, 8],
+  [7, 1, 2, 2],
+  [7, 13, 2, 2],
+  [1, 7, 2, 2],
   [13, 7, 2, 2],
-  [12, 8, 2, 2],
-  [11, 9, 2, 2],
-  [10, 10, 2, 2],
-  [9, 12, 2, 1],
+  [2, 2, 2, 2],
+  [12, 2, 2, 2],
+  [2, 12, 2, 2],
+  [12, 12, 2, 2],
 ];
 
-/** Three linked nodes: "share". */
-const SHARE: Rect[] = [
-  [11, 1, 4, 4],
-  [1, 6, 4, 4],
-  [11, 11, 4, 4],
-  [5, 6, 2, 1],
-  [7, 5, 2, 1],
-  [9, 4, 2, 1],
-  [5, 9, 2, 1],
-  [7, 10, 2, 1],
-  [9, 11, 2, 1],
+/** Two overlapping sheets: "copy". */
+const COPY: Rect[] = [
+  [1, 1, 9, 2],
+  [1, 1, 2, 10],
+  [8, 1, 2, 4],
+  [1, 9, 5, 2],
+  [6, 5, 9, 2],
+  [6, 13, 9, 2],
+  [6, 5, 2, 10],
+  [13, 5, 2, 10],
 ];
 
 export const SoundOnIcon = () => <PixelIcon rects={SOUND_ON} />;
 export const SoundOffIcon = () => <PixelIcon rects={SOUND_OFF} />;
-export const EditSelfIcon = () => <PixelIcon rects={EDIT_SELF} />;
-export const ShareIcon = () => <PixelIcon rects={SHARE} />;
+export const GearIcon = () => <PixelIcon rects={GEAR} />;
+export const CopyIcon = () => <PixelIcon rects={COPY} />;

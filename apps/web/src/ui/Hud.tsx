@@ -12,7 +12,7 @@ import { ExportMenu } from './ExportMenu';
 import { Modal } from './Modal';
 import { Panel } from './Panel';
 import { shareUrl } from '../runtimeConfig';
-import { EditSelfIcon, ShareIcon, SoundOffIcon, SoundOnIcon } from './HudIcons';
+import { CopyIcon, GearIcon, SoundOffIcon, SoundOnIcon } from './HudIcons';
 
 const TOAST_MS = 2500;
 
@@ -26,7 +26,7 @@ type Props = {
 // HUD buttons must not keep focus: Space (stand up) would otherwise also "click" the focused button.
 const noFocus = (e: MouseEvent) => e.preventDefault();
 
-/** Room HUD: title with sound / edit-self / share icons, participants, action buttons, connection status, toasts. */
+/** Room HUD: title with copy-link / settings / sound icons, participants, action buttons, connection status, toasts. */
 export function Hud({ onSitAuto, onStand, onReconnect }: Props) {
   const roomName = useRoom((s) => s.room?.name ?? '');
   const seated = useRoom((s) => (s.selfId ? s.participants[s.selfId]?.seatId != null : false));
@@ -75,12 +75,11 @@ export function Hud({ onSitAuto, onStand, onReconnect }: Props) {
         <Button
           className="hud-icon-btn"
           onMouseDown={noFocus}
-          aria-pressed={soundOn}
-          aria-label={soundOn ? 'Выключить звук' : 'Включить звук'}
-          title={soundOn ? 'Выключить звук' : 'Включить звук'}
-          onClick={() => useUi.getState().toggleSound()}
+          aria-label="Скопировать ссылку"
+          title="Скопировать ссылку"
+          onClick={() => void copyLink()}
         >
-          {soundOn ? <SoundOnIcon /> : <SoundOffIcon />}
+          <CopyIcon />
         </Button>
         <Button
           className="hud-icon-btn"
@@ -89,16 +88,17 @@ export function Hud({ onSitAuto, onStand, onReconnect }: Props) {
           title="Изменить себя"
           onClick={() => openModal('intro')}
         >
-          <EditSelfIcon />
+          <GearIcon />
         </Button>
         <Button
           className="hud-icon-btn"
           onMouseDown={noFocus}
-          aria-label="Скопировать ссылку"
-          title="Скопировать ссылку"
-          onClick={() => void copyLink()}
+          aria-pressed={soundOn}
+          aria-label={soundOn ? 'Выключить звук' : 'Включить звук'}
+          title={soundOn ? 'Выключить звук' : 'Включить звук'}
+          onClick={() => useUi.getState().toggleSound()}
         >
-          <ShareIcon />
+          {soundOn ? <SoundOnIcon /> : <SoundOffIcon />}
         </Button>
       </div>
 
