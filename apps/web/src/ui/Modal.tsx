@@ -1,12 +1,20 @@
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Panel } from './Panel';
 
-type Props = { open: boolean; onClose: () => void; title: string; children: ReactNode; className?: string };
+type Props = {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  children: ReactNode;
+  className?: string;
+  /** Shown on the right of the title row (e.g. a delete button). */
+  headerAction?: ReactNode;
+};
 
 /** Open modals, most recently opened last: Esc from outside any modal closes only the topmost one. */
 const openStack: object[] = [];
 
-export function Modal({ open, onClose, title, children, className = '' }: Props) {
+export function Modal({ open, onClose, title, children, className = '', headerAction }: Props) {
   const [token] = useState(() => ({}));
   useEffect(() => {
     if (!open) return;
@@ -36,7 +44,14 @@ export function Modal({ open, onClose, title, children, className = '' }: Props)
   return (
     <div className="modal-backdrop" onKeyDown={onKeyDown} onKeyUp={stop}>
       <Panel className={`modal ${className}`.trim()} role="dialog" aria-modal="true" aria-label={title}>
-        <h2 className="modal-title">{title}</h2>
+        {headerAction ? (
+          <div className="modal-head">
+            <h2 className="modal-title">{title}</h2>
+            {headerAction}
+          </div>
+        ) : (
+          <h2 className="modal-title">{title}</h2>
+        )}
         {children}
       </Panel>
     </div>
