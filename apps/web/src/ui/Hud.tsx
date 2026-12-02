@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useShallow } from 'zustand/react/shallow';
-import { photoUrl } from '@campfire/shared';
+import { photoUrl, SEATS } from '@campfire/shared';
 import { api } from '../api/client';
 import { useRoom, selectIsAdmin } from '../state/room';
 import { useUi } from '../state/ui';
@@ -24,6 +24,9 @@ type Props = {
   onReconnect(): void;
 };
 
+/** Seats "Сесть" can auto-allocate: log seats only, like the server's allocateSeat (never the kitchen chair). */
+const LOG_SEAT_IDS = SEATS.filter((s) => s.kind === 'log').map((s) => s.id);
+
 // HUD buttons must not keep focus: Space (stand up) would otherwise also "click" the focused button.
 const noFocus = (e: MouseEvent) => e.preventDefault();
 
@@ -32,8 +35,8 @@ export function Hud({ onSitAuto, onStand, onReconnect }: Props) {
   const roomName = useRoom((s) => s.room?.name ?? '');
   const seated = useRoom((s) => (s.selfId ? s.participants[s.selfId]?.seatId != null : false));
   const anyFree = useRoom((s) => {
-    const v = Object.values(s.seats);
-    return v.length === 0 || v.some((x) => !x); // empty map: welcome not received yet
+    if (Object.keys(s.seats).length === 0) return true; // empty map: welcome not received yet
+    return LOG_SEAT_IDS.some((id) => !s.seats[id]);
   });
   const reconnecting = useRoom((s) => s.connection === 'connecting' && s.selfId !== null);
   const replaced = useRoom((s) => s.connection === 'replaced');

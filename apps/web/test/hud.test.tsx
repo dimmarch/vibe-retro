@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { SEATS } from '@campfire/shared';
+import { CHAIR_SEAT_ID, SEATS } from '@campfire/shared';
 import { Hud } from '../src/ui/Hud';
 import { useRoom } from '../src/state/room';
 import { useUi } from '../src/state/ui';
@@ -46,6 +46,15 @@ describe('Hud seat button', () => {
 
   it('"Сесть" is disabled with a title when all seats are taken', () => {
     setup(Object.fromEntries(SEATS.map((s) => [s.id, 'x'])));
+    const btn = screen.getByRole('button', { name: 'Сесть' });
+    expect(btn).toBeDisabled();
+    expect(btn).toHaveAttribute('title', 'Все места заняты');
+  });
+
+  it('"Сесть" is disabled when all log seats are taken and only the kitchen chair is free', () => {
+    const seats = Object.fromEntries(SEATS.map((s) => [s.id, 'x' as string | null]));
+    seats[CHAIR_SEAT_ID] = null;
+    setup(seats);
     const btn = screen.getByRole('button', { name: 'Сесть' });
     expect(btn).toBeDisabled();
     expect(btn).toHaveAttribute('title', 'Все места заняты');
