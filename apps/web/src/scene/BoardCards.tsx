@@ -16,8 +16,10 @@ const MAX_LINES = 5;
 const LINE_H = 21;
 const PAD = 12;
 // Above the column dividers (z = +0.01, see BOARD_SURFACE); later cards slightly in front when overlapping.
+// The step leaves room for the my-vote frame halfway between a top plate and its first underlay, each gap
+// several depth-buffer steps wide even from the far seats (near 0.05 m, 24-bit depth).
 const CARD_Z = 0.012;
-const OVERLAP_DZ = 0.0004;
+const OVERLAP_DZ = 0.0008;
 const MAX_UNDERLAYS = 2;
 const UNDERLAY_OFFSET = 0.02;
 const BADGE_FONT = 'bold 16px "JetBrains Mono", monospace';
@@ -35,8 +37,16 @@ const MINE_DZ = OVERLAP_DZ / 2;
 
 const plane = new PlaneGeometry(1, 1);
 const hitboxMat = new MeshBasicMaterial({ visible: false });
-// Unlit and fog-free like the card text, so the frame reads from the far seats too.
-const mineMat = new MeshBasicMaterial({ color: '#ffb83d', fog: false, toneMapped: false });
+// Unlit and fog-free like the card text, so the frame reads from the far seats too. The polygon offset pushes it
+// back in depth, so it never bleeds through its own top plate even at grazing angles.
+const mineMat = new MeshBasicMaterial({
+  color: '#ffb83d',
+  fog: false,
+  toneMapped: false,
+  polygonOffset: true,
+  polygonOffsetFactor: 1,
+  polygonOffsetUnits: 1,
+});
 
 /** The «★ N» texture badge: only when the unit has more votes than pins can show. */
 const starBadge = (votes: number) => (votes > MAX_VOTES_PER_UNIT ? votes : 0);

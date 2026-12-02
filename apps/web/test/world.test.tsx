@@ -430,6 +430,31 @@ describe('my votes on the 3D board', () => {
     useRoom.getState().reset();
   });
 
+  it('keeps the frame clear of z-fighting: well behind its top plate, in front of the stack underlays, offset back', async () => {
+    useRoom.getState().reset();
+    useRoom.getState().setCards([
+      card('a', 1, { stackId: 's', stackPos: 0, votes: 1 }),
+      card('b', 2, { stackId: 's', stackPos: 1, votes: 1 }),
+      card('x', 3, { stackId: 's', stackPos: 2, votes: 0 }),
+    ]);
+    useRoom.setState({ myVotes: { a: 1 } });
+    const r = await ReactThreeTestRenderer.create(<BoardCards />);
+    const frame = r.scene.instance.getObjectByName('card-mine:a') as Mesh;
+    const unit = frame.parent!;
+    const plates = unit.children.filter((o) => o !== frame && (o as Mesh).material !== frame.material && (o as Mesh).material instanceof MeshBasicMaterial && ((o as Mesh).material as MeshBasicMaterial).visible) as Mesh[];
+    const zs = plates.map((p) => p.position.z).sort((x, y) => y - x);
+    const [top, firstUnderlay] = zs;
+    // At least ~5 depth-buffer steps apart at a far seat (near 0.05 m, 24-bit depth, ~8 m away).
+    expect(top - frame.position.z).toBeGreaterThanOrEqual(0.0004 - 1e-9);
+    expect(frame.position.z - firstUnderlay).toBeGreaterThanOrEqual(0.0004 - 1e-9);
+    const mat = frame.material as MeshBasicMaterial;
+    expect(mat.polygonOffset).toBe(true);
+    expect(mat.polygonOffsetFactor).toBeGreaterThan(0);
+    expect(mat.polygonOffsetUnits).toBeGreaterThan(0);
+    await r.unmount();
+    useRoom.getState().reset();
+  });
+
   it('keeps the big pin box on the table, clear of the stacks, with a warm lantern light beside it', async () => {
     const r = await ReactThreeTestRenderer.create(<World />);
     const found = collectInteract(r.scene.instance);
