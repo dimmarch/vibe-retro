@@ -12,6 +12,8 @@
   --shadow: 4px 4px 0 #000;
   --font-pixel: 'Press Start 2P', monospace;
   --font-text: 'JetBrains Mono', monospace;
+  /* pixel magnifier (board cards: click to view); hotspot = lens centre */
+  --cursor-zoom: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' shape-rendering='crispEdges'%3E%3Cg fill='%23000'%3E%3Crect x='6' y='2' width='10' height='2'/%3E%3Crect x='4' y='4' width='2' height='2'/%3E%3Crect x='16' y='4' width='2' height='2'/%3E%3Crect x='2' y='6' width='2' height='10'/%3E%3Crect x='18' y='6' width='2' height='10'/%3E%3Crect x='4' y='16' width='2' height='2'/%3E%3Crect x='16' y='16' width='2' height='2'/%3E%3Crect x='6' y='18' width='10' height='2'/%3E%3C/g%3E%3Cg fill='%23ffd36b'%3E%3Crect x='6' y='4' width='10' height='2'/%3E%3Crect x='4' y='6' width='2' height='10'/%3E%3Crect x='16' y='6' width='2' height='10'/%3E%3Crect x='6' y='16' width='10' height='2'/%3E%3C/g%3E%3Crect x='6' y='6' width='10' height='10' fill='%23bfe6ff' fill-opacity='.55'/%3E%3Crect x='8' y='8' width='2' height='2' fill='%23fff'/%3E%3Cg fill='%23000'%3E%3Crect x='17' y='19' width='4' height='4'/%3E%3Crect x='19' y='21' width='4' height='4'/%3E%3Crect x='21' y='23' width='4' height='4'/%3E%3Crect x='23' y='25' width='6' height='6'/%3E%3C/g%3E%3Cg fill='%237a5230'%3E%3Crect x='20' y='22' width='2' height='2'/%3E%3Crect x='22' y='24' width='2' height='2'/%3E%3Crect x='24' y='26' width='4' height='4'/%3E%3C/g%3E%3C/svg%3E") 11 11, zoom-in;
 }
 
 * { box-sizing: border-box; border-radius: 0; }
@@ -228,16 +230,12 @@ a { color: inherit; text-decoration: none; }
 .board-card-meta { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; min-height: 24px; }
 .board-card-meta img { width: 20px; height: 20px; border: 2px solid var(--wood-edge); background: #e0a878; object-fit: cover; }
 .board-card-author { flex: 1; min-width: 0; opacity: 0.85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
-.board-card-zoom {
-  position: fixed; z-index: 60; margin: 0;
-  box-shadow: 6px 6px 0 #000, 0 0 0 3px rgba(255, 211, 107, 0.6); transition: transform 0.08s steps(2);
-}
-/* Being dragged: invisible and let through, so the cards under it get the dragover / drop. */
-.board-card-zoom.dragging { opacity: 0; pointer-events: none; }
-.board-card.editing { cursor: default; display: flex; flex-direction: column; gap: 8px; }
-.board-card.editing .card-actions { margin-top: 0; }
-.board-card.editing .card-text { min-height: 100px; }
-.board-card[draggable='true'] { cursor: grab; }
+/* hover: nothing grows or moves — a pixel magnifier cursor and a dashed outline; click opens the view */
+.board-viewable { cursor: var(--cursor-zoom); }
+.board-viewable:hover, .board-viewable:focus-visible { outline: 3px dashed var(--fire-hot); outline-offset: 3px; }
+/* ✎ stays in the tab order (invisible) and shows on hover / keyboard focus */
+.board-viewable .board-edit-btn { opacity: 0; pointer-events: none; }
+.board-viewable:hover .board-edit-btn, .board-viewable:focus-within .board-edit-btn { opacity: 1; pointer-events: auto; }
 .drop-target { outline: 3px dashed var(--fire-hot); outline-offset: 3px; }
 /* a unit (or a fan card) holding my vote: white instead of the dark border */
 .board-card--mine { border-color: #fff; }
@@ -254,7 +252,7 @@ a { color: inherit; text-decoration: none; }
   background: var(--wood-edge); box-shadow: 1px 1px 0 #000;
 }
 
-/* stacks: top card with 1–2 card edges peeking out below, ×N badge; hover opens the fan */
+/* stacks: top card with 1–2 card edges peeking out below, ×N badge; click opens the stack view */
 .board-stack { flex-shrink: 0; display: flex; flex-direction: column; }
 .board-stack-pile {
   position: relative;
@@ -268,19 +266,10 @@ a { color: inherit; text-decoration: none; }
 }
 .board-stack-top { position: relative; }
 .board-stack-badge {
-  position: absolute; top: -10px; right: -10px; padding: 4px 6px;
+  position: absolute; top: -10px; right: 26px; padding: 4px 6px;
   font-family: var(--font-pixel); font-size: 11px; color: #fff; text-shadow: 1px 1px 0 #000;
   background: var(--wood-edge); border: 2px solid var(--wood-light); box-shadow: 2px 2px 0 #000;
 }
-/* positioned inline (fixed, viewport coords) right against the stack */
-.board-stack-fan {
-  z-index: 60; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px;
-  background: rgba(42, 25, 11, 0.92); border: 3px dashed var(--wood-light); box-shadow: 6px 6px 0 #000;
-}
-/* during a drag the covered cards must stay reachable as drop targets */
-.board-stack-fan.dragging { pointer-events: none; opacity: 0.5; }
-.board-stack-fan-card:nth-child(odd) { transform: rotate(-0.8deg); }
-.board-stack-fan-card:nth-child(even) { transform: rotate(0.8deg) translateX(4px); }
 .board-stack-actions { display: flex; gap: 6px; justify-content: flex-end; margin-top: 8px; }
 
 /* ✎: top-right corner of a card; on the board shown on hover / keyboard focus only */
@@ -303,9 +292,9 @@ a { color: inherit; text-decoration: none; }
 }
 .card-view-main .board-card-text { font-size: 19px; }
 .card-view-main .board-card-meta { font-size: 14px; }
-.card-view-main .board-stack-badge { right: 26px; }
 .card-view-sat { width: 200px; z-index: 1; }
-.card-view-sat--1 { width: 150px; }
+.card-view-sat--1 { width: 170px; }
+.card-view-sat--1 .board-stack-actions { flex-wrap: wrap; }
 .card-view-sat .board-card-text { font-size: 12px; max-height: 70px; overflow: hidden; }
 .card-view-sat--1 .board-card-text { font-size: 11px; max-height: 46px; }
 .card-view-sat:hover, .card-view-sat:focus-visible { outline: 3px dashed var(--fire-hot); outline-offset: 3px; z-index: 2; }

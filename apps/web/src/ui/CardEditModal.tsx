@@ -14,7 +14,16 @@ const status = (e: unknown) => (e as { status?: unknown } | null)?.status;
  * Edit dialog of one card: text, type, delete. Closes itself (via `onClose`) once saved or deleted, when someone
  * else deletes the card, and when voting starts (no edits while voting).
  */
-export function CardEditModal({ cardId, onClose }: { cardId: string; onClose(): void }) {
+export function CardEditModal({
+  cardId,
+  onClose,
+  onDeleted,
+}: {
+  cardId: string;
+  onClose(): void;
+  /** Called before the local delete is applied when the user deleted the card here. */
+  onDeleted?(cardId: string): void;
+}) {
   const card = useRoom((s) => s.cards[cardId]);
   const voting = useRoom((s) => s.voting);
   const [text, setText] = useState(() => card?.text ?? '');
@@ -70,10 +79,13 @@ export function CardEditModal({ cardId, onClose }: { cardId: string; onClose(): 
     selfDeleting.current = true;
     try {
       await api.deleteCard(card.id);
+      onDeleted?.(card.id);
       useRoom.getState().apply({ t: 'card_deleted', cardId: card.id });
     } catch (e) {
-      if (status(e) === 404) useRoom.getState().apply({ t: 'card_deleted', cardId: card.id });
-      else {
+      if (status(e) === 404) {
+        onDeleted?.(card.id);
+        useRoom.getState().apply({ t: 'card_deleted', cardId: card.id });
+      } else {
         selfDeleting.current = false;
         setError('Не удалось удалить карточку.');
       }

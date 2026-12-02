@@ -27,11 +27,13 @@ const mk = (id: string, type: CardType, text: string): CardDto => ({
 });
 
 const onClose = vi.fn();
+const onDeleted = vi.fn();
 
 beforeEach(() => {
   vi.mocked(api.updateCard).mockReset();
   vi.mocked(api.deleteCard).mockReset();
   onClose.mockReset();
+  onDeleted.mockReset();
   useRoom.getState().reset();
   useRoom.getState().setRoom({ id: 'r1', name: 'Ретро', createdAt: '2026-12-01T09:00:00.000Z', adminId: 'me', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false } });
   useRoom.getState().setCards([mk('c2', 'bad', 'Долгие стендапы'), mk('c3', 'idea', 'Пицца')]);
@@ -58,7 +60,7 @@ describe('CardEditModal', () => {
   it('Удалить sits in the header and deletes after confirmation', async () => {
     vi.mocked(api.deleteCard).mockResolvedValue(undefined);
     const user = userEvent.setup();
-    render(<CardEditModal cardId="c3" onClose={onClose} />);
+    render(<CardEditModal cardId="c3" onClose={onClose} onDeleted={onDeleted} />);
     const head = document.querySelector('.modal-head') as HTMLElement;
     await user.click(within(head).getByRole('button', { name: 'Удалить' }));
     const confirm = screen.getByRole('dialog', { name: 'Удалить карточку?' });
@@ -66,6 +68,7 @@ describe('CardEditModal', () => {
     await user.click(within(confirm).getByRole('button', { name: 'Удалить' }));
     expect(api.deleteCard).toHaveBeenCalledWith('c3');
     await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(onDeleted).toHaveBeenCalledWith('c3');
     expect(useRoom.getState().cards.c3).toBeUndefined();
     expect(useUi.getState().toast).toBeNull();
   });

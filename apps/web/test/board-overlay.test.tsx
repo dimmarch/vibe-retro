@@ -62,6 +62,9 @@ afterEach(() => {
 });
 
 const column = (title: string) => screen.getByRole('region', { name: title });
+/** ✎ of the board card (or stack) showing `text`. */
+const editOf = (text: string) =>
+  within(screen.getByText(text).closest('.board-viewable') as HTMLElement).getByRole('button', { name: 'Править' });
 
 describe('BoardOverlay', () => {
   it('shows three titled columns with their cards and counters', () => {
@@ -78,22 +81,15 @@ describe('BoardOverlay', () => {
     }
   });
 
-  it('enlarges a hovered card', async () => {
-    const user = userEvent.setup();
-    render(<BoardOverlay />);
-    await user.hover(screen.getByText('Пицца'));
-    const zoom = screen.getByTestId('card-zoom');
-    expect(zoom).toHaveTextContent('Пицца');
-    expect(zoom.style.transform).toBe('scale(1.6)');
-    expect(zoom.style.transformOrigin).toMatch(/^right/); // right column grows to the left
-  });
 
-  it('edits a card in place and saves it with updateCard', async () => {
+  it('✎ opens the edit modal; saving updates the card', async () => {
     const updated = { ...cards[1]!, text: 'Короткие стендапы', type: 'good' as const, updatedAt: '2026-12-01T11:00:00.000Z' };
     vi.mocked(api.updateCard).mockResolvedValue(updated);
     const user = userEvent.setup();
     render(<BoardOverlay />);
-    await user.click(screen.getByText('Долгие стендапы'));
+    await user.click(editOf('Долгие стендапы'));
+    expect(screen.getByRole('dialog', { name: 'Карточка' })).toBeInTheDocument();
+    expect(document.querySelector('.card-view')).toBeNull(); // ✎ does not open the view
     const area = screen.getByLabelText('Текст карточки');
     await user.clear(area);
     await user.type(area, 'Короткие стендапы');
@@ -105,25 +101,25 @@ describe('BoardOverlay', () => {
     expect(within(column('Хорошо')).getByText('Короткие стендапы')).toBeInTheDocument();
   });
 
-  it('deletes a card after confirmation', async () => {
+  it('deletes a card from the edit modal after confirmation', async () => {
     vi.mocked(api.deleteCard).mockResolvedValue(undefined);
     const user = userEvent.setup();
     render(<BoardOverlay />);
-    await user.click(screen.getByText('Пицца'));
+    await user.click(editOf('Пицца'));
     await user.click(screen.getByRole('button', { name: 'Удалить' }));
     const dialog = screen.getByRole('dialog', { name: 'Удалить карточку?' });
-    expect(api.deleteCard).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole('button', { name: 'Удалить' }));
 
     expect(api.deleteCard).toHaveBeenCalledWith('c3');
     await waitFor(() => expect(screen.queryByText('Пицца')).not.toBeInTheDocument());
+    expect(screen.queryByRole('dialog', { name: 'Карточка' })).not.toBeInTheDocument();
     expect(useUi.getState().toast).toBeNull();
   });
 
-  it('closes the editor with a toast when someone else deletes the card', async () => {
+  it('closes the edit modal with a toast when someone else deletes the card', async () => {
     const user = userEvent.setup();
     render(<BoardOverlay />);
-    await user.click(screen.getByText('Классный релиз'));
+    await user.click(editOf('Классный релиз'));
     expect(screen.getByLabelText('Текст карточки')).toBeInTheDocument();
 
     act(() => useRoom.getState().apply({ t: 'card_deleted', cardId: 'c1' }));
@@ -131,11 +127,14 @@ describe('BoardOverlay', () => {
     expect(useUi.getState().toast?.text).toBe('Карточку удалили');
   });
 
-  it('closes on F unless typing in the editor, and on Escape', async () => {
+  it('closes on F unless the edit modal is open, and on Escape', async () => {
     const user = userEvent.setup();
     render(<BoardOverlay />);
-    await user.click(screen.getByText('Пицца'));
+    await user.click(editOf('Пицца'));
     await user.type(screen.getByLabelText('Текст карточки'), 'f');
+    expect(useUi.getState().modal).toBe('board');
+    (document.activeElement as HTMLElement).blur();
+    await user.keyboard('f');
     expect(useUi.getState().modal).toBe('board');
     await user.click(screen.getByRole('button', { name: 'Отмена' }));
 
@@ -151,7 +150,7 @@ describe('BoardOverlay', () => {
     const onWindowKey = vi.fn();
     const user = userEvent.setup();
     render(<BoardOverlay />);
-    await user.click(screen.getByText('Пицца'));
+    await user.click(editOf('Пицца'));
     window.addEventListener('keydown', onWindowKey);
     await user.type(screen.getByLabelText('Текст карточки'), 'wasd');
     window.removeEventListener('keydown', onWindowKey);
@@ -162,19 +161,87 @@ describe('BoardOverlay', () => {
     vi.mocked(api.updateCard).mockImplementation(async (id, body) => ({ ...cards[0]!, id, ...body }) as CardDto);
     const user = userEvent.setup();
     render(<BoardOverlay />);
-    await user.click(screen.getByText('Классный релиз'));
+    await user.click(editOf('Классный релиз'));
     await user.type(screen.getByLabelText('Текст карточки'), ' и быстрый');
 
     const moved = { ...cards[0]!, type: 'bad' as const, updatedAt: '2026-12-01T11:00:00.000Z' };
     act(() => useRoom.getState().apply({ t: 'card_updated', card: moved }));
 
-    const area = within(column('Плохо')).getByLabelText('Текст карточки');
-    expect(area).toHaveValue('Классный релиз и быстрый');
-    // The type was not touched locally, so the editor follows the remote change.
+    expect(screen.getByLabelText('Текст карточки')).toHaveValue('Классный релиз и быстрый');
+    // The type was not touched locally, so the modal follows the remote change.
     const types = within(screen.getByRole('group', { name: 'Тип карточки' }));
     expect(types.getByRole('button', { name: 'Плохо' })).toHaveAttribute('aria-pressed', 'true');
     await user.click(screen.getByRole('button', { name: 'Сохранить' }));
     expect(api.updateCard).toHaveBeenCalledWith('c1', { text: 'Классный релиз и быстрый', type: 'bad' });
+  });
+
+  it('hover neither scales nor opens anything', async () => {
+    const user = userEvent.setup();
+    render(<BoardOverlay />);
+    await user.hover(screen.getByText('Пицца'));
+    expect(document.querySelector('[data-testid=card-zoom]')).toBeNull();
+    expect(document.querySelector('.board-stack-fan')).toBeNull();
+    expect(document.querySelector('.card-view')).toBeNull();
+    expect(screen.getByText('Пицца').closest('.board-card')).toHaveClass('board-viewable');
+  });
+
+  it('click opens the view; Enter on a focused card too', async () => {
+    const user = userEvent.setup();
+    render(<BoardOverlay />);
+    await user.click(screen.getByText('Пицца'));
+    expect(document.querySelector('.card-view-main')).toHaveTextContent('Пицца');
+    await user.click(screen.getByRole('button', { name: 'Закрыть просмотр' }));
+    expect(document.querySelector('.card-view')).toBeNull();
+
+    (screen.getByText('Долгие стендапы').closest('.board-card') as HTMLElement).focus();
+    await user.keyboard('{Enter}');
+    expect(document.querySelector('.card-view-main')).toHaveTextContent('Долгие стендапы');
+  });
+
+  it('✎ in the view opens the edit modal over it', async () => {
+    const user = userEvent.setup();
+    render(<BoardOverlay />);
+    await user.click(screen.getByText('Пицца'));
+    await user.click(within(document.querySelector('.card-view-main') as HTMLElement).getByRole('button', { name: 'Править' }));
+    expect(screen.getByLabelText('Текст карточки')).toHaveValue('Пицца');
+    await user.click(screen.getByRole('button', { name: 'Отмена' }));
+    expect(document.querySelector('.card-view')).not.toBeNull();
+  });
+
+  it('Esc: modal → view → board', async () => {
+    const user = userEvent.setup();
+    render(<BoardOverlay />);
+    await user.click(screen.getByText('Пицца'));
+    await user.click(within(document.querySelector('.card-view-main') as HTMLElement).getByRole('button', { name: 'Править' }));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Карточка' })).not.toBeInTheDocument();
+    expect(document.querySelector('.card-view')).not.toBeNull();
+    await user.keyboard('{Escape}');
+    expect(document.querySelector('.card-view')).toBeNull();
+    expect(useUi.getState().modal).toBe('board');
+    await user.keyboard('{Escape}');
+    expect(useUi.getState().modal).toBeNull();
+  });
+
+  it('deleting the viewed card yourself closes the view without a toast', async () => {
+    vi.mocked(api.deleteCard).mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(<BoardOverlay />);
+    await user.click(screen.getByText('Пицца'));
+    await user.click(within(document.querySelector('.card-view-main') as HTMLElement).getByRole('button', { name: 'Править' }));
+    await user.click(screen.getByRole('button', { name: 'Удалить' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Удалить карточку?' })).getByRole('button', { name: 'Удалить' }));
+    await waitFor(() => expect(document.querySelector('.card-view')).toBeNull());
+    expect(useUi.getState().toast).toBeNull();
+  });
+
+  it('the view closes with a toast when its last card is deleted', async () => {
+    const user = userEvent.setup();
+    render(<BoardOverlay />);
+    await user.click(screen.getByText('Пицца'));
+    act(() => useRoom.getState().apply({ t: 'card_deleted', cardId: 'c3' }));
+    expect(document.querySelector('.card-view')).toBeNull();
+    expect(useUi.getState().toast?.text).toBe('Карточку удалили');
   });
 
   it('handles F before scene listeners on window, so the board does not reopen', () => {
@@ -239,101 +306,71 @@ describe('BoardOverlay', () => {
       expect(within(column('Хорошо')).getByText('3')).toBeInTheDocument();
     });
 
-    it('hovering a stack shows all its cards', async () => {
+    it('clicking a stack opens its view: top in the centre, the rest around', async () => {
       const user = userEvent.setup();
       render(<BoardOverlay />);
-      await user.hover(screen.getByText('Релиз'));
-      const fan = stackEl().querySelector('.board-stack-fan') as HTMLElement;
-      expect(fan).not.toBeNull();
-      expect(within(fan).getByText('Тесты')).toBeInTheDocument();
-      expect(within(fan).getByText('Релиз')).toBeInTheDocument();
-      expect(screen.queryByTestId('card-zoom')).not.toBeInTheDocument();
-
-      await user.click(within(fan).getByText('Тесты'));
-      expect(screen.getByLabelText('Текст карточки')).toHaveValue('Тесты');
+      await user.click(screen.getByText('Релиз'));
+      expect(document.querySelector('.card-view-main')).toHaveTextContent('Релиз');
+      expect(document.querySelector('.card-view-sat')).toHaveTextContent('Тесты');
     });
+
+    it('✎ on a stack edits its top card', async () => {
+      const user = userEvent.setup();
+      render(<BoardOverlay />);
+      await user.click(within(stackEl()).getByRole('button', { name: 'Править' }));
+      expect(screen.getByLabelText('Текст карточки')).toHaveValue('Релиз');
+    });
+
+    it('view follows live changes: the centre card deleted → the top takes it; stack dissolved → the view stays on the card', async () => {
+      const user = userEvent.setup();
+      render(<BoardOverlay />);
+      await user.click(screen.getByText('Релиз'));
+      await user.click(document.querySelector('.card-view-sat') as HTMLElement); // «Тесты» to the centre
+      expect(document.querySelector('.card-view-main')).toHaveTextContent('Тесты');
+      act(() => useRoom.getState().apply({ t: 'card_deleted', cardId: 'c5' }));
+      // s1 is now just «Релиз»: a single card, still shown.
+      act(() => useRoom.getState().apply({ t: 'cards_updated', cards: [{ ...stacked[0]!, stackId: null, stackPos: null, updatedAt: '2026-12-01T11:00:00.000Z' }] }));
+      expect(document.querySelector('.card-view-main')).toHaveTextContent('Релиз');
+      expect(document.querySelector('.card-view-sat')).toBeNull();
+    });
+
+    it('Вынуть in the view calls unstackCard and applies the result', async () => {
+      asAdmin();
+      const later = '2026-12-01T11:00:00.000Z';
+      vi.mocked(api.unstackCard).mockResolvedValue([
+        { ...stacked[0]!, stackId: null, stackPos: null, updatedAt: later },
+        { ...stacked[1]!, stackId: null, stackPos: null, updatedAt: later },
+      ]);
+      const user = userEvent.setup();
+      render(<BoardOverlay />);
+      await user.click(screen.getByText('Релиз'));
+      const sat = document.querySelector('.card-view-sat') as HTMLElement;
+      await user.click(within(sat).getByRole('button', { name: 'Вынуть' }));
+      expect(api.unstackCard).toHaveBeenCalledWith('c5');
+      await waitFor(() => expect(document.querySelector('.board-stack')).toBeNull());
+      expect(document.querySelector('.card-view-main')).toHaveTextContent('Релиз');
+    });
+
+    it('Наверх in the view calls stackTop; failures show a toast', async () => {
+      asAdmin();
+      vi.mocked(api.stackTop).mockRejectedValue(new Error('boom'));
+      const user = userEvent.setup();
+      render(<BoardOverlay />);
+      await user.click(screen.getByText('Релиз'));
+      await user.click(screen.getByRole('button', { name: 'Наверх' }));
+      expect(api.stackTop).toHaveBeenCalledWith('c5');
+      await waitFor(() => expect(useUi.getState().toast?.text).toBe('Не удалось выполнить действие'));
+    });
+
 
     const rect = (top: number, bottom: number) =>
       ({ left: 20, right: 260, width: 240, top, bottom, height: bottom - top, x: 20, y: top }) as DOMRect;
 
-    it('hovering a stack does not change the column layout: the fan is a fixed overlay under the stack', async () => {
-      const user = userEvent.setup();
-      render(<BoardOverlay />);
-      const list = column('Хорошо').querySelector('.board-column-list') as HTMLElement;
-      const flow = () => Array.from(list.children);
-      const before = flow();
-      vi.spyOn(stackEl(), 'getBoundingClientRect').mockReturnValue(rect(100, 180));
-      await user.hover(screen.getByText('Релиз'));
 
-      const fan = stackEl().querySelector('.board-stack-fan') as HTMLElement;
-      expect(fan.style.position).toBe('fixed');
-      expect([fan.style.left, fan.style.top, fan.style.width]).toEqual(['20px', '180px', '240px']);
-      expect(fan.style.bottom).toBe('');
-      expect(flow()).toEqual(before);
-      // The pointer moving from the stack onto its fan stays inside the stack: the fan stays open.
-      await user.hover(within(fan).getByText('Тесты'));
-      expect(stackEl().querySelector('.board-stack-fan')).not.toBeNull();
-      await user.unhover(stackEl());
-      expect(stackEl().querySelector('.board-stack-fan')).toBeNull();
-    });
 
-    it('a stack in the lower half opens its fan upwards', async () => {
-      const user = userEvent.setup();
-      render(<BoardOverlay />);
-      vi.spyOn(stackEl(), 'getBoundingClientRect').mockReturnValue(rect(600, 680));
-      await user.hover(screen.getByText('Релиз'));
-      const fan = stackEl().querySelector('.board-stack-fan') as HTMLElement;
-      expect(fan.style.top).toBe('');
-      expect(fan.style.bottom).toBe(`${window.innerHeight - 600}px`);
-    });
 
-    it('opens the stack fan enlarged, anchored like the card zoom', async () => {
-      const user = userEvent.setup();
-      render(<BoardOverlay />);
-      vi.spyOn(stackEl(), 'getBoundingClientRect').mockReturnValue(rect(100, 180));
-      await user.hover(screen.getByText('Релиз'));
-      const fan = stackEl().querySelector('.board-stack-fan') as HTMLElement;
-      expect(fan.style.transform).toBe('scale(1.6)');
-      expect(fan.style.transformOrigin.startsWith('left')).toBe(true);
-      expect(fan.style.transformOrigin.endsWith('top')).toBe(true);
-    });
 
-    it('anchors the enlarged fan of a last-column stack to the right', async () => {
-      const user = userEvent.setup();
-      useRoom.getState().setCards([
-        inStack(mk('i1', 'idea', 'Идея А', 1), 's9', 0),
-        inStack(mk('i2', 'idea', 'Идея Б', 2), 's9', 1),
-      ]);
-      render(<BoardOverlay />);
-      vi.spyOn(stackEl(), 'getBoundingClientRect').mockReturnValue(rect(100, 180));
-      await user.hover(screen.getByText('Идея А'));
-      const fan = stackEl().querySelector('.board-stack-fan') as HTMLElement;
-      expect(fan.style.transform).toBe('scale(1.6)');
-      expect(fan.style.transformOrigin.startsWith('right')).toBe(true);
-    });
 
-    it('focusing a stack opens its fan for the keyboard', async () => {
-      const user = userEvent.setup();
-      render(<BoardOverlay />);
-      act(() => (screen.getByText('Релиз').closest('.board-card') as HTMLElement).focus());
-      const fan = stackEl().querySelector('.board-stack-fan') as HTMLElement;
-      expect(fan).not.toBeNull();
-      await user.tab(); // Tab goes into the fan, which keeps it open
-      expect(within(fan).getByText('Релиз').closest('.board-card')).toHaveFocus();
-      expect(stackEl().querySelector('.board-stack-fan')).not.toBeNull();
-    });
-
-    it('a drag lets pointer events through the fan and closes it when it ends', async () => {
-      asAdmin();
-      const user = userEvent.setup();
-      render(<BoardOverlay />);
-      await user.hover(screen.getByText('Релиз'));
-      const fanCard = screen.getByText('Тесты').closest('.board-card') as HTMLElement;
-      fireEvent.dragStart(fanCard, { dataTransfer: fakeTransfer() });
-      await waitFor(() => expect(stackEl().querySelector('.board-stack-fan')).toHaveClass('dragging'));
-      fireEvent.dragEnd(fanCard);
-      expect(stackEl().querySelector('.board-stack-fan')).toBeNull();
-    });
 
     it('admin drops a single onto a card of the same column → mergeStacks whole=true', async () => {
       asAdmin();
@@ -355,20 +392,6 @@ describe('BoardOverlay', () => {
       expect(target).not.toHaveClass('drop-target');
     });
 
-    it('admin drags a single card by its enlarged copy; the copy hides during the drag and closes at its end', async () => {
-      asAdmin();
-      const user = userEvent.setup();
-      render(<BoardOverlay />);
-      await user.hover(screen.getByText('Кофе'));
-      const zoom = screen.getByTestId('card-zoom');
-      expect(zoom).toHaveAttribute('draggable', 'true');
-      const dt = fakeTransfer();
-      fireEvent.dragStart(zoom, { dataTransfer: dt });
-      expect(JSON.parse(dt.data[MIME]!)).toEqual({ cardId: 'c4', type: 'good', whole: true });
-      await waitFor(() => expect(screen.getByTestId('card-zoom')).toHaveClass('dragging'));
-      fireEvent.dragEnd(screen.getByTestId('card-zoom'));
-      expect(screen.queryByTestId('card-zoom')).not.toBeInTheDocument();
-    });
 
     it('dragging the closed stack pile sends whole=true with the top card', () => {
       asAdmin();
@@ -379,31 +402,6 @@ describe('BoardOverlay', () => {
       expect(JSON.parse(dt.data[MIME]!)).toEqual({ cardId: 'c1', type: 'good', whole: true });
     });
 
-    it('dragging a card out of the fan sends whole=false', async () => {
-      asAdmin();
-      vi.mocked(api.mergeStacks).mockResolvedValue([]);
-      const user = userEvent.setup();
-      render(<BoardOverlay />);
-      await user.hover(screen.getByText('Релиз'));
-      const fanCard = screen.getByText('Тесты').closest('.board-card') as HTMLElement;
-      expect(fanCard).toHaveAttribute('draggable', 'true');
-      const dt = fakeTransfer();
-      fireEvent.dragStart(fanCard, { dataTransfer: dt });
-      expect(JSON.parse(dt.data[MIME]!)).toEqual({ cardId: 'c5', type: 'good', whole: false });
-
-      // Not onto its own stack…
-      fireEvent.dragOver(stackEl(), { dataTransfer: dt });
-      expect(stackEl()).not.toHaveClass('drop-target');
-      fireEvent.drop(stackEl(), { dataTransfer: dt });
-      expect(api.mergeStacks).not.toHaveBeenCalled();
-
-      // …but onto a single of the same column.
-      const single = screen.getByText('Кофе').closest('.board-card') as HTMLElement;
-      fireEvent.dragOver(single, { dataTransfer: dt });
-      expect(single).toHaveClass('drop-target');
-      fireEvent.drop(single, { dataTransfer: dt });
-      expect(api.mergeStacks).toHaveBeenCalledWith('r1', { sourceId: 'c5', targetId: 'c4', whole: false });
-    });
 
     it('drop onto another column does nothing', () => {
       asAdmin();
@@ -429,54 +427,20 @@ describe('BoardOverlay', () => {
       await waitFor(() => expect(useUi.getState().toast?.text).toBe('Не удалось объединить карточки'));
     });
 
-    it('non-admin cards are not draggable and the fan has no Вынуть/Наверх', async () => {
+    it('non-admin cards are not draggable and the view has no Вынуть/Наверх', async () => {
       const user = userEvent.setup();
       render(<BoardOverlay />);
       expect(screen.getByText('Кофе').closest('.board-card')).not.toHaveAttribute('draggable', 'true');
       expect(screen.getByText('Релиз').closest('.board-card')).not.toHaveAttribute('draggable', 'true');
-      await user.hover(screen.getByText('Релиз'));
-      const fan = stackEl().querySelector('.board-stack-fan') as HTMLElement;
-      for (const el of fan.querySelectorAll('.board-card')) expect(el).not.toHaveAttribute('draggable', 'true');
-      expect(within(fan).queryByRole('button', { name: 'Вынуть' })).not.toBeInTheDocument();
-      expect(within(fan).queryByRole('button', { name: 'Наверх' })).not.toBeInTheDocument();
+      await user.click(screen.getByText('Релиз'));
+      expect(screen.queryByRole('button', { name: 'Вынуть' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Наверх' })).not.toBeInTheDocument();
     });
 
-    it('Вынуть calls unstackCard and applies the result', async () => {
-      asAdmin();
-      const later = '2026-12-01T11:00:00.000Z';
-      vi.mocked(api.unstackCard).mockResolvedValue([
-        { ...stacked[0]!, stackId: null, stackPos: null, updatedAt: later },
-        { ...stacked[1]!, stackId: null, stackPos: null, updatedAt: later },
-      ]);
-      const user = userEvent.setup();
-      render(<BoardOverlay />);
-      await user.hover(screen.getByText('Релиз'));
-      const fan = stackEl().querySelector('.board-stack-fan') as HTMLElement;
-      // The top card has no «Наверх».
-      expect(within(fan).getAllByRole('button', { name: 'Наверх' })).toHaveLength(1);
-      const tests = screen.getByText('Тесты').closest('.board-card') as HTMLElement;
-      await user.click(within(tests).getByRole('button', { name: 'Вынуть' }));
 
-      expect(api.unstackCard).toHaveBeenCalledWith('c5');
-      await waitFor(() => expect(document.querySelector('.board-stack')).toBeNull());
-      expect(screen.getByText('Тесты')).toBeInTheDocument();
-      expect(screen.queryByLabelText('Текст карточки')).not.toBeInTheDocument(); // the button does not open the editor
-    });
-
-    it('Наверх calls stackTop; failures show a toast', async () => {
-      asAdmin();
-      vi.mocked(api.stackTop).mockRejectedValue(new Error('boom'));
-      const user = userEvent.setup();
-      render(<BoardOverlay />);
-      await user.hover(screen.getByText('Релиз'));
-      await user.click(screen.getByRole('button', { name: 'Наверх' }));
-      expect(api.stackTop).toHaveBeenCalledWith('c5');
-      await waitFor(() => expect(useUi.getState().toast?.text).toBe('Не удалось выполнить действие'));
-    });
   });
 
   describe('voting', () => {
-    const LOCK = 'Во время голосования карточку с голосами может менять только админ';
     const setup = (patch: Partial<ReturnType<typeof useRoom.getState>>, list: CardDto[] = cards) => {
       useRoom.getState().reset();
       useRoom.getState().setRoom({ id: 'r1', name: 'Ретро', createdAt: '2026-12-01T09:00:00.000Z', adminId: 'boss', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false } });
@@ -505,7 +469,7 @@ describe('BoardOverlay', () => {
       expect(api.setVoting).toHaveBeenCalledWith('r1', { sortByVotes: false });
     });
 
-    it('shows pins and votes for the top card of a unit', async () => {
+    it('shows pins and votes for the top card of a unit; the stepper does not open the view', async () => {
       setup({ voting: true, pins: 2 });
       vi.mocked(api.vote).mockResolvedValue({ pins: 1, votes: 1, myVotes: {} });
       const user = userEvent.setup();
@@ -515,46 +479,20 @@ describe('BoardOverlay', () => {
       await user.click(btns);
       expect(api.vote).toHaveBeenCalledWith('c1');
       await waitFor(() => expect(screen.getByText('Булавок: 1')).toBeInTheDocument());
-      expect(screen.queryByLabelText('Текст карточки')).not.toBeInTheDocument();
+      expect(document.querySelector('.card-view')).toBeNull();
     });
 
-    it('votes from the enlarged card without opening the editor', async () => {
-      setup({ voting: true, pins: 2 });
-      vi.mocked(api.vote).mockResolvedValue({ pins: 1, votes: 1, myVotes: {} });
-      const user = userEvent.setup();
-      render(<BoardOverlay />);
-      await user.hover(screen.getByText('Пицца'));
-      const zoom = screen.getByTestId('card-zoom');
-      // A visual duplicate for the pointer: hidden from assistive tech, its button out of the tab order.
-      expect(zoom).toHaveAttribute('aria-hidden', 'true');
-      const btn = within(zoom).getByRole('button', { name: 'Проголосовать', hidden: true });
-      expect(btn).toHaveAttribute('tabindex', '-1');
-      await user.click(btn);
-      expect(api.vote).toHaveBeenCalledWith('c3');
-      expect(screen.queryByLabelText('Текст карточки')).not.toBeInTheDocument();
-    });
-
-    it('keeps the enlarged card while the pointer is on it, closes it when the pointer leaves', async () => {
+    it('no ✎ while voting, on the board and in the view', async () => {
       setup({ voting: true, pins: 2 });
       const user = userEvent.setup();
       render(<BoardOverlay />);
-      await user.hover(screen.getByText('Пицца'));
-      const zoom = screen.getByTestId('card-zoom');
-      await user.hover(zoom);
-      expect(screen.getByTestId('card-zoom')).toBeInTheDocument();
-      await user.unhover(zoom);
-      await waitFor(() => expect(screen.queryByTestId('card-zoom')).not.toBeInTheDocument());
+      expect(screen.queryAllByRole('button', { name: 'Править' })).toHaveLength(0);
+      await user.click(screen.getByText('Пицца'));
+      expect(screen.queryAllByRole('button', { name: 'Править' })).toHaveLength(0);
     });
 
-    it('clicking the enlarged card opens its editor', async () => {
-      setup({ voting: true, pins: 2 });
-      const user = userEvent.setup();
-      render(<BoardOverlay />);
-      await user.hover(screen.getByText('Пицца'));
-      await user.click(within(screen.getByTestId('card-zoom')).getByText('Пицца'));
-      expect(screen.getByLabelText('Текст карточки')).toHaveValue('Пицца');
-      expect(screen.queryByTestId('card-zoom')).not.toBeInTheDocument();
-    });
+
+
 
     it('before the box is taken the card shows a hint instead of the vote button', () => {
       setup({ voting: true, pins: null });
@@ -611,20 +549,6 @@ describe('BoardOverlay', () => {
         expect(within(other).getByRole('button', { name: 'Забрать булавку' })).toBeDisabled();
       });
 
-      it('fan marks only the cards holding my vote and shows their own pins', async () => {
-        setup({ voting: true, pins: 1, myVotes: { b: 1 } }, stacked());
-        const user = userEvent.setup();
-        render(<BoardOverlay />);
-        await user.hover(screen.getByText('A'));
-        const fan = document.querySelector('.board-stack-fan') as HTMLElement;
-        const fa = within(fan).getByText('A').closest('.board-card')!;
-        const fb = within(fan).getByText('B').closest('.board-card')!;
-        expect(fb).toHaveClass('board-card--mine');
-        expect(fa).not.toHaveClass('board-card--mine');
-        expect(within(fa as HTMLElement).getByLabelText('Голосов: 2')).toBeInTheDocument();
-        expect(within(fb as HTMLElement).getByLabelText('Голосов: 1')).toBeInTheDocument();
-        expect(within(fan).queryByLabelText(/Моих булавок/)).not.toBeInTheDocument();
-      });
 
       it('«Забрать булавку» retracts on the top card', async () => {
         setup({ voting: true, pins: 1, myVotes: { b: 1 } }, stacked());
@@ -636,7 +560,7 @@ describe('BoardOverlay', () => {
         expect(api.retractVote).toHaveBeenCalledWith('a');
         await waitFor(() => expect(screen.getByText('Булавок: 2')).toBeInTheDocument());
         expect(useRoom.getState().myVotes).toEqual({});
-        expect(screen.queryByLabelText('Текст карточки')).not.toBeInTheDocument();
+        expect(document.querySelector('.card-view')).toBeNull();
       });
 
       it('no «Забрать булавку» outside voting', () => {
@@ -651,7 +575,6 @@ describe('BoardOverlay', () => {
         const user = userEvent.setup();
         render(<BoardOverlay />);
         const retractC = () =>
-          // The card itself (the pointer on it also opens its aria-hidden enlarged copy).
           within(screen.getAllByText('C')[0]!.closest('.board-card') as HTMLElement).getByRole('button', { name: 'Забрать булавку' });
         await user.click(retractC());
         await waitFor(() => expect(useUi.getState().toast?.text).toBe('Голосование не идёт'));
@@ -660,20 +583,6 @@ describe('BoardOverlay', () => {
         await waitFor(() => expect(useUi.getState().toast?.text).toBe('Не удалось забрать булавку'));
       });
 
-      it('the enlarged copy has the mark and «Забрать булавку» too', async () => {
-        setup({ voting: true, pins: 1, myVotes: { c: 1 } }, stacked());
-        vi.mocked(api.retractVote).mockResolvedValue({ pins: 2, votes: 0, myVotes: {} });
-        const user = userEvent.setup();
-        render(<BoardOverlay />);
-        await user.hover(screen.getByText('C'));
-        const zoom = screen.getByTestId('card-zoom');
-        expect(zoom).toHaveClass('board-card--mine');
-        expect(within(zoom).getByLabelText('Моих булавок: 1')).toBeInTheDocument();
-        const btn = within(zoom).getByRole('button', { name: 'Забрать булавку', hidden: true });
-        expect(btn).toHaveAttribute('tabindex', '-1');
-        await user.click(btn);
-        expect(api.retractVote).toHaveBeenCalledWith('c');
-      });
 
       it('oneVotePerCard: vote button disabled with «Вы уже проголосовали» on my units only', () => {
         setup(
@@ -754,27 +663,6 @@ describe('BoardOverlay', () => {
       expect(texts).toEqual(['Вторая', 'Первая']);
     });
 
-    it('non-admin cannot delete or retype a voted card while voting', async () => {
-      setup({ voting: true, pins: 1 }, [{ ...mk('a', 'good', 'A', 1), votes: 2 }, mk('b', 'good', 'B', 2)]);
-      const user = userEvent.setup();
-      render(<BoardOverlay />);
-      await user.click(screen.getByText('A'));
-      const del = screen.getByRole('button', { name: 'Удалить' });
-      expect(del).toBeDisabled();
-      expect(del).toHaveAttribute('title', LOCK);
-      const types = within(screen.getByRole('group', { name: 'Тип карточки' }));
-      expect(types.getByRole('button', { name: 'Плохо' })).toBeDisabled();
-      await user.click(screen.getByRole('button', { name: 'Отмена' }));
-      await user.click(screen.getByText('B'));
-      expect(screen.getByRole('button', { name: 'Удалить' })).toBeEnabled();
-    });
 
-    it('admin can still delete a voted card while voting', async () => {
-      setup({ adminId: 'me', voting: true, pins: 1 }, [{ ...mk('a', 'good', 'A', 1), votes: 2 }]);
-      const user = userEvent.setup();
-      render(<BoardOverlay />);
-      await user.click(screen.getByText('A'));
-      expect(screen.getByRole('button', { name: 'Удалить' })).toBeEnabled();
-    });
   });
 });

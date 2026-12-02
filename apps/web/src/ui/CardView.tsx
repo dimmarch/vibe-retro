@@ -9,12 +9,15 @@ import { ringLayout, type RingSlot } from './cardViewLayout';
 /** Board size used before (or without) a layout measurement, px. */
 const FALLBACK = { w: 1350, h: 680 };
 
-/** Ellipse radii, px, of the two rings for a board of `w`×`h`: the cards stay inside it. */
+/**
+ * Ellipse radii, px, of the rings for a board of `w`×`h`. The outer ring hugs the board's edge (half a satellite
+ * in from it); the inner one sits between it and the main card with room for a satellite on either side.
+ */
 function radii(w: number, h: number, outer: boolean) {
-  if (!outer) return [{ rx: Math.min(330, w / 2 - 130), ry: Math.min(200, h / 2 - 80) }];
+  if (!outer) return [{ rx: Math.min(0.3 * w, w / 2 - 110), ry: Math.min(0.3 * h, h / 2 - 70) }];
   return [
-    { rx: Math.min(300, w / 2 - 260), ry: Math.min(170, h / 2 - 160) },
-    { rx: w / 2 - 100, ry: h / 2 - 70 },
+    { rx: 0.28 * w, ry: 0.27 * h },
+    { rx: w / 2 - 90, ry: h / 2 - 55 },
   ];
 }
 
