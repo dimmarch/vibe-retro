@@ -8,3 +8,5 @@ uploads/
 *.tsbuildinfo
 test-results/
 playwright-report/
+.claude/worktrees/
+docs/

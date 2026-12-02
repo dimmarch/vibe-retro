@@ -22,8 +22,7 @@ import { CAMP_PACKS, decorLayout, type DecorKind } from './layout';
 import { makeLogEndTexture, makePixelTexture, type PixelKind } from './textures';
 
 /*
- * Clearing props, ported from docs/superpowers/specs/assets/2026-12-01-camp-decor-mockup.html
- * (clothesline: …-mockup-v1.html). Each prop is built in its local frame (see DECOR_DEFS in
+ * Clearing props. Each prop is built in its local frame (see DECOR_DEFS in
  * ./layout): origin on the ground, local +z towards the fire, local x along the tangent.
  */
 
