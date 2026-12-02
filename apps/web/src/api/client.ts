@@ -78,7 +78,7 @@ export const api = {
     return request<{ ref: string }>('/api/uploads/photo', { method: 'POST', body: form });
   },
   galleryPhotos: () => request<{ photos: GalleryPhotoDto[] }>('/api/photos'),
-  deletePhoto: (ref: string) => request<void>(`/api/photos/${ref}`, { method: 'DELETE' }),
+  deletePhoto: (ref: string) => request<void>(`/api/photos/${encodeURIComponent(ref)}`, { method: 'DELETE' }),
   presetPhotos: () => request<{ ids: string[] }>('/api/presets/photos'),
   createRoom: (name: string, settings?: Partial<RoomSettings>) =>
     request<RoomDto>('/api/rooms', { method: 'POST', json: { name, settings } }),

@@ -13,6 +13,6 @@ END $$;
 --> statement-breakpoint
 INSERT INTO "photos" ("ref", "author_id", "created_at")
 SELECT DISTINCT ON ("avatar_ref") "avatar_ref", "id", "updated_at"
-FROM "users" WHERE "avatar_kind" = 'upload'
-ORDER BY "avatar_ref", "created_at" ASC
+FROM "users" WHERE "avatar_kind" = 'upload' AND "avatar_ref" ~ '^[0-9a-f-]{36}\.webp$'
+ORDER BY "avatar_ref", "created_at" ASC, "id" ASC
 ON CONFLICT DO NOTHING;

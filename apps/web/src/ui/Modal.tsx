@@ -12,7 +12,8 @@ export function Modal({ open, onClose, title, children, className = '' }: Props)
     if (!open) return;
     openStack.push(token);
     return () => {
-      openStack.splice(openStack.indexOf(token), 1);
+      const i = openStack.indexOf(token);
+      if (i >= 0) openStack.splice(i, 1);
     };
   }, [open, token]);
   useEffect(() => {

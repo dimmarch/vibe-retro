@@ -77,6 +77,29 @@ describe('photo gallery publication', () => {
     expect(row).toMatchObject({ name: 'Ваня', avatarKind: 'preset' });
   });
 
+  describe('a ref outside the uploads dir', () => {
+    const evil = '../package.json';
+    // The traversal target exists, so only the ref shape check stands between it and the gallery.
+    beforeAll(() => fs.writeFileSync(path.join(config.uploadsDir, evil), '{}'));
+
+    it('is rejected on create with no user and no photo', async () => {
+      const name = `Обход ${randomUUID().slice(0, 8)}`;
+      const res = await create(upload(evil), name);
+      expect(res.statusCode).toBe(400);
+      expect(await db.select().from(users).where(eq(users.name, name))).toEqual([]);
+      expect(await photoRow(evil)).toBeUndefined();
+    });
+
+    it('is rejected on profile update and keeps the profile', async () => {
+      const id = await createUser();
+      const res = await patch(id, { name: 'Другое', avatar: upload(evil) });
+      expect(res.statusCode).toBe(400);
+      const [row] = await db.select().from(users).where(eq(users.id, id));
+      expect(row).toMatchObject({ name: 'Ваня', avatarKind: 'preset', avatarRef: 'human-1' });
+      expect(await photoRow(evil)).toBeUndefined();
+    });
+  });
+
   it('keeps the first author when another user saves the same photo', async () => {
     const ref = uploadFile();
     const first = await createUser(upload(ref));
