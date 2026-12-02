@@ -14,6 +14,7 @@ import {
 } from 'three';
 import { PALETTE, type ColorId, type Held, type Outfit } from '@campfire/shared';
 import { makeNameTexture, makePixelTexture, nameFontReady, shadeHex, type PixelKind } from './textures';
+import { markerSkin } from './faceSkin';
 import { ARM, HAIR_HEX, HEAD, LEG, NECK_Y, SKIN_HEX, TORSO } from './body';
 import { BodyGear, HeadGear } from './Gear';
 import { PinMesh } from './Pin';
@@ -61,30 +62,43 @@ function lambert(kind: PixelKind, hex: string): MeshLambertMaterial {
 
 const colorHex = (id: ColorId): string => PALETTE.find((c) => c.id === id)?.hex ?? '#888888';
 
-// Presets are transparent PNGs: flatten them onto skin so the face box stays opaque.
-function onSkin(raw: Texture): Texture {
+// Face images may be transparent: flatten them onto skin so the face box stays opaque.
+// Preset faces also give the body its skin tone (their bottom-left marker pixel).
+type FaceLook = { texture: Texture | null; skinHex: string };
+const NO_FACE: FaceLook = { texture: null, skinHex: SKIN_HEX };
+
+function onSkin(raw: Texture, url: string): FaceLook {
   const img = raw.image as HTMLImageElement;
   const canvas = document.createElement('canvas');
   canvas.width = img.naturalWidth || img.width;
   canvas.height = img.naturalHeight || img.height;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return raw;
+  if (!ctx) return { texture: raw, skinHex: SKIN_HEX };
   ctx.fillStyle = SKIN_HEX;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(img, 0, 0);
+  const skinHex = markerSkin(url, () => {
+    try {
+      const d = ctx.getImageData(0, canvas.height - 1, 1, 1).data;
+      return [d[0]!, d[1]!, d[2]!];
+    } catch {
+      return null;
+    }
+  });
   raw.dispose();
-  return new CanvasTexture(canvas);
+  return { texture: new CanvasTexture(canvas), skinHex };
 }
 
-function useFaceTexture(url: string | null): Texture | null {
-  const [texture, setTexture] = useState<Texture | null>(null);
+function useFaceTexture(url: string | null): FaceLook {
+  const [look, setLook] = useState<FaceLook>(NO_FACE);
   useEffect(() => {
-    setTexture(null);
+    setLook(NO_FACE);
     if (!url) return;
     let cancelled = false;
     let loaded: Texture | null = null;
     new TextureLoader().load(url, (raw) => {
-      const t = onSkin(raw);
+      const { texture: t, skinHex } = onSkin(raw, url);
+      if (!t) return;
       if (cancelled) {
         t.dispose();
         return;
@@ -95,14 +109,14 @@ function useFaceTexture(url: string | null): Texture | null {
       t.colorSpace = SRGBColorSpace;
       t.needsUpdate = true;
       loaded = t;
-      setTexture(t);
+      setLook({ texture: t, skinHex });
     });
     return () => {
       cancelled = true;
       loaded?.dispose();
     };
   }, [url]);
-  return texture;
+  return look;
 }
 
 // Canvas text does not wait for web fonts: rebuild the name plate once the font has loaded.
@@ -172,7 +186,8 @@ export function Character({
   // Under a blanket the hood is tucked away (it would poke through the blanket's back); neck wraps follow this.
   const hood = outfit.top === 'hoodie' && gear.shoulders !== 'blanket';
 
-  const skin = lambert('skin', SKIN_HEX);
+  const { texture: faceTexture, skinHex } = useFaceTexture(avatarUrl);
+  const skin = lambert('skin', skinHex);
   const hair = lambert('hair', HAIR_HEX);
 
   const look = useMemo(() => {
@@ -193,7 +208,6 @@ export function Character({
     };
   }, [outfit.top, outfit.topColor, outfit.bottom, outfit.bottomColor, skin]);
 
-  const faceTexture = useFaceTexture(avatarUrl);
   const face = useMemo(
     () =>
       faceTexture
