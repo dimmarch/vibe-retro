@@ -65,6 +65,16 @@ const GEAR: Rect[] = [
   [12, 12, 2, 2],
 ];
 
+/** Sliders: three bars with knobs — "room settings". */
+const SETTINGS: Rect[] = [
+  [1, 3, 14, 2],
+  [10, 1, 3, 6],
+  [1, 7, 14, 2],
+  [3, 5, 3, 6],
+  [1, 11, 14, 2],
+  [8, 9, 3, 6],
+];
+
 /** Two overlapping sheets: "copy". */
 const COPY: Rect[] = [
   [1, 1, 9, 2],
@@ -80,4 +90,5 @@ const COPY: Rect[] = [
 export const SoundOnIcon = () => <PixelIcon rects={SOUND_ON} />;
 export const SoundOffIcon = () => <PixelIcon rects={SOUND_OFF} />;
 export const GearIcon = () => <PixelIcon rects={GEAR} />;
+export const SettingsIcon = () => <PixelIcon rects={SETTINGS} />;
 export const CopyIcon = () => <PixelIcon rects={COPY} />;

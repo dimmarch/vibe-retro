@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { CardType } from '@campfire/shared';
 import type { Interaction } from '../scene/interaction';
 
-export type ModalKind = 'intro' | 'card' | 'board' | 'confirm' | 'replaced' | 'banned';
+export type ModalKind = 'intro' | 'card' | 'board' | 'confirm' | 'replaced' | 'banned' | 'settings';
 
 export const HINTS_KEY = 'campfire.hintsHidden';
 

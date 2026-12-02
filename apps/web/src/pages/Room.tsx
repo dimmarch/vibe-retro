@@ -20,6 +20,7 @@ import { CardModal } from '../ui/CardModal';
 import { ControlsHint } from '../ui/ControlsHint';
 import { Hud } from '../ui/Hud';
 import { IntroModal } from '../ui/IntroModal';
+import { RoomSettingsModal } from '../ui/RoomSettingsModal';
 import { Panel } from '../ui/Panel';
 
 /** Pause before reconnecting when a 4404 turned out to be transient (room and user both still exist). */
@@ -142,6 +143,7 @@ function RoomScene({ room, onRoomGone }: { room: RoomDto; onRoomGone(): void }) 
         onClose={ready ? closeModal : undefined}
       />
       {ready && <CardModal />}
+      {ready && <RoomSettingsModal roomId={room.id} />}
       {ready && <BoardOverlay />}
     </>
   );

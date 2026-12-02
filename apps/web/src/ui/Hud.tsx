@@ -12,7 +12,8 @@ import { ExportMenu } from './ExportMenu';
 import { Modal } from './Modal';
 import { Panel } from './Panel';
 import { shareUrl } from '../runtimeConfig';
-import { CopyIcon, GearIcon, SoundOffIcon, SoundOnIcon } from './HudIcons';
+import { GrantPinsDialog } from './GrantPinsDialog';
+import { CopyIcon, GearIcon, SettingsIcon, SoundOffIcon, SoundOnIcon } from './HudIcons';
 
 const TOAST_MS = 2500;
 
@@ -90,6 +91,17 @@ export function Hud({ onSitAuto, onStand, onReconnect }: Props) {
         >
           <GearIcon />
         </Button>
+        {isAdmin && (
+          <Button
+            className="hud-icon-btn"
+            onMouseDown={noFocus}
+            aria-label="Настройки комнаты"
+            title="Настройки комнаты"
+            onClick={() => openModal('settings')}
+          >
+            <SettingsIcon />
+          </Button>
+        )}
         <Button
           className="hud-icon-btn"
           onMouseDown={noFocus}
@@ -176,12 +188,13 @@ function BanModal({ open, until, onRetry }: { open: boolean; until: string | nul
   );
 }
 
-type Pending = { kind: 'ban' | 'admin'; userId: string; name: string };
+type Pending = { kind: 'ban' | 'admin' | 'grant'; userId: string; name: string };
 
 const failed = () => useUi.getState().showToast('Не удалось выполнить действие');
 
 const MENU_ITEMS: { kind: Pending['kind']; label: string }[] = [
   { kind: 'admin', label: 'Сделать админом' },
+  { kind: 'grant', label: 'Выдать булавки…' },
   { kind: 'ban', label: 'Удалить на 10 мин' },
 ];
 
@@ -249,7 +262,7 @@ function Participants() {
     const p = pending;
     setPending(null);
     const roomId = useRoom.getState().room?.id;
-    if (!p || !roomId) return;
+    if (!p || !roomId || p.kind === 'grant') return;
     (p.kind === 'ban' ? api.banUser(roomId, p.userId) : api.setAdmin(roomId, p.userId)).catch(failed);
   };
   const unban = (userId: string) => {
@@ -335,8 +348,16 @@ function Participants() {
           </section>
         )}
       </div>
+      {showPending?.kind === 'grant' && (
+        <GrantPinsDialog
+          roomId={useRoom.getState().room?.id ?? ''}
+          userId={showPending.userId}
+          name={showPending.name}
+          onClose={() => setPending(null)}
+        />
+      )}
       <ConfirmDialog
-        open={showPending !== null}
+        open={showPending !== null && showPending.kind !== 'grant'}
         title={
           showPending?.kind === 'admin'
             ? `Сделать ${showPending.name} админом? Вы потеряете права админа.`

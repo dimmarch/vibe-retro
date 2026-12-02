@@ -253,3 +253,65 @@ describe('Hud hotbar', () => {
     expect(bar).toHaveTextContent('1234');
   });
 });
+
+describe('Hud admin settings and pin grants', () => {
+  const other = { ...me(null), user: { ...me(null).user, id: 'b', name: 'Боря' } };
+  const setupAdmin = (adminId: string, extra: Record<string, unknown> = {}) => {
+    useRoom.setState({
+      room: { id: 'r', name: 'R', createdAt: '', adminId, voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false } },
+      selfId: 'me',
+      adminId,
+      participants: { me: me(null), b: other },
+      seats: {},
+      ...extra,
+    });
+    render(<Hud onSitAuto={vi.fn()} onStand={vi.fn()} onReconnect={vi.fn()} />);
+  };
+
+  it('shows the room settings gear only to the admin and opens the settings modal', async () => {
+    setupAdmin('me');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Настройки комнаты' }));
+    expect(useUi.getState().modal).toBe('settings');
+  });
+
+  it('hides the gear from non-admins', () => {
+    setupAdmin('b');
+    expect(screen.queryByRole('button', { name: 'Настройки комнаты' })).toBeNull();
+  });
+
+  it('grants pins from the participant menu, also for an offline participant', async () => {
+    const grant = vi.spyOn(api, 'grantPins').mockResolvedValue({ pins: 5 });
+    setupAdmin('me', { participants: { me: me(null), b: { ...other, connected: false } } });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Боря' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Выдать булавки…' }));
+    const input = screen.getByRole('spinbutton');
+    expect(input).toHaveValue(1);
+    await user.clear(input);
+    await user.type(input, '2');
+    await user.click(screen.getByRole('button', { name: 'Выдать' }));
+    expect(grant).toHaveBeenCalledWith('r', 'b', 2);
+    await vi.waitFor(() => expect(useUi.getState().toast?.text).toBe('Выдано Боря: +2'));
+  });
+
+  it('shows the server message when the grant fails', async () => {
+    const { ApiError } = await import('../src/api/client');
+    vi.spyOn(api, 'grantPins').mockRejectedValue(new ApiError(400, 'Слишком много'));
+    setupAdmin('me');
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Боря' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Выдать булавки…' }));
+    await user.click(screen.getByRole('button', { name: 'Выдать' }));
+    await vi.waitFor(() => expect(useUi.getState().toast?.text).toBe('Слишком много'));
+  });
+
+  it('drops the grant dialog when the target leaves', async () => {
+    setupAdmin('me');
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Боря' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Выдать булавки…' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    act(() => useRoom.setState({ participants: { me: me(null) } }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
