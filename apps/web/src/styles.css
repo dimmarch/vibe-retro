@@ -118,7 +118,10 @@ a { color: inherit; text-decoration: none; }
   color: #000;
   box-shadow: inset 3px 3px 0 var(--ember), 3px 3px 0 #000;
 }
-.hud-top-left { position: fixed; left: 16px; top: 16px; z-index: 3; }
+.hud-top-left { position: fixed; left: 16px; top: 16px; z-index: 3; display: flex; align-items: stretch; gap: 10px; }
+/* Square-ish icon plates right of the title panel, each its own button, as tall as the panel. */
+.hud-icon-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0 10px; }
+.hud-icon-btn .pixel-icon { display: block; }
 .hud-participants { position: fixed; right: 16px; top: 16px; z-index: 3; padding: 8px 10px; max-height: 50vh; overflow-y: auto; }
 .hud-participants ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .hud-participants li { display: flex; align-items: center; gap: 8px; font-size: 13px; }
@@ -126,8 +129,9 @@ a { color: inherit; text-decoration: none; }
 .hud-participants img { width: 24px; height: 24px; border: 2px solid var(--wood-edge); background: #e0a878; object-fit: cover; }
 .hud-actions {
   position: fixed; right: 16px; bottom: 16px; z-index: 3;
-  display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; max-width: 60vw;
+  display: flex; flex-direction: column; align-items: stretch; gap: 10px;
 }
+.hud-actions .export-menu > .btn { width: 100%; }
 .hud-actions .btn { font-size: 10px; padding: 10px 12px; }
 .hud-status, .toast {
   position: fixed; left: 50%; transform: translateX(-50%); z-index: 4; pointer-events: none;
@@ -135,7 +139,7 @@ a { color: inherit; text-decoration: none; }
   background: rgba(42, 25, 11, 0.85); border: 3px solid var(--wood-edge); box-shadow: var(--shadow); padding: 8px 14px;
 }
 .hud-status { top: 16px; color: var(--fire-hot); }
-.toast { bottom: 150px; z-index: 150; }
+.toast { bottom: 90px; z-index: 150; }
 
 /* ---- first-person HUD: crosshair, F prompt, controls hints ---- */
 .crosshair { position: fixed; left: 50%; top: 50%; z-index: 2; pointer-events: none; }
@@ -258,7 +262,7 @@ a { color: inherit; text-decoration: none; }
 /* ---- export dropdown ---- */
 .export-menu { position: relative; }
 .export-dropdown {
-  position: absolute; right: 0; bottom: calc(100% + 10px); padding: 10px;
+  position: absolute; right: calc(100% + 10px); bottom: 0; padding: 10px;
   display: flex; flex-direction: column; gap: 8px; white-space: nowrap;
 }
 .export-dropdown .btn { display: block; text-align: left; }
@@ -278,8 +282,8 @@ a { color: inherit; text-decoration: none; }
 .hud-bans small { opacity: 0.7; }
 
 /* ---- inventory hotbar ---- */
-/* hotbar sits above the HUD action row (one row ~40px at 16px bottom); .hud-actions may wrap on narrow screens */
-.hotbar { position: fixed; left: 50%; bottom: 76px; transform: translateX(-50%); z-index: 3; display: flex; gap: 6px; }
+/* hotbar at the bottom centre; the HUD actions are a column at the right edge */
+.hotbar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 3; display: flex; gap: 6px; }
 .hotbar-slot {
   position: relative; width: 56px; height: 56px; display: flex; align-items: center; justify-content: center;
   background: rgba(42, 25, 11, 0.85); border: 3px solid var(--wood-edge); box-shadow: var(--shadow); cursor: pointer; padding: 0;
@@ -290,12 +294,3 @@ a { color: inherit; text-decoration: none; }
 .board-vote { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; }
 .board-vote-count { font-family: var(--font-pixel); color: #fff; text-shadow: 1px 1px 0 #000; }
 
-/* narrow screens: action row wraps to 2-3 rows, lift hotbar and toast higher */
-@media (max-width: 1100px) {
-  .hotbar { bottom: 124px; }
-  .toast { bottom: 198px; }
-}
-@media (max-width: 640px) {
-  .hotbar { bottom: 176px; }
-  .toast { bottom: 250px; }
-}

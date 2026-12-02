@@ -7,7 +7,7 @@ import { useRoom } from '../src/state/room';
 import { useUi } from '../src/state/ui';
 import { api } from '../src/api/client';
 
-vi.mock('../src/ui/ExportMenu', () => ({ ExportMenu: () => null }));
+vi.mock('../src/ui/ExportMenu', () => ({ ExportMenu: () => <div data-testid="export-menu" /> }));
 
 const initialUi = useUi.getState();
 const outfit = { top: 'tshirt', topColor: 'red', bottom: 'pants', bottomColor: 'blue' } as const;
@@ -65,16 +65,51 @@ describe('Hud seat button', () => {
   });
 });
 
-describe('Hud sound toggle', () => {
-  it('"Звук" reflects soundOn via aria-pressed and toggles the store', async () => {
+describe('Hud title icon buttons', () => {
+  it('sound icon reflects soundOn via aria-pressed and its label, and toggles the store', () => {
     setup({});
-    const btn = screen.getByRole('button', { name: 'Звук' });
+    const btn = screen.getByRole('button', { name: 'Выключить звук' });
     expect(btn).toHaveAttribute('aria-pressed', 'true');
-    expect(btn).toHaveAttribute('title', 'Выключить звук');
     act(() => btn.click());
     expect(useUi.getState().soundOn).toBe(false);
     expect(btn).toHaveAttribute('aria-pressed', 'false');
-    expect(btn).toHaveAttribute('title', 'Включить звук');
+    expect(btn).toHaveAccessibleName('Включить звук');
+  });
+
+  it('"Изменить себя" opens the intro modal', async () => {
+    setup({});
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Изменить себя' }));
+    expect(useUi.getState().modal).toBe('intro');
+  });
+
+  it('share icon copies the room link', async () => {
+    setup({});
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+    await user.click(screen.getByRole('button', { name: 'Скопировать ссылку' }));
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(useUi.getState().toast?.text).toBe('Ссылка скопирована');
+  });
+
+  it('the icon buttons show no text, only icons', () => {
+    setup({});
+    for (const name of ['Выключить звук', 'Изменить себя', 'Скопировать ссылку'])
+      expect(screen.getByRole('button', { name }).textContent?.trim()).toBe('');
+  });
+});
+
+describe('Hud export', () => {
+  const setupAs = (adminId: string) => {
+    useRoom.setState({ room: { id: 'r', name: 'R', createdAt: '', adminId, voting: false, sortByVotes: false }, selfId: 'me', adminId, participants: { me: me(null) }, seats: {} });
+    render(<Hud onSitAuto={vi.fn()} onStand={vi.fn()} onReconnect={vi.fn()} />);
+  };
+  it('is shown to the admin', () => {
+    setupAs('me');
+    expect(screen.getByTestId('export-menu')).toBeInTheDocument();
+  });
+  it('is hidden from everyone else', () => {
+    setupAs('other');
+    expect(screen.queryByTestId('export-menu')).toBeNull();
   });
 });
 

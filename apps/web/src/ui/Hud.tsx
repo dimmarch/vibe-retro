@@ -11,6 +11,7 @@ import { ExportMenu } from './ExportMenu';
 import { Modal } from './Modal';
 import { Panel } from './Panel';
 import { shareUrl } from '../runtimeConfig';
+import { EditSelfIcon, ShareIcon, SoundOffIcon, SoundOnIcon } from './HudIcons';
 
 const TOAST_MS = 2500;
 
@@ -24,7 +25,7 @@ type Props = {
 // HUD buttons must not keep focus: Space (stand up) would otherwise also "click" the focused button.
 const noFocus = (e: MouseEvent) => e.preventDefault();
 
-/** Room HUD: title and link, participants, action buttons, connection status, toasts. */
+/** Room HUD: title with sound / edit-self / share icons, participants, action buttons, connection status, toasts. */
 export function Hud({ onSitAuto, onStand, onReconnect }: Props) {
   const roomName = useRoom((s) => s.room?.name ?? '');
   const seated = useRoom((s) => (s.selfId ? s.participants[s.selfId]?.seatId != null : false));
@@ -39,6 +40,7 @@ export function Hud({ onSitAuto, onStand, onReconnect }: Props) {
   const modal = useUi((s) => s.modal);
   const openModal = useUi((s) => s.openModal);
   const soundOn = useUi((s) => s.soundOn);
+  const isAdmin = useRoom(selectIsAdmin);
 
   useEffect(() => {
     if (replaced) useUi.getState().openModal('replaced');
@@ -68,10 +70,35 @@ export function Hud({ onSitAuto, onStand, onReconnect }: Props) {
       <div className="hud-top-left">
         <Panel className="room-title">
           <h1>{roomName}</h1>
-          <Button className="btn-small" onMouseDown={noFocus} onClick={() => void copyLink()}>
-            Скопировать ссылку
-          </Button>
         </Panel>
+        <Button
+          className="hud-icon-btn"
+          onMouseDown={noFocus}
+          aria-pressed={soundOn}
+          aria-label={soundOn ? 'Выключить звук' : 'Включить звук'}
+          title={soundOn ? 'Выключить звук' : 'Включить звук'}
+          onClick={() => useUi.getState().toggleSound()}
+        >
+          {soundOn ? <SoundOnIcon /> : <SoundOffIcon />}
+        </Button>
+        <Button
+          className="hud-icon-btn"
+          onMouseDown={noFocus}
+          aria-label="Изменить себя"
+          title="Изменить себя"
+          onClick={() => openModal('intro')}
+        >
+          <EditSelfIcon />
+        </Button>
+        <Button
+          className="hud-icon-btn"
+          onMouseDown={noFocus}
+          aria-label="Скопировать ссылку"
+          title="Скопировать ссылку"
+          onClick={() => void copyLink()}
+        >
+          <ShareIcon />
+        </Button>
       </div>
 
       <Participants />
@@ -97,18 +124,7 @@ export function Hud({ onSitAuto, onStand, onReconnect }: Props) {
             Сесть
           </Button>
         )}
-        <ExportMenu />
-        <Button onMouseDown={noFocus} onClick={() => openModal('intro')}>
-          Изменить себя
-        </Button>
-        <Button
-          onMouseDown={noFocus}
-          aria-pressed={soundOn}
-          title={soundOn ? 'Выключить звук' : 'Включить звук'}
-          onClick={() => useUi.getState().toggleSound()}
-        >
-          Звук
-        </Button>
+        {isAdmin && <ExportMenu />}
       </div>
 
       <Hotbar />
