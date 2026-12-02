@@ -40,8 +40,11 @@ export class RoomSocket {
     this.open();
   }
 
-  send(m: ClientMessage): void {
-    if (this.ws && this.ws.readyState === OPEN) this.ws.send(JSON.stringify(m));
+  /** Sends `m` if the socket is open (dropped otherwise); returns whether it was sent. */
+  send(m: ClientMessage): boolean {
+    if (!this.ws || this.ws.readyState !== OPEN) return false;
+    this.ws.send(JSON.stringify(m));
+    return true;
   }
 
   close(): void {

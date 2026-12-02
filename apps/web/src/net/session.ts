@@ -72,10 +72,11 @@ export class RoomSession {
     this.socket.send({ t: 'take', item });
   }
 
+  /** Animated and counted locally only when it actually goes out: a sip dropped by a down socket never happened. */
   sip(): void {
+    if (!this.socket.send({ t: 'sip' })) return;
     useRoom.setState((s) => ({ sipAt: { ...s.sipAt, ...(s.selfId ? { [s.selfId]: performance.now() } : {}) } }));
     useDrunk.getState().sip();
-    this.socket.send({ t: 'sip' });
   }
 
   feedFire(): void {

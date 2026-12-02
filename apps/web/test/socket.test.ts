@@ -67,13 +67,13 @@ describe('RoomSocket', () => {
     expect(messages).toEqual([{ t: 'card_deleted', cardId: 'c1' }]);
   });
 
-  it('sends JSON only while open', () => {
+  it('sends JSON only while open, and says whether it did', () => {
     const { socket } = make();
     socket.connect();
-    socket.send({ t: 'stand' });
+    expect(socket.send({ t: 'stand' })).toBe(false);
     expect(last().sent).toEqual([]);
     last().open();
-    socket.send({ t: 'sit', seatId: 'L0S0' });
+    expect(socket.send({ t: 'sit', seatId: 'L0S0' })).toBe(true);
     expect(last().sent).toEqual(['{"t":"sit","seatId":"L0S0"}']);
   });
 

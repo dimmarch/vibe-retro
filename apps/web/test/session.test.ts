@@ -3,6 +3,7 @@ import { SEATS, type CardDto, type ParticipantDto, type ServerMessage } from '@c
 import { RoomSession } from '../src/net/session';
 import { useRoom } from '../src/state/room';
 import { useUi } from '../src/state/ui';
+import { useDrunk } from '../src/state/drunk';
 
 class FakeWebSocket {
   static instances: FakeWebSocket[] = [];
@@ -102,6 +103,15 @@ describe('RoomSession', () => {
     session.feedFire();
     expect(last().sent).toEqual([{ t: 'take', item: 'log' }, { t: 'sip' }, { t: 'feed_fire' }]);
     expect(useRoom.getState().sipAt['a']).toBeGreaterThan(-Infinity);
+  });
+
+  it('a sip while the socket is down is neither animated nor drunk (it never reaches the server)', () => {
+    const { session } = make();
+    last().receive(welcome(self()));
+    last().drop(1006);
+    session.sip();
+    expect(useRoom.getState().sipAt['a']).toBeUndefined();
+    expect(useDrunk.getState().drunk.level).toBe(0);
   });
 
   it('re-sends the last local transform on a welcome after reconnect (standing)', async () => {
