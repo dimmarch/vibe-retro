@@ -1,13 +1,32 @@
 import type { CreatureSpot } from "./layout";
 
-/** Stare-to-banish tuning: cone half-angle (rad), seconds of unbroken stare, seconds until the human returns. */
-export const STARE = { angle: (4 * Math.PI) / 180, holdS: 1.5, respawnS: 15 };
+/**
+ * Stranger tuning: aim cone half-angle (rad); seconds until he fades once aimed at; chance he charges instead;
+ * charge speed (m/s); contact distance (human + player radius, m); charge give-up time (s); seconds until he returns.
+ */
+export const HUMAN = {
+  angle: (4 * Math.PI) / 180,
+  fadeS: 2,
+  chargeP: 0.2,
+  chargeSpeed: 9,
+  hitDist: 0.6,
+  chargeMaxS: 8,
+  respawnS: 15,
+};
 
 /** Spots further than this from the camera forward (spec: ~90 deg) count as out of view when respawning. */
 const VIEW_HALF = Math.PI / 2;
 const EPS = 1e-9;
 
-export type HumanState = { spot: number; visible: boolean; stareS: number; hiddenS: number };
+export type HumanPhase = "idle" | "fading" | "charging" | "hidden";
+/** `pos` is the ground x/z (moves while charging); `t` is seconds spent in the current phase. */
+export type HumanState = { phase: HumanPhase; spot: number; pos: [number, number]; yaw: number; t: number };
+
+/** A stranger standing idle at `spots[spot]`. */
+export function humanAt(spots: CreatureSpot[], spot: number): HumanState {
+  const sp = spots[spot]!;
+  return { phase: "idle", spot, pos: [sp.x, sp.z], yaw: sp.yaw, t: 0 };
+}
 
 /** Angle of a spot relative to the camera's forward direction (radians, 0..PI). */
 function spotAngle(spot: CreatureSpot, camPos: [number, number], camForward: [number, number]): number {
@@ -33,6 +52,10 @@ export function pickRespawn(
   return pool[Math.min(pool.length - 1, Math.floor(rand() * pool.length))];
 }
 
+/**
+ * One frame of the stranger: a single aimed frame seals his fate — he fades after HUMAN.fadeS or (HUMAN.chargeP)
+ * charges straight at the player (through trees) and vanishes on contact; HUMAN.respawnS later he returns elsewhere.
+ */
 export function stepHuman(
   s: HumanState,
   dt: number,
@@ -40,18 +63,33 @@ export function stepHuman(
   spots: CreatureSpot[],
   rand: () => number,
 ): HumanState {
-  if (s.visible) {
-    if (!input.gazeActive || input.angleToEyes >= STARE.angle) return { ...s, stareS: 0 };
-    const stareS = s.stareS + dt;
-    if (stareS >= STARE.holdS - EPS) return { ...s, visible: false, stareS: 0, hiddenS: 0 };
-    return { ...s, stareS };
+  const hidden: HumanState = { ...s, phase: "hidden", t: 0 };
+  switch (s.phase) {
+    case "idle":
+      if (!input.gazeActive || input.angleToEyes >= HUMAN.angle) return s;
+      return { ...s, phase: rand() < HUMAN.chargeP ? "charging" : "fading", t: 0 };
+    case "fading": {
+      const t = s.t + dt;
+      return t >= HUMAN.fadeS - EPS ? hidden : { ...s, t };
+    }
+    case "charging": {
+      const dx = input.camPos[0] - s.pos[0];
+      const dz = input.camPos[1] - s.pos[1];
+      const dist = Math.hypot(dx, dz);
+      const step = Math.min(HUMAN.chargeSpeed * dt, dist);
+      const k = dist > 0 ? step / dist : 0;
+      const pos: [number, number] = [s.pos[0] + dx * k, s.pos[1] + dz * k];
+      const yaw = dist > 0 ? Math.atan2(dx, dz) : s.yaw;
+      const t = s.t + dt;
+      if (dist - step <= HUMAN.hitDist + EPS || t >= HUMAN.chargeMaxS - EPS) return { ...hidden, pos, yaw };
+      return { ...s, pos, yaw, t };
+    }
+    case "hidden": {
+      const t = s.t + dt;
+      if (t < HUMAN.respawnS - EPS) return { ...s, t };
+      return humanAt(spots, pickRespawn(spots, s.spot, input.camPos, input.camForward, rand));
+    }
   }
-  const hiddenS = s.hiddenS + dt;
-  if (hiddenS >= STARE.respawnS - EPS) {
-    const spot = pickRespawn(spots, s.spot, input.camPos, input.camForward, rand);
-    return { spot, visible: true, stareS: 0, hiddenS: 0 };
-  }
-  return { ...s, hiddenS };
 }
 
 /** Angle in radians between two 3D directions (need not be normalised). */
