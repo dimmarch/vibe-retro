@@ -100,6 +100,21 @@ describe('Hud title icon buttons', () => {
     expect(useUi.getState().toast?.text).toBe('Ссылка скопирована');
   });
 
+  it('share icon copies the link on an insecure page without navigator.clipboard', async () => {
+    setup({});
+    const user = userEvent.setup();
+    const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+    Object.defineProperty(document, 'execCommand', { value: vi.fn(() => true), configurable: true });
+    try {
+      await user.click(screen.getByRole('button', { name: 'Скопировать ссылку' }));
+      expect(document.execCommand).toHaveBeenCalledWith('copy');
+      expect(useUi.getState().toast?.text).toBe('Ссылка скопирована');
+    } finally {
+      if (original) Object.defineProperty(navigator, 'clipboard', original);
+    }
+  });
+
   it('orders the icons: copy link, edit yourself, sound, exit', () => {
     setup({});
     const icons = [...document.querySelectorAll('.hud-top-left .hud-icon-btn')].map((b) => b.getAttribute('aria-label'));

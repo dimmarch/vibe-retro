@@ -12,6 +12,7 @@ import { ExportMenu } from './ExportMenu';
 import { Modal } from './Modal';
 import { Panel } from './Panel';
 import { shareUrl } from '../runtimeConfig';
+import { copyText } from './clipboard';
 import { GrantPinsDialog } from './GrantPinsDialog';
 import { CopyIcon, ExitIcon, GearIcon, SettingsIcon, SoundOffIcon, SoundOnIcon } from './HudIcons';
 
@@ -58,7 +59,7 @@ export function Hud({ onSitAuto, onStand, onReconnect }: Props) {
 
   const copyLink = async () => {
     try {
-      await navigator.clipboard.writeText(shareUrl());
+      await copyText(shareUrl());
       useUi.getState().showToast('Ссылка скопирована');
     } catch {
       useUi.getState().showToast('Не удалось скопировать ссылку');
