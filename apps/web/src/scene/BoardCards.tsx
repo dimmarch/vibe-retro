@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CanvasTexture, MeshBasicMaterial, NearestFilter, PlaneGeometry, SRGBColorSpace } from 'three';
-import { CARD_TYPE_COLORS, groupStacks, MAX_VOTES_PER_UNIT, photoUrl, type CardDto } from '@campfire/shared';
+import { CARD_TYPE_COLORS, groupStacks, MAX_VOTES_PER_UNIT, type CardDto } from '@campfire/shared';
 import { selectMyUnitVotes, useRoom } from '../state/room';
 import { BOARD_SURFACE, boardTextMaterial } from './Board';
 import { layoutBoard, type BoardItem } from './boardLayout';
 import { pinSpots, pinTilt } from './boardPins';
 import { PinMesh } from './Pin';
-import { getAvatar, onAvatarLoad } from './avatarImages';
 
 export const TEX_W = 256;
 export const TEX_H = 160;
@@ -36,11 +35,9 @@ const BORDER = 4;
 const BORDER_COLOR = '#1a1008';
 const MINE_BORDER_COLOR = '#ffffff';
 // Footer: author photo (square, dark frame) and name, bottom-left; the stack's «×N» badge bottom-right.
-const AVATAR = 24;
-const AVATAR_PLACEHOLDER = '#e0a878';
 const BADGE_H = 24;
 const BADGE_MARGIN = 8;
-const FOOTER_Y = TEX_H - BADGE_MARGIN - AVATAR;
+const FOOTER_Y = TEX_H - BADGE_MARGIN - BADGE_H;
 // Vote badge pin head (texture px).
 const PIN_HEAD_R = 6;
 const PIN_RED = '#c62828';
@@ -126,11 +123,9 @@ export type CardLook = {
   star: number;
   /** The unit holds my vote: white frame. */
   mine: boolean;
-  /** The author's loaded photo, or null for a placeholder square. */
-  avatar: CanvasImageSource | null;
 };
 
-export function drawCard(canvas: HTMLCanvasElement, card: CardDto, { stackSize, star, mine, avatar }: CardLook) {
+export function drawCard(canvas: HTMLCanvasElement, card: CardDto, { stackSize, star, mine }: CardLook) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   ctx.clearRect(0, 0, TEX_W, TEX_H);
@@ -153,19 +148,11 @@ export function drawCard(canvas: HTMLCanvasElement, card: CardDto, { stackSize, 
   if (star > 0) drawBadge(ctx, String(star), right, BADGE_MARGIN, true);
   const footerRight = stackSize > 1 ? drawBadge(ctx, `×${stackSize}`, right, FOOTER_Y) - 6 : TEX_W - PAD;
 
-  ctx.fillStyle = BORDER_COLOR;
-  ctx.fillRect(PAD, FOOTER_Y, AVATAR, AVATAR);
-  if (avatar) ctx.drawImage(avatar, PAD + 2, FOOTER_Y + 2, AVATAR - 4, AVATAR - 4);
-  else {
-    ctx.fillStyle = AVATAR_PLACEHOLDER;
-    ctx.fillRect(PAD + 2, FOOTER_Y + 2, AVATAR - 4, AVATAR - 4);
-  }
-  const nameX = PAD + AVATAR + 6;
   ctx.font = AUTHOR_FONT;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = 'rgba(20, 11, 4, 0.75)';
-  ctx.fillText(ellipsize((t) => ctx.measureText(t).width, card.author.name, footerRight - nameX), nameX, FOOTER_Y + AVATAR / 2 + 1);
+  ctx.fillText(ellipsize((t) => ctx.measureText(t).width, card.author.name, footerRight - PAD), PAD, FOOTER_Y + BADGE_H / 2 + 1);
 }
 
 type Entry = {
@@ -177,7 +164,7 @@ type Entry = {
 };
 
 const cacheKey = (c: CardDto, l: CardLook) =>
-  `${c.id}@${c.updatedAt}#${l.stackSize}*${l.star}${l.mine ? '!' : ''}${l.avatar ? '@a' : ''}`;
+  `${c.id}@${c.updatedAt}#${l.stackSize}*${l.star}${l.mine ? '!' : ''}`;
 
 function makeEntry(card: CardDto, look: CardLook): Entry {
   const canvas = document.createElement('canvas');
@@ -200,15 +187,13 @@ function disposeEntry(e: Entry) {
 }
 
 /**
- * One canvas texture per board unit (its top card), cached by id + updatedAt + stack size + vote badge + mine frame +
- * whether the author photo has loaded (votes change only that badge, so other vote changes do not redraw): only new or
+ * One canvas texture per board unit (its top card), cached by id + updatedAt + stack size + vote badge + mine frame
+ * (votes change only that badge, so other vote changes do not redraw): only new or
  * changed units are redrawn, removed/replaced ones are disposed. Everything is redrawn once when the card font has loaded.
  */
 function useCardMaterials(cards: Record<string, CardDto>, items: BoardItem[], mine: Set<string>): Map<string, Entry> {
   const cache = useRef(new Map<string, Entry>());
   const [fontEpoch, setFontEpoch] = useState(0);
-  const [avatarEpoch, setAvatarEpoch] = useState(0);
-  useEffect(() => onAvatarLoad(() => setAvatarEpoch((n) => n + 1)), []);
 
   const entries = useMemo(() => {
     const map = cache.current;
@@ -220,7 +205,6 @@ function useCardMaterials(cards: Record<string, CardDto>, items: BoardItem[], mi
         stackSize: it.stackSize,
         star: starBadge(it.votes),
         mine: mine.has(it.id),
-        avatar: getAvatar(photoUrl(c.author.avatar)),
       });
     }
     for (const [id, e] of map) {
@@ -233,8 +217,7 @@ function useCardMaterials(cards: Record<string, CardDto>, items: BoardItem[], mi
     }
     for (const [id, look] of looks) if (!map.has(id)) map.set(id, makeEntry(cards[id]!, look));
     return new Map(map);
-    // avatarEpoch: a photo has loaded, so re-read getAvatar for the units still showing a placeholder.
-  }, [cards, items, mine, avatarEpoch]);
+  }, [cards, items, mine]);
 
   useEffect(() => {
     if (fontEpoch === 0) return;

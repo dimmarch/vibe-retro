@@ -39,7 +39,7 @@ const card: CardDto = {
 
 const draw = (opts: Partial<Parameters<typeof drawCard>[2]> = {}) => {
   const { canvas, calls } = recorder();
-  drawCard(canvas, card, { stackSize: 1, star: 0, mine: false, avatar: null, ...opts });
+  drawCard(canvas, card, { stackSize: 1, star: 0, mine: false, ...opts });
   return calls;
 };
 const texts = (calls: Call[]) => calls.filter((c) => c.op === 'fillText');
@@ -51,23 +51,13 @@ describe('drawCard', () => {
     expect(full(draw({ mine: false }))?.fillStyle).toBe('#1a1008');
   });
 
-  it('author bottom-left with avatar', () => {
-    const avatar = {} as CanvasImageSource;
-    const calls = draw({ avatar });
+  it('author name starts at the left padding, no image drawn', () => {
+    const calls = draw();
+    expect(calls.some((c) => c.op === 'drawImage')).toBe(false);
     const name = texts(calls).find((c) => c.args[0] === 'Дима')!;
     expect(name.textAlign).toBe('left');
-    expect(name.args[1] as number).toBeGreaterThan(12 + 20);
+    expect(name.args[1]).toBe(12);
     expect(name.args[2] as number).toBeGreaterThan(TEX_H * 0.75);
-    const img = calls.find((c) => c.op === 'drawImage')!;
-    expect(img.args[0]).toBe(avatar);
-    expect(img.args[1] as number).toBeLessThan(name.args[1] as number);
-    expect(texts(calls).some((c) => String(c.args[0]).startsWith('—'))).toBe(false);
-  });
-
-  it('avatar placeholder when the photo is not loaded', () => {
-    const calls = draw({ avatar: null });
-    expect(calls.some((c) => c.op === 'drawImage')).toBe(false);
-    expect(calls.some((c) => c.op === 'fillRect' && c.fillStyle === '#e0a878')).toBe(true);
   });
 
   it('stack badge bottom-right, vote badge top-right without star', () => {
@@ -84,7 +74,7 @@ describe('drawCard', () => {
 
   it('a long author name stops before the stack badge', () => {
     const { canvas, calls } = recorder();
-    drawCard(canvas, { ...card, author: { ...card.author, name: 'Очень-очень длинное имя автора карточки' } }, { stackSize: 3, star: 0, mine: false, avatar: null });
+    drawCard(canvas, { ...card, author: { ...card.author, name: 'Очень-очень длинное имя автора карточки' } }, { stackSize: 3, star: 0, mine: false });
     const name = texts(calls).find((c) => String(c.args[0]).startsWith('Очень'))!;
     const stack = texts(calls).find((c) => c.args[0] === '×3')!;
     // Cut off with «…», not squeezed: the drawn text fits as measured (10 px per char in the recorder).
