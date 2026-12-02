@@ -100,10 +100,10 @@ describe('Hud title icon buttons', () => {
     expect(useUi.getState().toast?.text).toBe('Ссылка скопирована');
   });
 
-  it('orders the icons: copy link, edit yourself, sound', () => {
+  it('orders the icons: copy link, edit yourself, sound, exit', () => {
     setup({});
     const icons = [...document.querySelectorAll('.hud-top-left .hud-icon-btn')].map((b) => b.getAttribute('aria-label'));
-    expect(icons).toEqual(['Скопировать ссылку', 'Изменить себя', 'Выключить звук']);
+    expect(icons).toEqual(['Скопировать ссылку', 'Изменить себя', 'Выключить звук', 'Выйти из комнаты']);
   });
 
   it('the icon buttons show no text, only icons', () => {
@@ -348,5 +348,18 @@ describe('Hud stand hint', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('Hud exit button', () => {
+  it('is a red link to the home page right after the sound toggle', () => {
+    setup({});
+    const exit = screen.getByRole('link', { name: 'Выйти из комнаты' });
+    expect(exit).toHaveAttribute('href', '/');
+    expect(exit).toHaveClass('hud-exit');
+    const row = exit.closest('.hud-top-left')!;
+    const items = Array.from(row.children);
+    const sound = screen.getByRole('button', { name: /звук/ });
+    expect(items.indexOf(exit)).toBe(items.indexOf(sound) + 1);
   });
 });

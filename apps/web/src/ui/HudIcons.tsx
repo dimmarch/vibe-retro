@@ -87,8 +87,22 @@ const COPY: Rect[] = [
   [13, 5, 2, 10],
 ];
 
+/** Door frame open on the right, with an arrow walking out of it. */
+const EXIT: Rect[] = [
+  [2, 1, 7, 1],
+  [2, 1, 1, 14],
+  [2, 14, 7, 1],
+  [8, 1, 1, 4],
+  [8, 11, 1, 4],
+  [5, 7, 6, 2],
+  [11, 5, 1, 6],
+  [12, 6, 1, 4],
+  [13, 7, 1, 2],
+];
+
 export const SoundOnIcon = () => <PixelIcon rects={SOUND_ON} />;
 export const SoundOffIcon = () => <PixelIcon rects={SOUND_OFF} />;
 export const GearIcon = () => <PixelIcon rects={GEAR} />;
 export const SettingsIcon = () => <PixelIcon rects={SETTINGS} />;
 export const CopyIcon = () => <PixelIcon rects={COPY} />;
+export const ExitIcon = () => <PixelIcon rects={EXIT} />;

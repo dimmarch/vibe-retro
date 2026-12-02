@@ -13,7 +13,7 @@ import { Modal } from './Modal';
 import { Panel } from './Panel';
 import { shareUrl } from '../runtimeConfig';
 import { GrantPinsDialog } from './GrantPinsDialog';
-import { CopyIcon, GearIcon, SettingsIcon, SoundOffIcon, SoundOnIcon } from './HudIcons';
+import { CopyIcon, ExitIcon, GearIcon, SettingsIcon, SoundOffIcon, SoundOnIcon } from './HudIcons';
 
 const TOAST_MS = 2500;
 
@@ -115,6 +115,9 @@ export function Hud({ onSitAuto, onStand, onReconnect }: Props) {
         >
           {soundOn ? <SoundOnIcon /> : <SoundOffIcon />}
         </Button>
+        <a className="btn hud-icon-btn hud-exit" href="/" aria-label="Выйти из комнаты" title="Выйти из комнаты">
+          <ExitIcon />
+        </a>
       </div>
 
       <Participants />

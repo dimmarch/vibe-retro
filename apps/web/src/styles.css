@@ -130,6 +130,9 @@ a { color: inherit; text-decoration: none; }
 /* Square-ish icon plates right of the title panel, each its own button, as tall as the panel. */
 .hud-icon-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0 10px; }
 .hud-icon-btn .pixel-icon { display: block; }
+a.hud-icon-btn { text-decoration: none; }
+.hud-exit { background: #b3261e; color: #fff; }
+.hud-exit:hover { background: #d93a2b; }
 .hud-participants { position: fixed; right: 16px; top: 16px; z-index: 3; padding: 8px 10px; max-height: 50vh; overflow-y: auto; }
 .hud-participants ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .hud-participants li { display: flex; align-items: center; gap: 8px; font-size: 13px; }
