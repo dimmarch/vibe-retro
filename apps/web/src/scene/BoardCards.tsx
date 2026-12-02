@@ -4,7 +4,7 @@ import { CARD_TYPE_COLORS, MAX_VOTES_PER_UNIT, type CardDto } from '@campfire/sh
 import { useRoom } from '../state/room';
 import { BOARD_SURFACE, boardTextMaterial } from './Board';
 import { layoutBoard, type BoardItem } from './boardLayout';
-import { pinSpots } from './boardPins';
+import { pinSpots, pinTilt } from './boardPins';
 import { PinMesh } from './Pin';
 
 const TEX_W = 256;
@@ -200,7 +200,8 @@ function useCardMaterials(cards: Record<string, CardDto>, items: BoardItem[]): M
 }
 
 /**
- * Pins of a unit: one per vote (up to 10) at `pinSpots`, needle tilted into the board through the card face.
+ * Pins of a unit: one per vote (up to 10) at `pinSpots` (scattered, per card), needle tilted into the board through
+ * the card face, each with its own small tilt / twist jitter.
  * (cx, cy, z): the centre of the unit's top plate.
  */
 function CardPins({ it, cx, cy, z }: { it: BoardItem; cx: number; cy: number; z: number }) {
@@ -208,12 +209,12 @@ function CardPins({ it, cx, cy, z }: { it: BoardItem; cx: number; cy: number; z:
   const d = PIN_INSERT * s;
   return (
     <>
-      {pinSpots(it.votes).map(([fx, fy], i) => (
+      {pinSpots(it.votes, it.id).map(([fx, fy], i) => (
         <group
           key={i}
           // Tip `d` behind the face along the needle; the pin's +Y (needle → head) tilted out of the board.
           position={[cx - it.w / 2 + fx * it.w, cy + it.h / 2 - fy * it.h - PIN_DIR[1] * d, z - PIN_DIR[2] * d]}
-          rotation-x={Math.PI / 2 - PIN_TILT}
+          rotation={[Math.PI / 2 - PIN_TILT + pinTilt(it.id, i), 0, pinTilt(it.id, i + 100)]}
         >
           <PinMesh scale={s} />
         </group>
