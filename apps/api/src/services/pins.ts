@@ -109,15 +109,22 @@ async function lockUnit(tx: Tx, cardId: string) {
  * Locks the user's `room_pins` row and returns their balance. Every change to the user's votes
  * takes this lock (after `lockStacks`, always in that order), so their votes are serialized and
  * the balance read here cannot be spent twice.
+ *
+ * The lock and the balance MUST stay two statements. Under READ COMMITTED a statement reads one
+ * snapshot taken when it starts: if the balance were computed in the locking SELECT, a statement
+ * that waited for a concurrent vote to commit would still sum that user's `card_votes` as they were
+ * before it (the other vote never updates the `room_pins` row, so Postgres does not re-evaluate),
+ * and both votes would spend the same last pin. The second statement starts after the lock is
+ * granted and sees every committed vote.
  */
 async function lockPins(tx: Tx, roomId: string, userId: string): Promise<number | null> {
-  const [row] = await tx
-    .select({ pins: pinsLeftSql(roomId, userId) })
+  const [locked] = await tx
+    .select({ userId: roomPins.userId })
     .from(roomPins)
-    .innerJoin(rooms, eq(rooms.id, roomPins.roomId))
     .where(and(eq(roomPins.roomId, roomId), eq(roomPins.userId, userId)))
-    .for('update', { of: roomPins });
-  return row ? row.pins : null;
+    .for('update');
+  if (!locked) return null;
+  return (await getPinsState(tx, roomId, userId)).pins;
 }
 
 async function result(tx: Tx, roomId: string, userId: string, cardId: string, cardVotes: number, unitVotes: number) {

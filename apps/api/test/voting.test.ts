@@ -196,6 +196,8 @@ describe('voting', () => {
     expect(await pinsOf(room.id, a.id)).toBe(3);
   });
 
+  // PGlite runs on a single connection, so these transactions never overlap and this test cannot
+  // catch a race; the same scenario against real Postgres lives in `voting on real Postgres` below.
   it('parallel votes with one pin left: exactly one succeeds', async () => {
     const { a, room } = await votingRoom();
     const c1 = await addCard(room.id, a.id, '1');
@@ -503,5 +505,60 @@ describe('voting', () => {
     expect((await patch(card.id, b.id, { text: 'new' })).statusCode).toBe(200);
     expect((await patch(card.id, b.id, { type: 'good' })).statusCode).toBe(200);
     expect((await patch(card.id, a.id, { type: 'bad' })).statusCode).toBe(200);
+  });
+});
+
+/** Opt-in: set TEST_PG_URL to a disposable Postgres database (migrations run on start). */
+describe.skipIf(!process.env.TEST_PG_URL)('voting on real Postgres', () => {
+  let app: FastifyInstance;
+  let db: Db;
+  beforeAll(async () => {
+    ({ app, db } = await buildTestApp({}, { pgUrl: process.env.TEST_PG_URL }));
+  });
+  afterAll(() => app.close());
+
+  const asUser = (userId: string) => ({ 'x-user-id': userId });
+  const mkUser = async () =>
+    (
+      await app.inject({
+        method: 'POST',
+        url: '/api/users',
+        payload: {
+          name: 'Пг',
+          avatar: { kind: 'preset', ref: 'bottts-1' },
+          outfit: { top: 'hoodie', topColor: 'red', bottom: 'jeans', bottomColor: 'blue' },
+        },
+      })
+    ).json<UserDto>();
+
+  it('concurrent votes on two cards with one pin left: exactly one succeeds', async () => {
+    const admin = await mkUser();
+    const room = (
+      await app.inject({ method: 'POST', url: '/api/rooms', headers: asUser(admin.id), payload: { name: 'PG' } })
+    ).json<RoomDto>();
+    await app.inject({ method: 'PATCH', url: `/api/rooms/${room.id}/voting`, headers: asUser(admin.id), payload: { voting: true } });
+    await db.update(rooms).set({ pinsPerUser: 1 }).where(eq(rooms.id, room.id));
+    // Several rounds: a single pair may happen not to overlap.
+    for (let round = 0; round < 10; round++) {
+      const voter = await mkUser();
+      expect((await app.inject({ method: 'POST', url: `/api/rooms/${room.id}/pins`, headers: asUser(voter.id) })).statusCode).toBe(201);
+      const [c1, c2] = await Promise.all(
+        ['1', '2'].map(async (text) =>
+          (
+            await app.inject({
+              method: 'POST',
+              url: `/api/rooms/${room.id}/cards`,
+              headers: asUser(admin.id),
+              payload: { type: 'good', text },
+            })
+          ).json<CardDto>(),
+        ),
+      );
+      const res = await Promise.all(
+        [c1!, c2!].map((c) => app.inject({ method: 'POST', url: `/api/cards/${c.id}/vote`, headers: asUser(voter.id) })),
+      );
+      expect(res.map((r) => r.statusCode).sort()).toEqual([200, 409]);
+      expect(await getPinsState(db, room.id, voter.id)).toMatchObject({ pins: 0 });
+    }
   });
 });
