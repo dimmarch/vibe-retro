@@ -4,6 +4,13 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { HttpError } from '../errors';
 
+/** Old DiceBear preset ids still stored on users: each now shows a pixel face (fun-emoji-1 → human-1 … big-smile-5 → human-20). */
+export const LEGACY_PRESETS: Readonly<Record<string, string>> = Object.fromEntries(
+  ['fun-emoji', 'bottts', 'thumbs', 'big-smile']
+    .flatMap((style) => [1, 2, 3, 4, 5].map((i) => `${style}-${i}`))
+    .map((old, i) => [old, `human-${i + 1}`]),
+);
+
 const Query = z.object({ count: z.coerce.number().int().min(1).max(20).default(5) });
 
 export async function presetRoutes(api: FastifyInstance): Promise<void> {
@@ -26,7 +33,7 @@ export async function presetRoutes(api: FastifyInstance): Promise<void> {
   });
 
   api.get<{ Params: { id: string } }>('/presets/photos/:id', async (req, reply) => {
-    const { id } = req.params;
+    const id = LEGACY_PRESETS[req.params.id] ?? req.params.id;
     if (!(await listIds()).includes(id)) throw new HttpError(404, 'Аватар не найден');
     const data = await fs.readFile(path.join(presetsDir, `${id}.png`));
     return reply.header('Content-Type', 'image/png').header('Cache-Control', 'public, max-age=86400').send(data);

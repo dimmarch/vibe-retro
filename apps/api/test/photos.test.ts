@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import sharp from 'sharp';
 import { buildTestApp } from './helpers';
+import { LEGACY_PRESETS } from '../src/routes/presets';
 
 const realPresets = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'presets');
 
@@ -92,8 +93,8 @@ describe('presets', () => {
   });
   afterAll(() => app.close());
 
-  it('ships 20 presets', () => {
-    expect(fs.readdirSync(realPresets).filter((f) => f.endsWith('.png'))).toHaveLength(20);
+  it('ships 26 presets', () => {
+    expect(fs.readdirSync(realPresets).filter((f) => f.endsWith('.png'))).toHaveLength(26);
   });
 
   it('returns 5 unique ids by default, all servable as png', async () => {
@@ -109,6 +110,25 @@ describe('presets', () => {
     }
     const def = await app.inject({ method: 'GET', url: '/api/presets/photos' });
     expect(def.json<{ ids: string[] }>().ids).toHaveLength(5);
+  });
+
+  it('maps every old DiceBear id to a human face', () => {
+    const old = ['fun-emoji', 'bottts', 'thumbs', 'big-smile'].flatMap((s) => [1, 2, 3, 4, 5].map((i) => `${s}-${i}`));
+    expect(Object.keys(LEGACY_PRESETS)).toEqual(old);
+    expect(Object.values(LEGACY_PRESETS)).toEqual(Array.from({ length: 20 }, (_, i) => `human-${i + 1}`));
+  });
+
+  it('serves a legacy preset id as its new face', async () => {
+    const legacy = await app.inject({ method: 'GET', url: '/api/presets/photos/bottts-3' });
+    expect(legacy.statusCode).toBe(200);
+    expect(legacy.headers['content-type']).toBe('image/png');
+    const fresh = await app.inject({ method: 'GET', url: `/api/presets/photos/${LEGACY_PRESETS['bottts-3']}` });
+    expect(legacy.rawPayload.equals(fresh.rawPayload)).toBe(true);
+  });
+
+  it('never lists legacy ids', async () => {
+    const { ids } = (await app.inject({ method: 'GET', url: '/api/presets/photos?count=20' })).json<{ ids: string[] }>();
+    expect(ids.filter((id) => /^(fun-emoji|bottts|thumbs|big-smile)-/.test(id))).toEqual([]);
   });
 
   it('validates count and ids', async () => {

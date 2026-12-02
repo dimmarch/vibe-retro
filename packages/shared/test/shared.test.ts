@@ -18,6 +18,7 @@ import {
   photoUrl,
   newGearSeed,
   randomOutfit,
+  PALETTE,
 } from '../src/index';
 
 const angleDiff = (a: number, b: number) => {
@@ -186,4 +187,21 @@ test('transform accepts held', () => {
 test('VotingBody rejects empty', () => {
   expect(VotingBody.safeParse({}).success).toBe(false);
   expect(VotingBody.safeParse({ voting: true }).success).toBe(true);
+});
+
+describe('PALETTE', () => {
+  test('uses the muted outfit palette', () => {
+    expect(Object.fromEntries(PALETTE.map((c) => [c.id, c.hex]))).toEqual({
+      red: '#9c4a3c',
+      orange: '#b8743a',
+      yellow: '#c9a85a',
+      green: '#5f6e3a',
+      teal: '#3f6b66',
+      blue: '#3f5873',
+      purple: '#5e4a63',
+      pink: '#b07a74',
+      brown: '#6b4a33',
+      gray: '#6e6e68',
+    });
+  });
 });
