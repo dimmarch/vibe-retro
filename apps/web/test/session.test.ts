@@ -51,7 +51,7 @@ const welcome = (p: ParticipantDto): ServerMessage => ({
   self: p,
   participants: [p],
   seats: p.seatId ? { [p.seatId]: p.user.id } : {},
-  adminId: p.user.id,
+  adminIds: [p.user.id],
   bans: [],
   voting: false,
   sortByVotes: false,

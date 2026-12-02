@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
-import { eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { WebSocket, WebSocketServer } from 'ws';
 import { CLOSE_BANNED, ClientMessageSchema, EMPTY_INVENTORY, type ServerMessage } from '@campfire/shared';
 import type { Db } from '../db/client';
-import { roomVisits, rooms, users } from '../db/schema';
+import { roomAdmins, roomVisits, rooms, users } from '../db/schema';
 import { ROOM_ID_RE, toRoomSettings } from '../routes/rooms';
 import { toUserDto } from '../routes/users';
 import { getPinsState } from '../services/pins';
@@ -102,13 +102,20 @@ export function attachWs(app: FastifyInstance, hub: PresenceHub, db: Db): void {
     if (ws.readyState !== WebSocket.OPEN) return;
     if (rejectIfBanned()) return;
     // Fetched before join: join → addConn → welcome → listener registration must stay synchronous.
-    const { pins, myVotes } = await getPinsState(db, roomId, userId);
+    const [{ pins, myVotes }, adminRows] = await Promise.all([
+      getPinsState(db, roomId, userId),
+      db
+        .select({ userId: roomAdmins.userId })
+        .from(roomAdmins)
+        .where(eq(roomAdmins.roomId, roomId))
+        .orderBy(asc(roomAdmins.createdAt), asc(roomAdmins.userId)),
+    ]);
     if (ws.readyState !== WebSocket.OPEN) return;
     if (rejectIfBanned()) return;
 
-    // Once the hub knows the admin it is the truth: a transfer may have committed since roomRow was read.
-    if (hub.adminOf(roomId) === undefined) hub.setAdmin(roomId, roomRow.adminId);
-    const adminId = hub.adminOf(roomId)!;
+    // Once the hub knows the admins it is the truth: a grant may have committed since adminRows were read.
+    hub.loadAdmins(roomId, adminRows.map((r) => r.userId));
+    const adminIds = hub.adminsOf(roomId)!;
     const presence = hub.room(roomId);
     const connId = randomUUID();
     const { participant, isNew, replacedConnId } = presence.join(toUserDto(userRow), connId);
@@ -124,8 +131,8 @@ export function attachWs(app: FastifyInstance, hub: PresenceHub, db: Db): void {
     send({
       t: 'welcome',
       self: participant,
-      adminId,
-      bans: userId === adminId ? hub.bans(roomId) : [],
+      adminIds,
+      bans: adminIds.includes(userId) ? hub.bans(roomId) : [],
       voting: roomRow.voting,
       sortByVotes: roomRow.sortByVotes,
       pins,

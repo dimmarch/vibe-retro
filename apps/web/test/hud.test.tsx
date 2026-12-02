@@ -22,7 +22,7 @@ const me = (seatId: string | null) => ({
 });
 
 function setup(seats: Record<string, string | null>, seatId: string | null = null) {
-  useRoom.setState({ room: { id: 'r', name: 'R', createdAt: '', adminId: 'me', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false } }, selfId: 'me', participants: { me: me(seatId) }, seats });
+  useRoom.setState({ room: { id: 'r', name: 'R', createdAt: '', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false } }, selfId: 'me', participants: { me: me(seatId) }, seats });
   const props = { onSitAuto: vi.fn(), onStand: vi.fn(), onReconnect: vi.fn() };
   render(<Hud {...props} />);
   return props;
@@ -100,10 +100,10 @@ describe('Hud title icon buttons', () => {
     expect(useUi.getState().toast?.text).toBe('Ссылка скопирована');
   });
 
-  it('orders the icons: copy link, edit yourself, sound', () => {
+  it('orders the icons: copy link, edit yourself, sound, exit', () => {
     setup({});
     const icons = [...document.querySelectorAll('.hud-top-left .hud-icon-btn')].map((b) => b.getAttribute('aria-label'));
-    expect(icons).toEqual(['Скопировать ссылку', 'Изменить себя', 'Выключить звук']);
+    expect(icons).toEqual(['Скопировать ссылку', 'Изменить себя', 'Выключить звук', 'Выйти из комнаты']);
   });
 
   it('the icon buttons show no text, only icons', () => {
@@ -115,7 +115,7 @@ describe('Hud title icon buttons', () => {
 
 describe('Hud export', () => {
   const setupAs = (adminId: string) => {
-    useRoom.setState({ room: { id: 'r', name: 'R', createdAt: '', adminId, voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false } }, selfId: 'me', adminId, participants: { me: me(null) }, seats: {} });
+    useRoom.setState({ room: { id: 'r', name: 'R', createdAt: '', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false } }, selfId: 'me', adminIds: [adminId], participants: { me: me(null) }, seats: {} });
     render(<Hud onSitAuto={vi.fn()} onStand={vi.fn()} onReconnect={vi.fn()} />);
   };
   it('is shown to the admin', () => {
@@ -130,11 +130,11 @@ describe('Hud export', () => {
 
 describe('Hud room admin', () => {
   const other = { ...me(null), user: { ...me(null).user, id: 'b', name: 'Боря' } };
-  const setupAdmin = (adminId: string, extra: Record<string, unknown> = {}) => {
+  const setupAdmin = (adminId: string | string[], extra: Record<string, unknown> = {}) => {
     useRoom.setState({
-      room: { id: 'r', name: 'R', createdAt: '', adminId, voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false } },
+      room: { id: 'r', name: 'R', createdAt: '', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false } },
       selfId: 'me',
-      adminId,
+      adminIds: Array.isArray(adminId) ? adminId : [adminId],
       participants: { me: me(null), b: other },
       seats: {},
       ...extra,
@@ -185,21 +185,32 @@ describe('Hud room admin', () => {
     expect(ban).toHaveBeenCalledWith('r', 'b');
   });
 
-  it('admin transfers the role after confirmation', async () => {
+  it('admin grants admin rights after confirmation and stays admin', async () => {
     const set = vi.spyOn(api, 'setAdmin').mockResolvedValue(undefined as never);
     setupAdmin('me');
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Боря' }));
-    await user.click(screen.getByRole('menuitem', { name: 'Сделать админом' }));
-    expect(screen.getByText('Сделать Боря админом? Вы потеряете права админа.')).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: 'Выдать админ-права' }));
+    expect(screen.getByText('Выдать Боря админ-права?')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Да' }));
     expect(set).toHaveBeenCalledWith('r', 'b');
+    act(() => useRoom.getState().apply({ t: 'admins_changed', adminIds: ['me', 'b'] }));
+    expect(screen.getAllByLabelText('Админ')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Боря' })).toBeInTheDocument();
   });
 
-  it('does not offer the admin transfer for an offline participant', async () => {
+  it('does not offer admin rights or a ban to someone who already is admin', async () => {
+    setupAdmin(['me', 'b']);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Боря' }));
+    expect(screen.queryByRole('menuitem', { name: 'Выдать админ-права' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Удалить на 10 мин' })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: 'Выдать булавки…' })).toBeInTheDocument();
+  });
+
+  it('does not offer admin rights to an offline participant', async () => {
     setupAdmin('me', { participants: { me: me(null), b: { ...other, connected: false } } });
     await userEvent.setup().click(screen.getByRole('button', { name: 'Боря' }));
-    expect(screen.queryByRole('menuitem', { name: 'Сделать админом' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Выдать админ-права' })).toBeNull();
     expect(screen.getByRole('menuitem', { name: 'Удалить на 10 мин' })).toBeInTheDocument();
   });
 
@@ -230,7 +241,7 @@ describe('Hud room admin', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: 'Боря' }));
     expect(screen.getByRole('menu')).toBeInTheDocument();
     expect(useUi.getState().menuOpen).toBe(true);
-    act(() => useRoom.getState().apply({ t: 'admin_changed', adminId: 'b' }));
+    act(() => useRoom.getState().apply({ t: 'admins_changed', adminIds: ['b'] }));
     expect(screen.queryByRole('menu')).toBeNull();
     expect(useUi.getState().menuOpen).toBe(false);
   });
@@ -267,9 +278,9 @@ describe('Hud admin settings and pin grants', () => {
   const other = { ...me(null), user: { ...me(null).user, id: 'b', name: 'Боря' } };
   const setupAdmin = (adminId: string, extra: Record<string, unknown> = {}) => {
     useRoom.setState({
-      room: { id: 'r', name: 'R', createdAt: '', adminId, voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false } },
+      room: { id: 'r', name: 'R', createdAt: '', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false } },
       selfId: 'me',
-      adminId,
+      adminIds: [adminId],
       participants: { me: me(null), b: other },
       seats: {},
       ...extra,
@@ -348,5 +359,18 @@ describe('Hud stand hint', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('Hud exit button', () => {
+  it('is a red link to the home page right after the sound toggle', () => {
+    setup({});
+    const exit = screen.getByRole('link', { name: 'Выйти из комнаты' });
+    expect(exit).toHaveAttribute('href', '/');
+    expect(exit).toHaveClass('hud-exit');
+    const row = exit.closest('.hud-top-left')!;
+    const items = Array.from(row.children);
+    const sound = screen.getByRole('button', { name: /звук/ });
+    expect(items.indexOf(exit)).toBe(items.indexOf(sound) + 1);
   });
 });

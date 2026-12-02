@@ -22,8 +22,11 @@ export interface Broadcaster {
 }
 
 export interface Moderator {
-  /** Records the room admin; on a change the new admin gets the ban list, the previous one `[]`. */
-  setAdmin(roomId: string, adminId: string): void;
+  /** Adds an admin to the cached set (no-op while the room is not loaded); a new admin gets the ban list. */
+  addAdmin(roomId: string, userId: string): void;
+  /** Cached admins of the room, in grant order; undefined until loaded. */
+  adminsOf(roomId: string): string[] | undefined;
+  isAdmin(roomId: string, userId: string): boolean;
   isOnline(roomId: string, userId: string): boolean;
   /** Online or within the grace period. */
   isPresent(roomId: string, userId: string): boolean;

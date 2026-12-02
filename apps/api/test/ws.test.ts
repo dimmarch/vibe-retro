@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
 import WebSocket from 'ws';
-import { roomPins, roomVisits } from '../src/db/schema';
+import { roomAdmins, roomPins, roomVisits } from '../src/db/schema';
 import { EMPTY_INVENTORY, SEATS, type RoomDto, type ServerMessage, type UserDto } from '@campfire/shared';
 import { PresenceHub } from '../src/realtime/hub';
 import { attachWs } from '../src/realtime/ws';
@@ -415,44 +415,38 @@ describe('websocket hub', () => {
   const del = (roomId: string, as: string, path: string) =>
     app.inject({ method: 'DELETE', url: `/api/rooms/${roomId}${path}`, headers: { 'x-user-id': as } });
 
-  it('welcome carries the current admin', async () => {
+  it('welcome carries the current admins', async () => {
     const { a, b, room } = await setup();
     const c = await mkUser('Вика');
     const { welcome: w0 } = await join(room.id, a.id);
-    expect(w0.adminId).toBe(a.id);
+    expect(w0.adminIds).toEqual([a.id]);
     await join(room.id, b.id);
     expect((await post(room.id, a.id, '/admin', { userId: b.id })).statusCode).toBe(204);
     const { welcome: wc } = await join(room.id, c.id);
-    expect(wc.adminId).toBe(b.id);
+    expect(wc.adminIds).toEqual([a.id, b.id]);
     const { welcome: wa } = await join(room.id, a.id);
-    expect(wa.adminId).toBe(b.id);
+    expect(wa.adminIds).toEqual([a.id, b.id]);
   });
 
-  it('concurrent transfers by the same admin: one wins, the other is rejected', async () => {
+  it('granting twice keeps one entry and both stay admins', async () => {
     const { a, b, room } = await setup();
-    const c = await mkUser('Вика');
     await join(room.id, a.id);
     await join(room.id, b.id);
-    await join(room.id, c.id);
     const [r1, r2] = await Promise.all([
       post(room.id, a.id, '/admin', { userId: b.id }),
-      post(room.id, a.id, '/admin', { userId: c.id }),
+      post(room.id, a.id, '/admin', { userId: b.id }),
     ]);
-    const codes = [r1.statusCode, r2.statusCode].sort();
-    expect(codes[0]).toBe(204);
-    expect([403, 409]).toContain(codes[1]);
-    const loser = r1.statusCode === 204 ? r2 : r1;
-    if (loser.statusCode === 409) expect(loser.json()).toEqual({ error: 'Админ уже сменился' });
-    expect(hub.adminOf(room.id)).toBe(r1.statusCode === 204 ? b.id : c.id);
+    expect([r1.statusCode, r2.statusCode]).toEqual([204, 204]);
+    expect(hub.adminsOf(room.id)).toEqual([a.id, b.id]);
+    const rows = await app.deps.db.select().from(roomAdmins).where(eq(roomAdmins.roomId, room.id));
+    expect(rows.map((r) => r.userId).sort()).toEqual([a.id, b.id].sort());
   });
 
-  it('a join cannot overwrite a newer admin already known to the hub', async () => {
+  it('a join does not overwrite admins already known to the hub', async () => {
     const { a, b, room } = await setup();
-    hub.setAdmin(room.id, b.id); // a transfer committed after this join read the room row (DB still says a)
-    const { welcome } = await join(room.id, a.id);
-    expect(welcome.adminId).toBe(b.id);
-    expect(welcome.bans).toEqual([]);
-    expect(hub.adminOf(room.id)).toBe(b.id);
+    hub.loadAdmins(room.id, [a.id, b.id]); // a grant committed after this join read the DB
+    const { welcome } = await join(room.id, b.id);
+    expect(welcome.adminIds).toEqual([a.id, b.id]);
   });
 
   it('a banned join records no room visit', async () => {
@@ -467,7 +461,7 @@ describe('websocket hub', () => {
     expect(rows).toEqual([]);
   });
 
-  it('only the admin can transfer the role', async () => {
+  it('only an admin can grant admin rights', async () => {
     const { a, b, room } = await setup();
     const c = await mkUser('Вика');
     await join(room.id, a.id);
@@ -479,15 +473,31 @@ describe('websocket hub', () => {
     expect((await post(room.id, a.id, '/admin', { userId: a.id })).statusCode).toBe(400);
   });
 
-  it('admin_changed is broadcast and the new admin gets bans_changed', async () => {
+  it('admins_changed is broadcast, the granter stays admin, the new admin gets bans and can ban', async () => {
     const { a, b, room } = await setup();
+    const c = await mkUser('Вика');
     const { c: ca } = await join(room.id, a.id);
     const { c: cb } = await join(room.id, b.id);
+    await join(room.id, c.id);
     await post(room.id, a.id, '/admin', { userId: b.id });
-    expect((await ca.next('admin_changed')).adminId).toBe(b.id);
-    expect((await cb.next('admin_changed')).adminId).toBe(b.id);
-    await cb.next('bans_changed');
-    await ca.next('bans_changed', (m) => m.bans.length === 0);
+    expect((await ca.next('admins_changed')).adminIds).toEqual([a.id, b.id]);
+    expect((await cb.next('admins_changed')).adminIds).toEqual([a.id, b.id]);
+    expect(cb.all('bans_changed')).toEqual([{ t: 'bans_changed', bans: [] }]); // sent just before admins_changed
+    expect((await post(room.id, b.id, '/bans', { userId: c.id })).statusCode).toBe(201);
+    await ca.next('bans_changed', (m) => m.bans.length === 1);
+    await cb.next('bans_changed', (m) => m.bans.length === 1);
+    expect((await del(room.id, a.id, `/bans/${c.id}`)).statusCode).toBe(204);
+  });
+
+  it('an admin cannot ban another admin', async () => {
+    const { a, b, room } = await setup();
+    await join(room.id, a.id);
+    await join(room.id, b.id);
+    await post(room.id, a.id, '/admin', { userId: b.id });
+    const res = await post(room.id, a.id, '/bans', { userId: b.id });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toEqual({ error: 'Нельзя удалить админа' });
+    expect(hub.bannedUntil(room.id, b.id)).toBeNull();
   });
 
   it('ban frees the seat at once', async () => {

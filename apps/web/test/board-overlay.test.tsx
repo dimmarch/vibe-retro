@@ -51,7 +51,7 @@ beforeEach(() => {
   vi.mocked(api.vote).mockReset();
   vi.mocked(api.retractVote).mockReset();
   useRoom.getState().reset();
-  useRoom.getState().setRoom({ id: 'r1', name: 'Ретро', createdAt: '2026-12-01T09:00:00.000Z', adminId: 'me', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false } });
+  useRoom.getState().setRoom({ id: 'r1', name: 'Ретро', createdAt: '2026-12-01T09:00:00.000Z', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false } });
   useRoom.getState().setCards(cards);
   useUi.setState({ toast: null });
   act(() => useUi.getState().openModal('board'));
@@ -300,12 +300,12 @@ describe('BoardOverlay', () => {
         setDragImage() {},
       };
     };
-    const asAdmin = () => act(() => useRoom.setState({ selfId: 'me', adminId: 'me' }));
+    const asAdmin = () => act(() => useRoom.setState({ selfId: 'me', adminIds: ['me'] }));
     const stackEl = () => document.querySelector('.board-stack') as HTMLElement; // the only stack in the fixture
 
     beforeEach(() => {
       useRoom.getState().reset();
-      useRoom.getState().setRoom({ id: 'r1', name: 'Ретро', createdAt: '2026-12-01T09:00:00.000Z', adminId: 'boss', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false } });
+      useRoom.getState().setRoom({ id: 'r1', name: 'Ретро', createdAt: '2026-12-01T09:00:00.000Z', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false } });
       useRoom.getState().setCards(stacked);
       useRoom.setState({ selfId: 'me' });
     });
@@ -496,9 +496,9 @@ describe('BoardOverlay', () => {
   describe('voting', () => {
     const setup = (patch: Partial<ReturnType<typeof useRoom.getState>>, list: CardDto[] = cards) => {
       useRoom.getState().reset();
-      useRoom.getState().setRoom({ id: 'r1', name: 'Ретро', createdAt: '2026-12-01T09:00:00.000Z', adminId: 'boss', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false } });
+      useRoom.getState().setRoom({ id: 'r1', name: 'Ретро', createdAt: '2026-12-01T09:00:00.000Z', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false } });
       useRoom.getState().setCards(list);
-      useRoom.setState({ selfId: 'me', adminId: 'boss', ...patch });
+      useRoom.setState({ selfId: 'me', adminIds: ['boss'], ...patch });
     };
 
     it('non-admin has no toggles', () => {
@@ -509,7 +509,7 @@ describe('BoardOverlay', () => {
     });
 
     it('admin toggles voting and sorting via api.setVoting', async () => {
-      setup({ adminId: 'me', voting: false, sortByVotes: true });
+      setup({ adminIds: ['me'], voting: false, sortByVotes: true });
       vi.mocked(api.setVoting).mockResolvedValue({} as never);
       const user = userEvent.setup();
       render(<BoardOverlay />);
