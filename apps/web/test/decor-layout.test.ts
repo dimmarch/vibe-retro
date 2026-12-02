@@ -42,6 +42,18 @@ describe('decorLayout', () => {
     expect(chair.yaw).toBeCloseTo(solid.yaw, 6);
   });
 
+  it('keeps the beer crate (turned 0.35 rad, 0.95 m towards the fire) clear of the cooler and chair', () => {
+    const kitchen = decorLayout().find((p) => p.kind === 'kitchen')!;
+    const crate = kitchen.solids.find((b) => b.w === 0.66 && b.d === 0.45)!;
+    expect(crate).toBeDefined();
+    const cooler = kitchen.solids.find((b) => b.w === 0.7 && b.d === 0.42)!;
+    const chair = kitchen.solids.find((b) => b.w === 0.5 && b.d === 0.45)!;
+    for (const o of [cooler, chair]) {
+      for (const [cx, cz] of corners(crate)) expect(distToBox(cx, cz, o)).toBeGreaterThan(0);
+      for (const [cx, cz] of corners(o)) expect(distToBox(cx, cz, crate)).toBeGreaterThan(0);
+    }
+  });
+
   it('hangs the clothesline closer to the fire than the other props (8.5 m)', () => {
     const line = decorLayout().find((p) => p.kind === 'clothesline')!;
     expect(Math.hypot(line.x, line.z)).toBeCloseTo(8.5, 5);
