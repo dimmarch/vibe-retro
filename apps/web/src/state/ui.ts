@@ -49,6 +49,8 @@ type UiState = {
   showToast(text: string): void;
   hideToast(): void;
   setHeldSlot(n: number | null): void;
+  /** Take a non-empty slot into hand, or put it away if it is already held (empty slot → empty hands). Slot 0 holds pins. */
+  toggleSlot(slot: number, pins: number | null): void;
 };
 
 export const useUi = create<UiState>((set, get) => ({
@@ -103,6 +105,10 @@ export const useUi = create<UiState>((set, get) => ({
   },
   setHeldSlot(heldSlot) {
     if (get().heldSlot !== heldSlot) set({ heldSlot });
+  },
+  toggleSlot(slot, pins) {
+    const filled = slot === 0 && pins !== null && pins > 0;
+    get().setHeldSlot(filled && get().heldSlot !== slot ? slot : null);
   },
 }));
 

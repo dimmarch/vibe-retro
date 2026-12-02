@@ -13,8 +13,9 @@ import {
   type Mesh,
   type Object3D,
 } from 'three';
-import { SCENE, SEATS, type ParticipantDto } from '@campfire/shared';
+import { SCENE, SEATS, type Held, type ParticipantDto } from '@campfire/shared';
 import { useKeys } from '../input/keys';
+import { useRoom } from '../state/room';
 import { cursorVisible, useUi } from '../state/ui';
 import { resolveMove } from './collision';
 import { pickInteraction, runInteraction, type Interaction } from './interaction';
@@ -39,8 +40,10 @@ type Props = {
   seats: Record<string, string | null>;
   onSit(seatId: string): void;
   onStand(): void;
-  onTransform(pos: [number, number], yaw: number, pitch: number): void;
+  onTransform(pos: [number, number], yaw: number, pitch: number, held: Held): void;
 };
+
+const DIGIT_SLOTS = ['Digit1', 'Digit2', 'Digit3', 'Digit4'];
 
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -67,7 +70,7 @@ export function LocalPlayer({ self, seats, onSit, onStand, onTransform }: Props)
   const props = useRef({ seats, onSit, onStand, onTransform });
   props.current = { seats, onSit, onStand, onTransform };
   const target = useRef<{ interaction: Interaction; object: Object3D } | null>(null);
-  const sent = useRef({ pos: [NaN, NaN] as [number, number], yaw: NaN, pitch: NaN, at: -Infinity });
+  const sent = useRef({ pos: [NaN, NaN] as [number, number], yaw: NaN, pitch: NaN, at: -Infinity, held: null as Held });
   const interactables = useRef<{ list: Object3D[]; at: number }>({ list: [], at: -Infinity });
   const highlight = useRef<LineSegments>(null);
   const raycaster = useMemo(() => new Raycaster(), []);
@@ -103,6 +106,11 @@ export function LocalPlayer({ self, seats, onSit, onStand, onTransform }: Props)
       if (seatRef.current) props.current.onStand();
       return false;
     }
+    const slot = DIGIT_SLOTS.indexOf(code);
+    if (slot >= 0) {
+      useUi.getState().toggleSlot(slot, useRoom.getState().pins);
+      return true;
+    }
     if (code !== 'KeyF') return false;
     return runInteraction(target.current?.interaction ?? null, cursorVisible(useUi.getState()), {
       sit: (seatId) => props.current.onSit(seatId),
@@ -126,6 +134,15 @@ export function LocalPlayer({ self, seats, onSit, onStand, onTransform }: Props)
   }, [canvas]);
 
   useEffect(() => () => useUi.getState().setAim(null), []);
+
+  // A change of the item in hand is sent on the next frame even if we stand still.
+  useEffect(
+    () =>
+      useUi.subscribe((s, prev) => {
+        if (s.heldSlot !== prev.heldSlot) sent.current.at = -Infinity;
+      }),
+    [],
+  );
 
   useFrame((state, delta) => {
     const s = st.current;
@@ -195,9 +212,10 @@ export function LocalPlayer({ self, seats, onSit, onStand, onTransform }: Props)
         !(Math.hypot(s.pos[0] - last.pos[0], s.pos[1] - last.pos[1]) < EPS_POS) ||
         !(Math.abs(wrapAngle(s.yaw - last.yaw)) < EPS_ANGLE) ||
         !(Math.abs(s.pitch - last.pitch) < EPS_ANGLE);
-      if (moved) {
-        sent.current = { pos: [...s.pos], yaw: s.yaw, pitch: s.pitch, at: now };
-        props.current.onTransform([...s.pos], s.yaw, s.pitch);
+      const held: Held = ui.heldSlot !== null ? 'pin' : null;
+      if (moved || held !== last.held) {
+        sent.current = { pos: [...s.pos], yaw: s.yaw, pitch: s.pitch, at: now, held };
+        props.current.onTransform([...s.pos], s.yaw, s.pitch, held);
       }
     }
   });

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import type { RoomDto } from '@campfire/shared';
+import type { Held, RoomDto } from '@campfire/shared';
 import { api } from '../api/client';
 import { Ambience } from '../audio/Ambience';
 import { usePointerLockSync } from '../input/pointerLock';
@@ -50,8 +50,8 @@ function useRealtime(room: RoomDto, userId: string | null, onRoomGone: () => voi
     };
   }, [room.id, userId]);
 
-  const onTransform = useCallback((pos: [number, number], yaw: number, pitch: number) => {
-    session.current?.sendTransform(pos, yaw, pitch, useUi.getState().heldSlot !== null ? 'pin' : null);
+  const onTransform = useCallback((pos: [number, number], yaw: number, pitch: number, held: Held) => {
+    session.current?.sendTransform(pos, yaw, pitch, held);
   }, []);
   const onSit = useCallback((seatId: string) => session.current?.sit(seatId), []);
   const onSitAuto = useCallback(() => session.current?.sitAuto(), []);

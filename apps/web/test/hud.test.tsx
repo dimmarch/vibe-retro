@@ -186,3 +186,14 @@ describe('Hud room admin', () => {
     }
   });
 });
+
+describe('Hud hotbar', () => {
+  it('shows the inventory hotbar only while holding pins', () => {
+    const { unmount } = render(<Hud onSitAuto={vi.fn()} onStand={vi.fn()} onReconnect={vi.fn()} />);
+    expect(screen.queryByLabelText('Инвентарь')).toBeNull();
+    unmount();
+    useRoom.getState().setPins(2);
+    render(<Hud onSitAuto={vi.fn()} onStand={vi.fn()} onReconnect={vi.fn()} />);
+    expect(screen.getByLabelText('Инвентарь')).toBeInTheDocument();
+  });
+});

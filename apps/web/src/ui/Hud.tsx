@@ -5,6 +5,7 @@ import { api } from '../api/client';
 import { useRoom, selectIsAdmin } from '../state/room';
 import { useUi } from '../state/ui';
 import { Button } from './Button';
+import { Hotbar } from './Hotbar';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ExportMenu } from './ExportMenu';
 import { Modal } from './Modal';
@@ -109,6 +110,8 @@ export function Hud({ onSitAuto, onStand, onReconnect }: Props) {
           Звук
         </Button>
       </div>
+
+      <Hotbar />
 
       {reconnecting && <div className="hud-status">Переподключение…</div>}
       <Toast />
