@@ -261,3 +261,84 @@ describe('RoomPresence held item', () => {
     expect(room.get('A')!.held).toBeNull();
   });
 });
+
+describe('RoomPresence inventory', () => {
+  const mk = () => {
+    const clock = { t: 0 };
+    const room = new RoomPresence({ rng: () => 0, now: () => clock.t });
+    room.join(user('A'), 'c1');
+    return { room, clock };
+  };
+
+  it('takes one bottle and one log, each slot once', () => {
+    const { room } = mk();
+    expect(room.take('A', 'beer')).toEqual({ beerSips: 3, log: false });
+    expect(room.take('A', 'beer')).toBeNull();
+    expect(room.take('A', 'log')).toEqual({ beerSips: 3, log: true });
+    expect(room.take('A', 'log')).toBeNull();
+    expect(room.take('nobody', 'log')).toBeNull();
+    expect(room.inventory('A')).toEqual({ beerSips: 3, log: true });
+    expect(room.inventory('nobody')).toBeUndefined();
+  });
+
+  it('sips down the bottle, at most once per gap', () => {
+    const { room, clock } = mk();
+    expect(room.sip('A')).toBeNull();
+    room.take('A', 'beer');
+    clock.t = 1000;
+    expect(room.sip('A')!.beerSips).toBe(2);
+    clock.t = 1300;
+    expect(room.sip('A')).toBeNull();
+    expect(room.inventory('A')!.beerSips).toBe(2);
+    clock.t = 1700;
+    expect(room.sip('A')!.beerSips).toBe(1);
+    clock.t = 2400;
+    expect(room.sip('A')!.beerSips).toBeNull();
+    expect(room.sip('A')).toBeNull();
+  });
+
+  it('feeds the fire only with a log and only from within reach', () => {
+    const { room } = mk();
+    expect(room.feedFire('A')).toBeNull();
+    room.take('A', 'log');
+    room.stand('A');
+    room.setTransform('A', [5, 0], 0, 0);
+    expect(room.feedFire('A')).toBeNull();
+    expect(room.inventory('A')!.log).toBe(true);
+    room.setTransform('A', seat('L0S0').pos, 0, 0);
+    expect(room.sit('A', 'L0S0')).toEqual({ ok: true });
+    const res = room.feedFire('A')!;
+    expect(res.fire.level).toBeCloseTo(1.2, 6);
+    expect(res.inventory.log).toBe(false);
+    expect(room.feedFire('A')).toBeNull();
+  });
+
+  it('starts with a full fire that decays over time', () => {
+    const { room, clock } = mk();
+    expect(room.fire()).toEqual({ level: 1, extraMs: 0 });
+    clock.t = 60_000;
+    expect(room.fire().level).toBeCloseTo(0.8, 6);
+  });
+
+  it('settles the fire once, after the extra ends', () => {
+    const { room, clock } = mk();
+    expect(room.settleFire()).toBeNull();
+    room.take('A', 'log');
+    room.feedFire('A');
+    room.take('A', 'log');
+    const res = room.feedFire('A')!;
+    expect(res.fire.extraMs).toBeGreaterThan(0);
+    expect(room.settleFire()).toBeNull();
+    clock.t = 30_000;
+    expect(room.settleFire()).toEqual({ level: 1, extraMs: 0 });
+    expect(room.settleFire()).toBeNull();
+  });
+
+  it('encodes held beer and log in transform tuples', () => {
+    const { room } = mk();
+    room.setTransform('A', [0, 6], 0, 0, 'log');
+    expect(room.takeDirtyTransforms()[0]![5]).toBe(3);
+    room.setTransform('A', [0, 6], 0, 0, 'beer');
+    expect(room.takeDirtyTransforms()[0]![5]).toBe(2);
+  });
+});

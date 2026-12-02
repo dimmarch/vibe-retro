@@ -194,6 +194,9 @@ export class PresenceHub implements Broadcaster, Moderator {
         }
       }
 
+      const settled = room.settleFire();
+      if (settled) this.broadcast(roomId, { t: 'fire', fire: settled, flare: false });
+
       const seatOf = new Map<string, string>();
       for (const [seatId, userId] of Object.entries(room.snapshot().seats)) {
         if (userId) seatOf.set(userId, seatId);

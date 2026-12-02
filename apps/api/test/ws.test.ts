@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
 import WebSocket from 'ws';
 import { roomPins, roomVisits } from '../src/db/schema';
-import { SEATS, type RoomDto, type ServerMessage, type UserDto } from '@campfire/shared';
+import { EMPTY_INVENTORY, SEATS, type RoomDto, type ServerMessage, type UserDto } from '@campfire/shared';
 import { PresenceHub } from '../src/realtime/hub';
 import { attachWs } from '../src/realtime/ws';
 import { buildTestApp } from './helpers';
@@ -160,6 +160,68 @@ describe('websocket hub', () => {
     ca.send({ t: 'transform', pos: [1, 2], yaw: 0.5, pitch: 0.1, held: 'pin' });
     const tr = await cb.next('transforms', (m) => m.items.some((i) => i[0] === a.id && i[5] === 1));
     expect(tr.items.find((i) => i[0] === a.id)).toEqual([a.id, 1, 2, 0.5, 0.1, 1]);
+  });
+
+  it('welcome carries an empty inventory and a full fire', async () => {
+    const { a, room } = await setup();
+    const { welcome } = await join(room.id, a.id);
+    expect(welcome.inventory).toEqual(EMPTY_INVENTORY);
+    expect(welcome.fire.extraMs).toBe(0);
+    expect(welcome.fire.level).toBeCloseTo(1, 2);
+  });
+
+  it('take, sip and feed_fire round trip', async () => {
+    const { a, b, room } = await setup();
+    const { c: ca } = await join(room.id, a.id);
+    const { c: cb } = await join(room.id, b.id);
+    ca.send({ t: 'take', item: 'beer' });
+    expect((await ca.next('inventory')).inventory.beerSips).toBe(3);
+    ca.send({ t: 'sip' });
+    expect((await ca.next('inventory')).inventory.beerSips).toBe(2);
+    expect((await cb.next('sip')).userId).toBe(a.id);
+    ca.send({ t: 'take', item: 'log' });
+    expect((await ca.next('inventory')).inventory.log).toBe(true);
+    ca.send({ t: 'feed_fire' });
+    expect((await ca.next('inventory')).inventory.log).toBe(false);
+    for (const c of [ca, cb]) {
+      const f = await c.next('fire');
+      expect(f.flare).toBe(true);
+      expect(f.fire.level).toBeCloseTo(1.2, 1);
+    }
+  });
+
+  it('keeps the inventory on a reconnect within grace', async () => {
+    const { a, room } = await setup();
+    const first = await join(room.id, a.id);
+    first.c.send({ t: 'take', item: 'beer' });
+    await first.c.next('inventory');
+    first.c.send({ t: 'sip' });
+    await first.c.next('inventory');
+    first.c.ws.terminate();
+    await first.c.closed;
+    const { welcome } = await join(room.id, a.id);
+    expect(welcome.inventory.beerSips).toBe(2);
+  });
+
+  it('a second feed_fire without a log changes nothing', async () => {
+    const { a, b, room } = await setup();
+    const { c: ca } = await join(room.id, a.id);
+    const { c: cb } = await join(room.id, b.id);
+    ca.send({ t: 'take', item: 'log' });
+    ca.send({ t: 'feed_fire' });
+    ca.send({ t: 'feed_fire' });
+    await sleep(150);
+    expect(cb.all('fire')).toHaveLength(1);
+  });
+
+  it('relays held beer as code 2', async () => {
+    const { a, b, room } = await setup();
+    const { c: ca } = await join(room.id, a.id);
+    const { c: cb } = await join(room.id, b.id);
+    ca.send({ t: 'stand' });
+    ca.send({ t: 'transform', pos: [1, 2], yaw: 0.5, pitch: 0.1, held: 'beer' });
+    const tr = await cb.next('transforms', (m) => m.items.some((i) => i[0] === a.id && i[5] === 2));
+    expect(tr.items.find((i) => i[0] === a.id)).toEqual([a.id, 1, 2, 0.5, 0.1, 2]);
   });
 
   it('restores pins and voting flags on reconnect, and refuses a second take', async () => {

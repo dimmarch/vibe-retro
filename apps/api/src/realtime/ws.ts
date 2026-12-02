@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
 import { WebSocket, WebSocketServer } from 'ws';
-import { CLOSE_BANNED, ClientMessageSchema, type ServerMessage } from '@campfire/shared';
+import { CLOSE_BANNED, ClientMessageSchema, EMPTY_INVENTORY, type ServerMessage } from '@campfire/shared';
 import type { Db } from '../db/client';
 import { roomVisits, rooms, users } from '../db/schema';
 import { ROOM_ID_RE, toRoomSettings } from '../routes/rooms';
@@ -131,6 +131,8 @@ export function attachWs(app: FastifyInstance, hub: PresenceHub, db: Db): void {
       pins,
       myVotes,
       settings: toRoomSettings(roomRow),
+      inventory: presence.inventory(userId) ?? EMPTY_INVENTORY,
+      fire: presence.fire(),
       ...presence.snapshot(),
     });
     // participant_joined is an upsert on the client: on a rejoin within grace it flips the user back online.
@@ -156,6 +158,23 @@ export function attachWs(app: FastifyInstance, hub: PresenceHub, db: Db): void {
         case 'transform':
           presence.setTransform(userId, msg.pos, msg.yaw, msg.pitch, msg.held ?? null);
           break;
+        case 'take': {
+          presence.take(userId, msg.item);
+          send({ t: 'inventory', inventory: presence.inventory(userId) ?? EMPTY_INVENTORY });
+          break;
+        }
+        case 'sip': {
+          const inv = presence.sip(userId);
+          send({ t: 'inventory', inventory: inv ?? presence.inventory(userId) ?? EMPTY_INVENTORY });
+          if (inv) hub.broadcastOthers(roomId, userId, { t: 'sip', userId });
+          break;
+        }
+        case 'feed_fire': {
+          const res = presence.feedFire(userId);
+          send({ t: 'inventory', inventory: res?.inventory ?? presence.inventory(userId) ?? EMPTY_INVENTORY });
+          if (res) hub.broadcast(roomId, { t: 'fire', fire: res.fire, flare: true });
+          break;
+        }
         case 'sit': {
           const prev = presence.snapshot().participants.find((p) => p.user.id === userId)?.seatId ?? null;
           const res = presence.sit(userId, msg.seatId);

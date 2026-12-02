@@ -1,4 +1,22 @@
-import { SCENE, SEATS, type Held, type ParticipantDto, type UserDto } from '@campfire/shared';
+import {
+  BOTTLE_SIPS,
+  EMPTY_INVENTORY,
+  FIRE,
+  SCENE,
+  SEATS,
+  SIP_MIN_GAP_MS,
+  feedFire,
+  freshFire,
+  heldCode,
+  toFireDto,
+  type FireDto,
+  type FireState,
+  type Held,
+  type HeldCode,
+  type Inventory,
+  type ParticipantDto,
+  type UserDto,
+} from '@campfire/shared';
 import { allocateSeat, standingSpawn } from './seating';
 
 type Entry = {
@@ -8,6 +26,8 @@ type Entry = {
   yaw: number;
   pitch: number;
   held: Held;
+  inventory: Inventory;
+  lastSipAt: number;
   connId: string;
   connected: boolean;
   disconnectedAt: number | null;
@@ -17,7 +37,7 @@ export type SitResult = { ok: true } | { ok: false; reason: 'taken' | 'far' | 'u
 export type SitAutoResult =
   | { ok: true; seatId: string; changed: boolean }
   | { ok: false; reason: 'full' | 'unknown' };
-export type TransformTuple = [userId: string, x: number, z: number, yaw: number, pitch: number, held: 0 | 1];
+export type TransformTuple = [userId: string, x: number, z: number, yaw: number, pitch: number, held: HeldCode];
 
 const SIT_REACH = SCENE.interactDistance + 0.5;
 
@@ -27,10 +47,12 @@ export class RoomPresence {
   private readonly dirty = new Set<string>();
   private readonly rng: () => number;
   private readonly now: () => number;
+  private fireState: FireState;
 
   constructor(opts: { rng?: () => number; now?: () => number } = {}) {
     this.rng = opts.rng ?? Math.random;
     this.now = opts.now ?? Date.now;
+    this.fireState = freshFire(this.now());
   }
 
   join(user: UserDto, connId: string) {
@@ -52,6 +74,8 @@ export class RoomPresence {
       yaw: seat ? seat.yaw : 0,
       pitch: 0,
       held: null,
+      inventory: { ...EMPTY_INVENTORY },
+      lastSipAt: -Infinity,
       connId,
       connected: true,
       disconnectedAt: null,
@@ -150,10 +174,63 @@ export class RoomPresence {
     const out: TransformTuple[] = [];
     for (const id of this.dirty) {
       const e = this.entries.get(id);
-      if (e) out.push([id, e.pos[0], e.pos[1], e.yaw, e.pitch, e.held ? 1 : 0]);
+      if (e) out.push([id, e.pos[0], e.pos[1], e.yaw, e.pitch, heldCode(e.held)]);
     }
     this.dirty.clear();
     return out;
+  }
+
+  inventory(userId: string): Inventory | undefined {
+    const e = this.entries.get(userId);
+    return e ? { ...e.inventory } : undefined;
+  }
+
+  /** Picks up a bottle or a log; null when that slot is taken or the user is unknown. */
+  take(userId: string, item: 'beer' | 'log'): Inventory | null {
+    const e = this.entries.get(userId);
+    if (!e) return null;
+    if (item === 'beer') {
+      if (e.inventory.beerSips !== null) return null;
+      e.inventory.beerSips = BOTTLE_SIPS;
+    } else {
+      if (e.inventory.log) return null;
+      e.inventory.log = true;
+    }
+    return { ...e.inventory };
+  }
+
+  /** One sip; null without a bottle or when the previous sip was less than SIP_MIN_GAP_MS ago. */
+  sip(userId: string): Inventory | null {
+    const e = this.entries.get(userId);
+    if (!e || e.inventory.beerSips === null) return null;
+    const now = this.now();
+    if (now - e.lastSipAt < SIP_MIN_GAP_MS) return null;
+    e.lastSipAt = now;
+    e.inventory.beerSips = e.inventory.beerSips > 1 ? e.inventory.beerSips - 1 : null;
+    return { ...e.inventory };
+  }
+
+  /** Throws the carried log on the fire; null without a log or farther than FIRE.reach from the centre. */
+  feedFire(userId: string): { inventory: Inventory; fire: FireDto } | null {
+    const e = this.entries.get(userId);
+    if (!e || !e.inventory.log) return null;
+    if (Math.hypot(e.pos[0], e.pos[1]) > FIRE.reach) return null;
+    e.inventory.log = false;
+    this.fireState = feedFire(this.fireState, this.now());
+    return { inventory: { ...e.inventory }, fire: this.fire() };
+  }
+
+  fire(): FireDto {
+    return toFireDto(this.fireState, this.now());
+  }
+
+  /** Once the extra has run out, folds it into a plain level-1 fire and returns the snapshot; otherwise null. */
+  settleFire(): FireDto | null {
+    const s = this.fireState;
+    const now = this.now();
+    if (!(s.extraUntil > 0 && now >= s.extraUntil)) return null;
+    this.fireState = { level: 1, at: s.extraUntil, extraStart: 0, extraUntil: 0 };
+    return this.fire();
   }
 
   updateUser(user: UserDto): boolean {
