@@ -49,6 +49,8 @@ export async function adminRoutes(api: FastifyInstance): Promise<void> {
     const callerId = await requireRoomAdmin(req, req.params.id);
     const { userId } = BanBody.parse(req.body);
     if (userId === callerId) throw new HttpError(400, 'Нельзя забанить себя');
+    // Admins are never banned: a banned admin could still unban themselves over HTTP.
+    if (moderator.isAdmin(req.params.id, userId)) throw new HttpError(400, 'Нельзя удалить админа');
     const ban = moderator.ban(req.params.id, userId);
     if (!ban) throw new HttpError(404, 'Участник не найден');
     return reply.status(201).send(ban);

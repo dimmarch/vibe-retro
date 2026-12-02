@@ -26,6 +26,7 @@ export interface Moderator {
   addAdmin(roomId: string, userId: string): void;
   /** Cached admins of the room, in grant order; undefined until loaded. */
   adminsOf(roomId: string): string[] | undefined;
+  isAdmin(roomId: string, userId: string): boolean;
   isOnline(roomId: string, userId: string): boolean;
   /** Online or within the grace period. */
   isPresent(roomId: string, userId: string): boolean;

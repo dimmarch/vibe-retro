@@ -199,11 +199,12 @@ describe('Hud room admin', () => {
     expect(screen.getByRole('button', { name: 'Боря' })).toBeInTheDocument();
   });
 
-  it('does not offer admin rights to someone who already has them', async () => {
+  it('does not offer admin rights or a ban to someone who already is admin', async () => {
     setupAdmin(['me', 'b']);
     await userEvent.setup().click(screen.getByRole('button', { name: 'Боря' }));
     expect(screen.queryByRole('menuitem', { name: 'Выдать админ-права' })).toBeNull();
-    expect(screen.getByRole('menuitem', { name: 'Удалить на 10 мин' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Удалить на 10 мин' })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: 'Выдать булавки…' })).toBeInTheDocument();
   });
 
   it('does not offer admin rights to an offline participant', async () => {

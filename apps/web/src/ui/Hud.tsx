@@ -316,7 +316,9 @@ function Participants() {
                     style={{ top: menuAt.top, right: menuAt.right }}
                   >
                     {MENU_ITEMS.filter(
-                      ({ kind }) => kind !== 'admin' || (!offline.includes(u.id) && !adminIds.includes(u.id)),
+                      ({ kind }) =>
+                        kind === 'grant' ||
+                        (!adminIds.includes(u.id) && (kind === 'ban' || !offline.includes(u.id))),
                     ).map(
                       ({ kind, label }) => (
                         <button

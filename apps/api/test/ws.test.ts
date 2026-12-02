@@ -427,6 +427,17 @@ describe('websocket hub', () => {
     expect((await del(room.id, a.id, `/bans/${c.id}`)).statusCode).toBe(204);
   });
 
+  it('an admin cannot ban another admin', async () => {
+    const { a, b, room } = await setup();
+    await join(room.id, a.id);
+    await join(room.id, b.id);
+    await post(room.id, a.id, '/admin', { userId: b.id });
+    const res = await post(room.id, a.id, '/bans', { userId: b.id });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toEqual({ error: 'Нельзя удалить админа' });
+    expect(hub.bannedUntil(room.id, b.id)).toBeNull();
+  });
+
   it('ban frees the seat at once', async () => {
     const { a, b, room } = await setup();
     const { c: ca } = await join(room.id, a.id);
