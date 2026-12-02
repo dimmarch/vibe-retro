@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export const DRUNK = { step: 1 / 3, holdMs: 30_000, fadeMs: 10_000, maxBlurPx: 4, maxWobble: 0.6 } as const;
+export const DRUNK = { step: 1 / 3, holdMs: 30_000, fadeMs: 10_000, maxBlurPx: 10, maxWobble: 0.6 } as const;
 
 /** `lastSipAt` is in `performance.now()` milliseconds. */
 export type Drunk = { level: number; lastSipAt: number };

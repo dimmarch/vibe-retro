@@ -27,6 +27,10 @@ describe('drunk', () => {
     expect(addSip({ level: 1, lastSipAt: 0 }, 35_000).level).toBeCloseTo(0.5 + 1 / 3);
   });
 
+  it('blurs up to 10px at full drunkenness', () => {
+    expect(DRUNK.maxBlurPx).toBe(10);
+  });
+
   it('wobble is zero when sober and bounded when drunk', () => {
     for (let t = 0; t < 200; t += 0.37) {
       expect(wobble(t, 0)).toBe(0);
