@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { SEATS, type CardDto, type ParticipantDto, type ServerMessage } from '@campfire/shared';
-import { selectIsAdmin, useRoom } from '../src/state/room';
+import { DEFAULT_ROOM_SETTINGS, SEATS, groupStacks, type CardDto, type ParticipantDto, type ServerMessage } from '@campfire/shared';
+import { useUi } from '../src/state/ui';
+import { selectIsAdmin, selectMyUnitVotes, useRoom } from '../src/state/room';
 
 const outfit = { top: 'tshirt', topColor: 'red', bottom: 'pants', bottomColor: 'blue' } as const;
 const participant = (id: string, over: Partial<ParticipantDto> = {}): ParticipantDto => ({
@@ -27,10 +28,59 @@ const card = (id: string, text: string, updatedAt = '2026-12-01T10:00:00.000Z'):
 });
 
 const A = participant('a', { seatId: 'L0S0', pos: SEATS[0]!.pos });
-const welcome: ServerMessage = { t: 'welcome', self: A, participants: [A], seats: { L0S0: 'a' }, adminId: 'a', bans: [], voting: false, sortByVotes: false, pins: null };
+const welcome: ServerMessage = { t: 'welcome', self: A, participants: [A], seats: { L0S0: 'a' }, adminId: 'a', bans: [], voting: false, sortByVotes: false, pins: null, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false }, myVotes: {} };
 const apply = (m: ServerMessage) => useRoom.getState().apply(m);
 
 beforeEach(() => useRoom.getState().reset());
+
+describe('room settings and my votes', () => {
+  it('defaults settings and empty myVotes', () => {
+    expect(useRoom.getState().settings).toEqual(DEFAULT_ROOM_SETTINGS);
+    expect(useRoom.getState().myVotes).toEqual({});
+  });
+
+  it('welcome stores settings and myVotes', () => {
+    const settings = { pinsPerUser: 5, maxVotesPerCard: 2, oneVotePerCard: true };
+    apply({ ...welcome, settings, myVotes: { c1: 1 }, pins: 2 } as ServerMessage);
+    expect(useRoom.getState().settings).toEqual(settings);
+    expect(useRoom.getState().myVotes).toEqual({ c1: 1 });
+  });
+
+  it('settings_changed updates settings', () => {
+    const settings = { pinsPerUser: 7, maxVotesPerCard: 4, oneVotePerCard: false };
+    apply({ t: 'settings_changed', settings });
+    expect(useRoom.getState().settings).toEqual(settings);
+  });
+
+  it('pins_changed updates pins and myVotes, and pins 0 clears the held slot', () => {
+    useUi.getState().setHeldSlot(1);
+    apply({ t: 'pins_changed', pins: 2, myVotes: { c1: 1 } });
+    expect(useRoom.getState().pins).toBe(2);
+    expect(useRoom.getState().myVotes).toEqual({ c1: 1 });
+    expect(useUi.getState().heldSlot).toBe(1);
+    apply({ t: 'pins_changed', pins: 0, myVotes: { c1: 3 } });
+    expect(useRoom.getState().myVotes).toEqual({ c1: 3 });
+    expect(useUi.getState().heldSlot).toBeNull();
+  });
+
+  it('applyPins keeps myVotes when omitted and replaces it when given', () => {
+    apply({ t: 'pins_changed', pins: 1, myVotes: { c1: 1 } });
+    useRoom.getState().applyPins(2);
+    expect(useRoom.getState().myVotes).toEqual({ c1: 1 });
+    useRoom.getState().applyPins(1, { c2: 2 });
+    expect(useRoom.getState().myVotes).toEqual({ c2: 2 });
+  });
+
+  it('selectMyUnitVotes sums my votes over the stack cards', () => {
+    const [stack] = groupStacks([
+      { ...card('c1', 'a'), stackId: 's', stackPos: 0 },
+      { ...card('c2', 'b'), stackId: 's', stackPos: 1 },
+      { ...card('c3', 'c') },
+    ]);
+    expect(selectMyUnitVotes({ c1: 2, c2: 1, c3: 5, zz: 9 }, stack!)).toBe(3);
+    expect(selectMyUnitVotes({}, stack!)).toBe(0);
+  });
+});
 
 describe('useRoom.apply', () => {
   it('welcome sets self, participants and seats', () => {
@@ -84,7 +134,7 @@ describe('useRoom.apply', () => {
   });
 
   it('participant_joined for a known participant refreshes presence without duplicating', () => {
-    apply({ t: 'welcome', self: A, participants: [A, participant('b', { connected: false })], seats: { L0S0: 'a' }, adminId: 'a', bans: [], voting: false, sortByVotes: false, pins: null });
+    apply({ t: 'welcome', self: A, participants: [A, participant('b', { connected: false })], seats: { L0S0: 'a' }, adminId: 'a', bans: [], voting: false, sortByVotes: false, pins: null, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false }, myVotes: {} });
     apply({ t: 'participant_joined', participant: participant('b', { connected: true }) });
     expect(Object.keys(useRoom.getState().participants).sort()).toEqual(['a', 'b']);
     expect(useRoom.getState().participants.b?.connected).toBe(true);
@@ -96,7 +146,7 @@ describe('useRoom.apply', () => {
     apply(welcome);
     apply({ t: 'participant_joined', participant: participant('b') });
     const B = participant('b');
-    apply({ t: 'welcome', self: A, participants: [A, B], seats: { L0S0: 'a' }, adminId: 'a', bans: [], voting: false, sortByVotes: false, pins: null });
+    apply({ t: 'welcome', self: A, participants: [A, B], seats: { L0S0: 'a' }, adminId: 'a', bans: [], voting: false, sortByVotes: false, pins: null, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false }, myVotes: {} });
     expect(Object.keys(useRoom.getState().participants).sort()).toEqual(['a', 'b']);
   });
 

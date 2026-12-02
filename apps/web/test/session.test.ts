@@ -55,6 +55,8 @@ const welcome = (p: ParticipantDto): ServerMessage => ({
   voting: false,
   sortByVotes: false,
   pins: null,
+  settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false },
+  myVotes: {},
 });
 const card = (id: string): CardDto => ({
   id,

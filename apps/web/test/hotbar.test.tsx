@@ -38,7 +38,7 @@ describe('toggleSlot', () => {
 
 describe('Hotbar', () => {
   it('renders four numbered slots with the pin count', () => {
-    act(() => useRoom.getState().setPins(3));
+    act(() => useRoom.getState().applyPins(3));
     render(<Hotbar />);
     const slots = screen.getAllByRole('button');
     expect(slots).toHaveLength(4);
@@ -54,7 +54,7 @@ describe('Hotbar', () => {
     expect(slots[0]).toHaveAttribute('aria-pressed', 'false');
   });
   it('marks the held slot and toggles on click', async () => {
-    act(() => useRoom.getState().setPins(3));
+    act(() => useRoom.getState().applyPins(3));
     render(<Hotbar />);
     const first = screen.getAllByRole('button')[0]!;
     expect(first).toHaveAttribute('aria-pressed', 'false');

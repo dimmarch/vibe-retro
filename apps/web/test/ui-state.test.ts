@@ -78,15 +78,15 @@ describe('useUi', () => {
   });
 
   it('drops the held pin when pins run out', () => {
-    useRoom.getState().setPins(2);
+    useRoom.getState().applyPins(2);
     useUi.getState().setHeldSlot(1);
-    useRoom.getState().setPins(0);
+    useRoom.getState().applyPins(0);
     expect(useUi.getState().heldSlot).toBeNull();
   });
 
-  it('drops the held pin on setPins(null) and on room reset', () => {
+  it('drops the held pin on applyPins(null) and on room reset', () => {
     useUi.getState().setHeldSlot(0);
-    useRoom.getState().setPins(null);
+    useRoom.getState().applyPins(null);
     expect(useUi.getState().heldSlot).toBeNull();
     useUi.getState().setHeldSlot(0);
     useRoom.getState().reset();

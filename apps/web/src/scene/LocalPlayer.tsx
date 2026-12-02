@@ -70,7 +70,7 @@ function takePinsFromBox() {
   api
     .takePins(roomId)
     .then((res) => {
-      useRoom.getState().setPins(res.pins);
+      useRoom.getState().applyPins(res.pins);
       useUi.getState().showToast(`+${PINS_PER_BOX} булавки`);
     })
     .catch((e: unknown) => {
@@ -85,7 +85,7 @@ function takePinsFromBox() {
 function voteForCard(cardId: string) {
   api
     .vote(cardId)
-    .then((res) => useRoom.getState().setPins(res.pins))
+    .then((res) => useRoom.getState().applyPins(res.pins, res.myVotes))
     .catch((e: unknown) => {
       useUi.getState().showToast(e instanceof ApiError ? e.message : 'Не удалось проголосовать');
     });

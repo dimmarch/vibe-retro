@@ -4,6 +4,8 @@ import type {
   CardType,
   RecentRoomDto,
   RoomDto,
+  RoomSettings,
+  VoteResponse,
   UserDto,
 } from '@campfire/shared';
 import type { Avatar, Outfit } from '@campfire/shared';
@@ -98,7 +100,12 @@ export const api = {
   setVoting: (roomId: string, body: { voting?: boolean; sortByVotes?: boolean }) =>
     request<RoomDto>(`/api/rooms/${roomId}/voting`, { method: 'PATCH', json: body }),
   takePins: (roomId: string) => request<{ pins: number }>(`/api/rooms/${roomId}/pins`, { method: 'POST' }),
-  vote: (cardId: string) => request<{ pins: number; votes: number }>(`/api/cards/${cardId}/vote`, { method: 'POST' }),
+  setSettings: (roomId: string, body: Partial<RoomSettings>) =>
+    request<RoomDto>(`/api/rooms/${roomId}/settings`, { method: 'PATCH', json: body }),
+  grantPins: (roomId: string, userId: string, amount: number) =>
+    request<{ pins: number }>(`/api/rooms/${roomId}/pins/grant`, { method: 'POST', json: { userId, amount } }),
+  vote: (cardId: string) => request<VoteResponse>(`/api/cards/${cardId}/vote`, { method: 'POST' }),
+  retractVote: (cardId: string) => request<VoteResponse>(`/api/cards/${cardId}/vote`, { method: 'DELETE' }),
   exportUrl: (roomId: string, format: 'md' | 'html', tz: string) =>
     `/api/rooms/${roomId}/export?format=${format}&tz=${encodeURIComponent(tz)}`,
 };

@@ -48,7 +48,7 @@ beforeEach(() => {
   vi.mocked(api.setVoting).mockReset();
   vi.mocked(api.vote).mockReset();
   useRoom.getState().reset();
-  useRoom.getState().setRoom({ id: 'r1', name: 'Ретро', createdAt: '2026-12-01T09:00:00.000Z', adminId: 'me', voting: false, sortByVotes: false });
+  useRoom.getState().setRoom({ id: 'r1', name: 'Ретро', createdAt: '2026-12-01T09:00:00.000Z', adminId: 'me', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false } });
   useRoom.getState().setCards(cards);
   useUi.setState({ toast: null });
   act(() => useUi.getState().openModal('board'));
@@ -221,7 +221,7 @@ describe('BoardOverlay', () => {
 
     beforeEach(() => {
       useRoom.getState().reset();
-      useRoom.getState().setRoom({ id: 'r1', name: 'Ретро', createdAt: '2026-12-01T09:00:00.000Z', adminId: 'boss', voting: false, sortByVotes: false });
+      useRoom.getState().setRoom({ id: 'r1', name: 'Ретро', createdAt: '2026-12-01T09:00:00.000Z', adminId: 'boss', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false } });
       useRoom.getState().setCards(stacked);
       useRoom.setState({ selfId: 'me' });
     });
@@ -451,7 +451,7 @@ describe('BoardOverlay', () => {
     const LOCK = 'Во время голосования карточку с голосами может менять только админ';
     const setup = (patch: Partial<ReturnType<typeof useRoom.getState>>, list: CardDto[] = cards) => {
       useRoom.getState().reset();
-      useRoom.getState().setRoom({ id: 'r1', name: 'Ретро', createdAt: '2026-12-01T09:00:00.000Z', adminId: 'boss', voting: false, sortByVotes: false });
+      useRoom.getState().setRoom({ id: 'r1', name: 'Ретро', createdAt: '2026-12-01T09:00:00.000Z', adminId: 'boss', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false } });
       useRoom.getState().setCards(list);
       useRoom.setState({ selfId: 'me', adminId: 'boss', ...patch });
     };
@@ -479,7 +479,7 @@ describe('BoardOverlay', () => {
 
     it('shows pins and votes for the top card of a unit', async () => {
       setup({ voting: true, pins: 2 });
-      vi.mocked(api.vote).mockResolvedValue({ pins: 1, votes: 1 });
+      vi.mocked(api.vote).mockResolvedValue({ pins: 1, votes: 1, myVotes: {} });
       const user = userEvent.setup();
       render(<BoardOverlay />);
       expect(screen.getByText('Булавок: 2')).toBeInTheDocument();
@@ -492,7 +492,7 @@ describe('BoardOverlay', () => {
 
     it('votes from the enlarged card without opening the editor', async () => {
       setup({ voting: true, pins: 2 });
-      vi.mocked(api.vote).mockResolvedValue({ pins: 1, votes: 1 });
+      vi.mocked(api.vote).mockResolvedValue({ pins: 1, votes: 1, myVotes: {} });
       const user = userEvent.setup();
       render(<BoardOverlay />);
       await user.hover(screen.getByText('Пицца'));

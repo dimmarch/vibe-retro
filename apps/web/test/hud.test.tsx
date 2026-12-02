@@ -22,7 +22,7 @@ const me = (seatId: string | null) => ({
 });
 
 function setup(seats: Record<string, string | null>, seatId: string | null = null) {
-  useRoom.setState({ room: { id: 'r', name: 'R', createdAt: '', adminId: 'me', voting: false, sortByVotes: false }, selfId: 'me', participants: { me: me(seatId) }, seats });
+  useRoom.setState({ room: { id: 'r', name: 'R', createdAt: '', adminId: 'me', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false } }, selfId: 'me', participants: { me: me(seatId) }, seats });
   const props = { onSitAuto: vi.fn(), onStand: vi.fn(), onReconnect: vi.fn() };
   render(<Hud {...props} />);
   return props;
@@ -106,7 +106,7 @@ describe('Hud title icon buttons', () => {
 
 describe('Hud export', () => {
   const setupAs = (adminId: string) => {
-    useRoom.setState({ room: { id: 'r', name: 'R', createdAt: '', adminId, voting: false, sortByVotes: false }, selfId: 'me', adminId, participants: { me: me(null) }, seats: {} });
+    useRoom.setState({ room: { id: 'r', name: 'R', createdAt: '', adminId, voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false } }, selfId: 'me', adminId, participants: { me: me(null) }, seats: {} });
     render(<Hud onSitAuto={vi.fn()} onStand={vi.fn()} onReconnect={vi.fn()} />);
   };
   it('is shown to the admin', () => {
@@ -123,7 +123,7 @@ describe('Hud room admin', () => {
   const other = { ...me(null), user: { ...me(null).user, id: 'b', name: 'Боря' } };
   const setupAdmin = (adminId: string, extra: Record<string, unknown> = {}) => {
     useRoom.setState({
-      room: { id: 'r', name: 'R', createdAt: '', adminId, voting: false, sortByVotes: false },
+      room: { id: 'r', name: 'R', createdAt: '', adminId, voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false } },
       selfId: 'me',
       adminId,
       participants: { me: me(null), b: other },

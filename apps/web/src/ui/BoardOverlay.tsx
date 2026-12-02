@@ -94,7 +94,7 @@ function VoteControls({ stack, tabIndex }: { stack: CardStack; tabIndex?: number
     setBusy(true);
     try {
       const res = await api.vote(stack.top.id);
-      useRoom.getState().setPins(res.pins);
+      useRoom.getState().applyPins(res.pins, res.myVotes);
     } catch (e) {
       useUi.getState().showToast(e instanceof Error && e.message ? e.message : 'Не удалось проголосовать');
     } finally {

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { useUi } from './ui';
-import { SEATS, type BanDto, type CardDto, type ParticipantDto, type RoomDto, type ServerMessage } from '@campfire/shared';
+import { DEFAULT_ROOM_SETTINGS, SEATS, type BanDto, type CardDto, type CardStack, type MyVotes, type ParticipantDto, type RoomDto, type RoomSettings, type ServerMessage } from '@campfire/shared';
 
 export type Connection = 'idle' | 'connecting' | 'open' | 'closed' | 'replaced' | 'not_found' | 'banned';
 
@@ -20,7 +20,11 @@ type RoomState = {
   sortByVotes: boolean;
   /** Pins in our hand (null = the pin box has not been taken yet; unrelated to voting mode). */
   pins: number | null;
-  setPins(n: number | null): void;
+  settings: RoomSettings;
+  /** Our own votes per card id (only ours: other people's never reach the client). */
+  myVotes: MyVotes;
+  /** Sets the pins in hand (and our votes when given); no pins left drops the held slot. */
+  applyPins(pins: number | null, myVotes?: MyVotes): void;
   apply(m: ServerMessage): void;
   /** Marks the start of a REST card fetch: card events from now on win over its (older) result. */
   beginCardsFetch(): void;
@@ -45,7 +49,13 @@ const initial = {
   voting: false,
   sortByVotes: false,
   pins: null as number | null,
+  settings: DEFAULT_ROOM_SETTINGS as RoomSettings,
+  myVotes: {} as MyVotes,
 };
+
+/** Our votes on a board unit: the sum over its cards. */
+export const selectMyUnitVotes = (myVotes: MyVotes, stack: CardStack): number =>
+  stack.cards.reduce((sum, c) => sum + (myVotes[c.id] ?? 0), 0);
 
 export const selectIsAdmin = (s: Pick<RoomState, 'selfId' | 'adminId'>): boolean =>
   s.selfId !== null && s.selfId === s.adminId;
@@ -95,7 +105,7 @@ export const useRoom = create<RoomState>((set, get) => ({
         const participants: Record<string, ParticipantDto> = {};
         for (const p of m.participants) participants[p.user.id] = p;
         participants[m.self.user.id] = m.self;
-        set({ selfId: m.self.user.id, participants, seats: { ...m.seats }, adminId: m.adminId, bans: m.bans, bannedUntil: null, voting: m.voting, sortByVotes: m.sortByVotes, pins: m.pins });
+        set({ selfId: m.self.user.id, participants, seats: { ...m.seats }, adminId: m.adminId, bans: m.bans, bannedUntil: null, voting: m.voting, sortByVotes: m.sortByVotes, pins: m.pins, settings: m.settings, myVotes: m.myVotes });
         if (!m.pins) useUi.getState().setHeldSlot(null);
         return;
       }
@@ -173,6 +183,12 @@ export const useRoom = create<RoomState>((set, get) => ({
         if (changed) set({ cards });
         return;
       }
+      case 'settings_changed':
+        set({ settings: m.settings });
+        return;
+      case 'pins_changed':
+        get().applyPins(m.pins, m.myVotes);
+        return;
       case 'replaced':
         set({ connection: 'replaced' });
         return;
@@ -208,8 +224,8 @@ export const useRoom = create<RoomState>((set, get) => ({
     }
     set({ cards });
   },
-  setPins(pins) {
-    set({ pins });
+  applyPins(pins, myVotes) {
+    set(myVotes ? { pins, myVotes } : { pins });
     if (!pins) useUi.getState().setHeldSlot(null);
   },
   setRoom(room) {
