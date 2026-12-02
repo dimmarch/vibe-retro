@@ -1,4 +1,4 @@
-import { CARD_TYPES, SCENE, SEATS, type CardType } from '@campfire/shared';
+import { CARD_TYPES, SCENE, SEATS, type CardType, type Held, type Inventory } from '@campfire/shared';
 
 export type Interaction =
   | { kind: 'seat'; seatId: string }
@@ -10,7 +10,13 @@ export type Interaction =
    * Pin a vote into a board unit (`cardId` = its top card); `full`: the unit already has the room's maximum;
    * `already`: one vote per card is on and I already voted in this unit.
    */
-  | { kind: 'vote'; cardId: string; full: boolean; already: boolean };
+  | { kind: 'vote'; cardId: string; full: boolean; already: boolean }
+  /** `has`: that item is already in my inventory. */
+  | { kind: 'woodpile'; has: boolean }
+  | { kind: 'crate'; has: boolean }
+  | { kind: 'fire' }
+  /** Beer in hand and nothing else aimed at: take a sip. */
+  | { kind: 'sip' };
 
 /** Minimal shape of a raycast hit object (a three.js Object3D satisfies it). */
 export type HitObject = { userData: { interact?: unknown }; parent: HitObject | null };
@@ -23,8 +29,9 @@ export type InteractionContext = {
   pins: number | null;
   /** The room is in voting mode. */
   voting: boolean;
-  /** A pin is in hand (a hotbar slot is selected). */
-  holdingPin: boolean;
+  /** The item in hand (the selected hotbar slot). */
+  held: Held;
+  inventory: Inventory;
   /** Votes per board unit, by the id of its top card. */
   unitVotes: Record<string, number>;
   /** The room's maximum of votes per unit (settings.maxVotesPerCard). */
@@ -37,15 +44,19 @@ export type InteractionContext = {
 
 const ALREADY_VOTED = 'Вы уже проголосовали';
 
-const LABELS: Record<Exclude<Interaction['kind'], 'pinbox' | 'vote'>, string> = {
+const LABELS: Record<Exclude<Interaction['kind'], 'pinbox' | 'vote' | 'woodpile' | 'crate'>, string> = {
   seat: 'F — сесть',
   table: 'F — взять карточку',
   board: 'F — открыть доску',
+  fire: 'F — подбросить в костёр',
+  sip: 'F — глоток',
 };
 
 export function interactionLabel(i: Interaction): string {
   if (i.kind === 'pinbox') return i.taken ? 'Булавки уже взяты' : 'F — взять булавки';
   if (i.kind === 'vote') return i.full ? 'Максимум булавок' : i.already ? ALREADY_VOTED : 'F — проголосовать';
+  if (i.kind === 'woodpile') return i.has ? 'Полено уже есть' : 'F — взять полено';
+  if (i.kind === 'crate') return i.has ? 'Пиво уже есть' : 'F — взять пиво';
   return LABELS[i.kind];
 }
 
@@ -56,10 +67,19 @@ function tagOf(object: HitObject | null): string | null {
   return null;
 }
 
-/** Raycast candidates: card hitboxes are aim targets only in vote mode (voting with a pin in hand). */
-export function aimTargets<T extends { userData: { interact?: unknown } }>(list: T[], voteMode: boolean): T[] {
-  if (voteMode) return list;
-  return list.filter((o) => !(typeof o.userData.interact === 'string' && o.userData.interact.startsWith('card:')));
+/** Raycast candidates: card hitboxes are aim targets only in vote mode, the fire only with a log in hand. */
+export function aimTargets<T extends { userData: { interact?: unknown } }>(
+  list: T[],
+  opts: { voteMode: boolean; holdingLog: boolean },
+): T[] {
+  if (opts.voteMode && opts.holdingLog) return list;
+  return list.filter((o) => {
+    const t = o.userData.interact;
+    if (typeof t !== 'string') return true;
+    if (t.startsWith('card:')) return opts.voteMode;
+    if (t === 'fire') return opts.holdingLog;
+    return true;
+  });
 }
 
 /** What F would do for the object under the crosshair (see World's INTERACTABLE_NAMES tags). */
@@ -67,15 +87,23 @@ export function pickInteraction(
   hit: { object: HitObject; distance: number } | null,
   ctx: InteractionContext,
 ): Interaction | null {
-  if (!hit || hit.distance > SCENE.interactDistance) return null;
-  const tag = tagOf(hit.object);
+  const aimed = hit && hit.distance <= SCENE.interactDistance ? pickAimed(hit.object, ctx) : null;
+  if (aimed) return aimed;
+  return ctx.held === 'beer' ? { kind: 'sip' } : null;
+}
+
+function pickAimed(object: HitObject, ctx: InteractionContext): Interaction | null {
+  const tag = tagOf(object);
   if (!tag) return null;
+  if (tag === 'woodpile') return { kind: 'woodpile', has: ctx.inventory.log };
+  if (tag === 'crate') return { kind: 'crate', has: ctx.inventory.beerSips !== null };
+  if (tag === 'fire') return ctx.held === 'log' ? { kind: 'fire' } : null;
   if (tag === 'board') return { kind: 'board' };
   if (tag === 'pinbox') return { kind: 'pinbox', taken: ctx.pins !== null };
   const [kind, arg = ''] = tag.split(':');
   if (kind === 'card') {
     // F on a card opens the board, as on the board itself, unless voting with a pin in hand.
-    if (!arg || !ctx.voting || !ctx.holdingPin) return { kind: 'board' };
+    if (!arg || !ctx.voting || ctx.held !== 'pin') return { kind: 'board' };
     return {
       kind: 'vote',
       cardId: arg,
@@ -99,6 +127,9 @@ export type InteractionHandlers = {
   openBoard(): void;
   takePins(): void;
   vote(cardId: string): void;
+  take(item: 'beer' | 'log'): void;
+  sip(): void;
+  feedFire(): void;
   toast(text: string): void;
 };
 
@@ -111,6 +142,7 @@ export function runInteraction(target: Interaction | null, cursorShown: boolean,
   if (!target || cursorShown) return false;
   if (target.kind === 'pinbox' && target.taken) return false;
   if (target.kind === 'vote' && target.full) return false;
+  if ((target.kind === 'woodpile' || target.kind === 'crate') && target.has) return false;
   if (target.kind === 'vote' && target.already) {
     h.toast(ALREADY_VOTED);
     return true;
@@ -119,6 +151,10 @@ export function runInteraction(target: Interaction | null, cursorShown: boolean,
   else if (target.kind === 'table') h.openCard(target.cardType);
   else if (target.kind === 'pinbox') h.takePins();
   else if (target.kind === 'vote') h.vote(target.cardId);
+  else if (target.kind === 'woodpile') h.take('log');
+  else if (target.kind === 'crate') h.take('beer');
+  else if (target.kind === 'sip') h.sip();
+  else if (target.kind === 'fire') h.feedFire();
   else h.openBoard();
   return true;
 }

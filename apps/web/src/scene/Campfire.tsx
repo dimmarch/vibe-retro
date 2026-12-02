@@ -36,6 +36,9 @@ const logGeo = new BoxGeometry(1.15, 0.17, 0.17);
 const embersGeo = new BoxGeometry(0.75, 0.05, 0.75);
 const glowPlaneGeo = new PlaneGeometry(1, 1);
 
+const fireHitGeo = new BoxGeometry(1.7, 1.2, 1.7);
+const fireHitMat = new MeshBasicMaterial({ visible: false });
+
 const fireMaterial = () => new MeshBasicMaterial({ toneMapped: false, fog: false });
 const flameMat = fireMaterial();
 const sparkMat = fireMaterial();
@@ -243,6 +246,8 @@ export function Campfire() {
       <mesh geometry={embersGeo} material={embersMat} position-y={0.03} />
       <instancedMesh ref={flames} args={[unitBox, flameMat, FLAME_COUNT + CORE_COUNT]} frustumCulled={false} />
       <instancedMesh ref={sparks} args={[unitBox, sparkMat, SPARK_COUNT]} frustumCulled={false} />
+      {/* F target for feeding the fire: the stone ring */}
+      <mesh geometry={fireHitGeo} material={fireHitMat} position-y={0.6} userData={{ interact: 'fire' }} />
       <sprite material={haloMat} position-y={0.7} scale={[3.2, 3.2, 1]} />
       <mesh
         geometry={glowPlaneGeo}

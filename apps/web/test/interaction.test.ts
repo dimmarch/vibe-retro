@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { Held, Inventory } from '@campfire/shared';
 import { aimTargets, interactionLabel, pickInteraction, runInteraction } from '../src/scene/interaction';
 
+const NO_ITEMS: Inventory = { beerSips: null, log: false };
 const hit = (interact: string, distance: number) => ({ object: { userData: { interact }, parent: null }, distance });
 
 describe('pickInteraction', () => {
-  const free = { seats: {}, seated: false, pins: null, voting: false, holdingPin: false, unitVotes: {}, maxVotes: 10, myUnitVotes: {}, oneVotePerCard: false };
+  const free = { seats: {}, seated: false, pins: null, voting: false, held: null as Held, inventory: NO_ITEMS, unitVotes: {}, maxVotes: 10, myUnitVotes: {}, oneVotePerCard: false };
 
   it('offers a free seat in reach while standing', () => {
     expect(pickInteraction(hit('seat:L0S0', 2.0), free)).toEqual({ kind: 'seat', seatId: 'L0S0' });
@@ -42,7 +44,8 @@ describe('pinbox', () => {
     seated: false,
     pins,
     voting: false,
-    holdingPin: false,
+    held: null as Held,
+    inventory: NO_ITEMS,
     unitVotes: {},
     maxVotes: 10,
     myUnitVotes: {},
@@ -71,7 +74,7 @@ describe('interactionLabel', () => {
 });
 
 describe('runInteraction (F)', () => {
-  const handlers = () => ({ sit: vi.fn(), openCard: vi.fn(), openBoard: vi.fn(), takePins: vi.fn(), vote: vi.fn(), toast: vi.fn() });
+  const handlers = () => ({ sit: vi.fn(), openCard: vi.fn(), openBoard: vi.fn(), takePins: vi.fn(), vote: vi.fn(), toast: vi.fn(), take: vi.fn(), sip: vi.fn(), feedFire: vi.fn() });
 
   it('dispatches the aimed interaction', () => {
     const h = handlers();
@@ -96,7 +99,7 @@ describe('runInteraction (F)', () => {
 });
 
 describe('runInteraction result', () => {
-  const h = () => ({ sit: vi.fn(), openCard: vi.fn(), openBoard: vi.fn(), takePins: vi.fn(), vote: vi.fn(), toast: vi.fn() });
+  const h = () => ({ sit: vi.fn(), openCard: vi.fn(), openBoard: vi.fn(), takePins: vi.fn(), vote: vi.fn(), toast: vi.fn(), take: vi.fn(), sip: vi.fn(), feedFire: vi.fn() });
   it('reports whether F did something (so its keystroke can be swallowed)', () => {
     expect(runInteraction({ kind: 'table', cardType: 'good' }, false, h())).toBe(true);
     expect(runInteraction({ kind: 'board' }, true, h())).toBe(false);
@@ -121,7 +124,8 @@ describe('card (vote)', () => {
     seated: false,
     pins: 3,
     voting,
-    holdingPin,
+    held: (holdingPin ? 'pin' : null) as Held,
+    inventory: NO_ITEMS,
     unitVotes,
     maxVotes: 10,
     myUnitVotes: {},
@@ -163,7 +167,7 @@ describe('card (vote)', () => {
     ).toEqual({ kind: 'vote', cardId: 'x', full: false, already: false });
   });
   it('runInteraction: already → toast «Вы уже проголосовали», no vote request', () => {
-    const hs = { sit: vi.fn(), openCard: vi.fn(), openBoard: vi.fn(), takePins: vi.fn(), vote: vi.fn(), toast: vi.fn() };
+    const hs = { sit: vi.fn(), openCard: vi.fn(), openBoard: vi.fn(), takePins: vi.fn(), vote: vi.fn(), toast: vi.fn(), take: vi.fn(), sip: vi.fn(), feedFire: vi.fn() };
     expect(runInteraction({ kind: 'vote', cardId: 'x', full: false, already: true }, false, hs)).toBe(true);
     expect(hs.toast).toHaveBeenCalledWith('Вы уже проголосовали');
     expect(hs.vote).not.toHaveBeenCalled();
@@ -175,7 +179,7 @@ describe('card (vote)', () => {
     expect(pickInteraction(hit('card:x', 3), ctx(true, true))).toBeNull();
   });
   it('runInteraction votes, but not on a full unit', () => {
-    const hs = { sit: vi.fn(), openCard: vi.fn(), openBoard: vi.fn(), takePins: vi.fn(), vote: vi.fn(), toast: vi.fn() };
+    const hs = { sit: vi.fn(), openCard: vi.fn(), openBoard: vi.fn(), takePins: vi.fn(), vote: vi.fn(), toast: vi.fn(), take: vi.fn(), sip: vi.fn(), feedFire: vi.fn() };
     expect(runInteraction({ kind: 'vote', cardId: 'x', full: false, already: false }, false, hs)).toBe(true);
     expect(hs.vote).toHaveBeenCalledWith('x');
     hs.vote.mockClear();
@@ -192,9 +196,65 @@ describe('aimTargets', () => {
   const tags = (l: { userData: { interact: string } }[]) => l.map((o) => o.userData.interact);
 
   it('drops card hitboxes unless voting with a pin in hand', () => {
-    expect(tags(aimTargets(list, false))).toEqual(['board', 'table:bad', 'seat:L0S0']);
+    expect(tags(aimTargets(list, { voteMode: false, holdingLog: false }))).toEqual(['board', 'table:bad', 'seat:L0S0']);
   });
   it('keeps card hitboxes in vote mode', () => {
-    expect(aimTargets(list, true)).toBe(list);
+    expect(aimTargets(list, { voteMode: true, holdingLog: true })).toBe(list);
+  });
+});
+
+describe('items and fire', () => {
+  const base = { seats: {}, seated: false, pins: null, voting: false, held: null as Held, inventory: NO_ITEMS, unitVotes: {}, maxVotes: 10, myUnitVotes: {}, oneVotePerCard: false };
+  const hs = () => ({ sit: vi.fn(), openCard: vi.fn(), openBoard: vi.fn(), takePins: vi.fn(), vote: vi.fn(), toast: vi.fn(), take: vi.fn(), sip: vi.fn(), feedFire: vi.fn() });
+
+  it('woodpile and crate carry has from the inventory', () => {
+    expect(pickInteraction(hit('woodpile', 2), base)).toEqual({ kind: 'woodpile', has: false });
+    expect(pickInteraction(hit('woodpile', 2), { ...base, inventory: { beerSips: null, log: true } })).toEqual({ kind: 'woodpile', has: true });
+    expect(pickInteraction(hit('crate', 2), base)).toEqual({ kind: 'crate', has: false });
+    expect(pickInteraction(hit('crate', 2), { ...base, inventory: { beerSips: 0, log: false } })).toEqual({ kind: 'crate', has: true });
+    expect(pickInteraction(hit('crate', 3), base)).toBeNull();
+  });
+  it('labels', () => {
+    expect(interactionLabel({ kind: 'woodpile', has: false })).toBe('F — взять полено');
+    expect(interactionLabel({ kind: 'woodpile', has: true })).toBe('Полено уже есть');
+    expect(interactionLabel({ kind: 'crate', has: false })).toBe('F — взять пиво');
+    expect(interactionLabel({ kind: 'crate', has: true })).toBe('Пиво уже есть');
+    expect(interactionLabel({ kind: 'fire' })).toBe('F — подбросить в костёр');
+    expect(interactionLabel({ kind: 'sip' })).toBe('F — глоток');
+  });
+  it('fire only with a log in hand', () => {
+    expect(pickInteraction(hit('fire', 2.4), { ...base, held: 'log' })).toEqual({ kind: 'fire' });
+    expect(pickInteraction(hit('fire', 2.4), { ...base, held: 'beer' })).toEqual({ kind: 'sip' });
+    expect(pickInteraction(hit('fire', 2.4), base)).toBeNull();
+  });
+  it('sip fallback with beer in hand', () => {
+    const b = { ...base, held: 'beer' as Held };
+    expect(pickInteraction(null, b)).toEqual({ kind: 'sip' });
+    expect(pickInteraction(hit('seat:L0S0', 2), b)).toEqual({ kind: 'seat', seatId: 'L0S0' });
+    expect(pickInteraction(hit('board', 3), b)).toEqual({ kind: 'sip' });
+    expect(pickInteraction(null, base)).toBeNull();
+  });
+  it('beer in hand while voting: a card opens the board', () => {
+    expect(pickInteraction(hit('card:x', 2), { ...base, held: 'beer', voting: true })).toEqual({ kind: 'board' });
+  });
+  it('aimTargets keeps fire only with a log', () => {
+    const l = [{ userData: { interact: 'fire' } }, { userData: { interact: 'board' } }];
+    expect(aimTargets(l, { voteMode: false, holdingLog: false }).map((o) => o.userData.interact)).toEqual(['board']);
+    expect(aimTargets(l, { voteMode: false, holdingLog: true })).toHaveLength(2);
+  });
+  it('runInteraction dispatches take / sip / feedFire and ignores has', () => {
+    const h = hs();
+    expect(runInteraction({ kind: 'crate', has: false }, false, h)).toBe(true);
+    expect(h.take).toHaveBeenCalledWith('beer');
+    expect(runInteraction({ kind: 'woodpile', has: false }, false, h)).toBe(true);
+    expect(h.take).toHaveBeenCalledWith('log');
+    expect(runInteraction({ kind: 'sip' }, false, h)).toBe(true);
+    expect(h.sip).toHaveBeenCalledOnce();
+    expect(runInteraction({ kind: 'fire' }, false, h)).toBe(true);
+    expect(h.feedFire).toHaveBeenCalledOnce();
+    const h2 = hs();
+    expect(runInteraction({ kind: 'crate', has: true }, false, h2)).toBe(false);
+    expect(runInteraction({ kind: 'woodpile', has: true }, false, h2)).toBe(false);
+    expect(h2.take).not.toHaveBeenCalled();
   });
 });

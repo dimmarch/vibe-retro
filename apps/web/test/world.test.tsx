@@ -31,6 +31,9 @@ describe('INTERACTABLE_NAMES', () => {
     expect(INTERACTABLE_NAMES.board).toBe('board');
     expect(INTERACTABLE_NAMES.pinbox).toBe('pinbox');
     expect(INTERACTABLE_NAMES.seat('L0S1')).toBe('seat:L0S1');
+    expect(INTERACTABLE_NAMES.woodpile).toBe('woodpile');
+    expect(INTERACTABLE_NAMES.crate).toBe('crate');
+    expect(INTERACTABLE_NAMES.fire).toBe('fire');
   });
 });
 
@@ -42,6 +45,7 @@ describe('World', () => {
     for (const t of CARD_TYPES) expect(found.get(`table:${t}`)?.type).toBe('Mesh');
     expect(found.get('board')?.type).toBe('Mesh');
     expect(found.get('pinbox')?.type).toBe('Mesh');
+    for (const t of ['woodpile', 'crate', 'fire']) expect(found.get(t)?.type, t).toBe('Mesh');
 
     const seats = [...found.keys()].filter((k) => k.startsWith('seat:'));
     expect(seats.sort()).toEqual(SEATS.map((s) => `seat:${s.id}`).sort());
@@ -130,6 +134,8 @@ describe('World', () => {
       g.traverse((o) => {
         // The only interactable prop piece is the kitchen chair's seat hitbox.
         if (o.userData.interact === 'seat:CHAIR' && p.kind === 'kitchen') return;
+        if (o.userData.interact === 'woodpile' && p.kind === 'woodpile') return;
+        if (o.userData.interact === 'crate' && p.kind === 'kitchen') return;
         expect(o.userData.interact).toBeUndefined();
         const mesh = o as Mesh;
         if (!mesh.isMesh) return;
@@ -228,7 +234,7 @@ describe('World', () => {
   it('renders in idle mode', async () => {
     const r = await ReactThreeTestRenderer.create(<World idle />);
     await r.advanceFrames(3, 0.016);
-    expect(collectInteract(r.scene.instance).size).toBe(3 + 1 + 1 + SEATS.length);
+    expect(collectInteract(r.scene.instance).size).toBe(3 + 1 + 1 + 3 + SEATS.length);
     await r.unmount();
   });
 });

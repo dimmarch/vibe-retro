@@ -310,6 +310,8 @@ function Woodpile() {
   return (
     <>
       <MergedMeshes parts={pileLogs()} />
+      {/* F target: the whole stack (not the chopping block with the axe) */}
+      <mesh geometry={boxGeo(1.62, 1.3, 1.1)} material={itemHitbox} position={[-0.09, 0.65, 0]} userData={{ interact: 'woodpile' }} />
       {/* left stake pushed outwards by the pile */}
       <Stick a={[PILE_LEFT, 0, 0]} b={[PILE_LEFT - 0.06, 1.15, 0]} t={0.08} m={stake} />
       <Stick a={[0.78, 0, 0]} b={[0.8, 0.85, 0]} t={0.07} m={stake} />
@@ -381,6 +383,7 @@ function BeerCrate({ p, yaw }: { p: V3; yaw: number }) {
           ),
         ),
       )}
+      <mesh geometry={boxGeo(w, 0.36, d)} material={itemHitbox} position={[0, 0.18, 0]} userData={{ interact: 'crate' }} />
       {/* the taken bottle stands by the crate, its cap on the ground */}
       <Bottle p={[w / 2 + 0.1, 0, 0.12]} open />
       <Cy radius={0.026} h={0.006} p={[w / 2 + 0.2, 0.003, 0.26]} m={mat('#d9a82e', 'stone')} />
@@ -391,6 +394,7 @@ function BeerCrate({ p, yaw }: { p: V3; yaw: number }) {
 // ---- kitchen ---------------------------------------------------------------------------------
 /** Invisible raycast target for F on the chair (same trick as World's log seat hitboxes). */
 const chairHitbox = new MeshBasicMaterial({ visible: false });
+const itemHitbox = chairHitbox;
 
 function Kitchen() {
   const cx = -1.05;

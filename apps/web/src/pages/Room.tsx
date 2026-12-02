@@ -59,6 +59,9 @@ function useRealtime(room: RoomDto, userId: string | null, onRoomGone: () => voi
     session.current?.sendTransform(pos, yaw, pitch, held);
   }, []);
   const onSit = useCallback((seatId: string) => session.current?.sit(seatId), []);
+  const onTake = useCallback((item: 'beer' | 'log') => session.current?.take(item), []);
+  const onSip = useCallback(() => session.current?.sip(), []);
+  const onFeedFire = useCallback(() => session.current?.feedFire(), []);
   const onSitAuto = useCallback(() => session.current?.sitAuto(), []);
   const onStand = useCallback(() => session.current?.stand(), []);
   const onReconnect = useCallback(() => session.current?.reconnect(), []);
@@ -87,7 +90,7 @@ function useRealtime(room: RoomDto, userId: string | null, onRoomGone: () => voi
     [self?.user.id, self?.seatId],
   );
 
-  return { localSelf, seats, onTransform, onSit, onSitAuto, onStand, onReconnect };
+  return { localSelf, seats, onTransform, onSit, onTake, onSip, onFeedFire, onSitAuto, onStand, onReconnect };
 }
 
 /**
@@ -147,6 +150,9 @@ function RoomScene({ room, onRoomGone }: { room: RoomDto; onRoomGone(): void }) 
             onSit={rt.onSit}
             onStand={rt.onStand}
             onTransform={rt.onTransform}
+            onTake={rt.onTake}
+            onSip={rt.onSip}
+            onFeedFire={rt.onFeedFire}
           />
         )}
         {ready && <HeldItem />}

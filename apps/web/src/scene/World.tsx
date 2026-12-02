@@ -44,6 +44,9 @@ export const INTERACTABLE_NAMES = {
   table: (t: CardType) => `table:${t}` as const,
   board: 'board',
   pinbox: 'pinbox',
+  woodpile: 'woodpile',
+  crate: 'crate',
+  fire: 'fire',
   seat: (id: string) => `seat:${id}` as const,
 } as const;
 
