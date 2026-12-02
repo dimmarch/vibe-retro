@@ -14,6 +14,8 @@ const toRoomDto = (row: typeof rooms.$inferSelect): RoomDto => ({
   id: row.id,
   name: row.name,
   adminId: row.adminId,
+  voting: row.voting,
+  sortByVotes: row.sortByVotes,
   createdAt: row.createdAt.toISOString(),
 });
 

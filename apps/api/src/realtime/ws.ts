@@ -7,6 +7,7 @@ import type { Db } from '../db/client';
 import { roomVisits, rooms, users } from '../db/schema';
 import { ROOM_ID_RE } from '../routes/rooms';
 import { toUserDto } from '../routes/users';
+import { getPins } from '../services/pins';
 import type { PresenceHub } from './hub';
 
 const PING_INTERVAL_MS = 15_000;
@@ -75,7 +76,7 @@ export function attachWs(app: FastifyInstance, hub: PresenceHub, db: Db): void {
       return;
     }
     const [[roomRow], [userRow]] = await Promise.all([
-      db.select({ id: rooms.id, adminId: rooms.adminId }).from(rooms).where(eq(rooms.id, roomId)).limit(1),
+      db.select({ id: rooms.id, adminId: rooms.adminId, voting: rooms.voting, sortByVotes: rooms.sortByVotes }).from(rooms).where(eq(rooms.id, roomId)).limit(1),
       db.select().from(users).where(eq(users.id, userId)).limit(1),
     ]);
     if (!roomRow || !userRow) {
@@ -121,6 +122,9 @@ export function attachWs(app: FastifyInstance, hub: PresenceHub, db: Db): void {
       self: participant,
       adminId,
       bans: userId === adminId ? hub.bans(roomId) : [],
+      voting: roomRow.voting,
+      sortByVotes: roomRow.sortByVotes,
+      pins: await getPins(db, roomId, userId),
       ...presence.snapshot(),
     });
     // participant_joined is an upsert on the client: on a rejoin within grace it flips the user back online.

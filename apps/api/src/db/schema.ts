@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import type { CardType, Outfit } from '@campfire/shared';
 
 export const users = pgTable('users', {
@@ -21,6 +21,8 @@ export const rooms = pgTable('rooms', {
   adminId: uuid('admin_id')
     .notNull()
     .references(() => users.id),
+  voting: boolean('voting').notNull().default(false),
+  sortByVotes: boolean('sort_by_votes').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -60,10 +62,28 @@ export const cards = pgTable(
       .references(() => users.id),
     stackId: uuid('stack_id'),
     stackPos: integer('stack_pos'),
+    votes: integer('votes').notNull().default(0),
   },
   (t) => [
     index('cards_room_id_idx').on(t.roomId),
     index('cards_room_stack_idx').on(t.roomId, t.stackId),
     check('cards_stack_fields_check', sql`(${t.stackId} is null) = (${t.stackPos} is null)`),
+  ],
+);
+
+export const roomPins = pgTable(
+  'room_pins',
+  {
+    roomId: text('room_id')
+      .notNull()
+      .references(() => rooms.id),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    pinsLeft: integer('pins_left').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.roomId, t.userId] }),
+    check('room_pins_pins_left_check', sql`${t.pinsLeft} between 0 and 3`),
   ],
 );

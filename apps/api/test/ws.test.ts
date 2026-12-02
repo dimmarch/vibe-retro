@@ -120,6 +120,8 @@ describe('websocket hub', () => {
     const { c: ca, welcome } = await join(room.id, a.id);
     expect(welcome.self.user.id).toBe(a.id);
     expect(welcome.self.seatId).not.toBeNull();
+    expect(welcome).toMatchObject({ voting: false, sortByVotes: false, pins: null });
+    expect(welcome.self.held).toBeNull();
     expect(welcome.seats[welcome.self.seatId!]).toBe(a.id);
 
     const { welcome: wb } = await join(room.id, b.id);
@@ -137,7 +139,7 @@ describe('websocket hub', () => {
     ca.send({ t: 'stand' });
     ca.send({ t: 'transform', pos: [1, 2], yaw: 0.5, pitch: 0.1 });
     const tr = await cb.next('transforms', (m) => m.items.some((i) => i[0] === a.id));
-    expect(tr.items.find((i) => i[0] === a.id)).toEqual([a.id, 1, 2, 0.5, 0.1]);
+    expect(tr.items.find((i) => i[0] === a.id)).toEqual([a.id, 1, 2, 0.5, 0.1, 0]);
     await sleep(100);
     expect(ca.all('transforms').flatMap((m) => m.items).some((i) => i[0] === a.id)).toBe(false);
   });

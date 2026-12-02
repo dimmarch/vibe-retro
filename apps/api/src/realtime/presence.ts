@@ -16,7 +16,7 @@ export type SitResult = { ok: true } | { ok: false; reason: 'taken' | 'far' | 'u
 export type SitAutoResult =
   | { ok: true; seatId: string; changed: boolean }
   | { ok: false; reason: 'full' | 'unknown' };
-export type TransformTuple = [userId: string, x: number, z: number, yaw: number, pitch: number];
+export type TransformTuple = [userId: string, x: number, z: number, yaw: number, pitch: number, held: 0 | 1];
 
 const SIT_REACH = SCENE.interactDistance + 0.5;
 
@@ -147,7 +147,7 @@ export class RoomPresence {
     const out: TransformTuple[] = [];
     for (const id of this.dirty) {
       const e = this.entries.get(id);
-      if (e) out.push([id, e.pos[0], e.pos[1], e.yaw, e.pitch]);
+      if (e) out.push([id, e.pos[0], e.pos[1], e.yaw, e.pitch, 0]);
     }
     this.dirty.clear();
     return out;
@@ -190,6 +190,7 @@ export class RoomPresence {
       yaw: e.yaw,
       pitch: e.pitch,
       connected: e.connected,
+      held: null,
     };
   }
 }

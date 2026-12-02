@@ -170,7 +170,7 @@ describe('RoomPresence', () => {
     expect(got.pos).toEqual(p.pos);
     expect(got.yaw).toBe(2);
     expect(got.pitch).toBe(0.5);
-    expect(room.takeDirtyTransforms()).toEqual([['A', p.pos[0], p.pos[1], 2, 0.5]]);
+    expect(room.takeDirtyTransforms()).toEqual([['A', p.pos[0], p.pos[1], 2, 0.5, 0]]);
     expect(room.takeDirtyTransforms()).toEqual([]);
   });
 

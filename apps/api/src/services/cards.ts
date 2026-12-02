@@ -16,6 +16,7 @@ export const toCardDto = (row: CardRow, author: AuthorRow): CardDto => ({
   updatedAt: row.updatedAt.toISOString(),
   stackId: row.stackId,
   stackPos: row.stackPos,
+  votes: row.votes,
 });
 
 const authorColumns = {
