@@ -12,7 +12,7 @@ async function introduce(page: Page, name: string) {
 }
 
 async function expectInRoom(page: Page) {
-  await expect(page).toHaveURL(/\/r\/[0-9A-Za-z]{8}$/);
+  await expect(page).toHaveURL(/\/r\/[0-9a-z]{6}$/);
   await expect(page.locator('canvas')).toBeVisible();
   await expect(page.getByRole('button', { name: '+ Карточка' })).toBeVisible();
 }
