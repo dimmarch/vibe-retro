@@ -1,6 +1,11 @@
 import { CARD_TYPES, SCENE, SEATS, type CardType } from '@campfire/shared';
 
-export type Interaction = { kind: 'seat'; seatId: string } | { kind: 'table'; cardType: CardType } | { kind: 'board' };
+export type Interaction =
+  | { kind: 'seat'; seatId: string }
+  | { kind: 'table'; cardType: CardType }
+  | { kind: 'board' }
+  /** `taken`: this participant already took their pins (the server gives them out once). */
+  | { kind: 'pinbox'; taken: boolean };
 
 /** Minimal shape of a raycast hit object (a three.js Object3D satisfies it). */
 export type HitObject = { userData: { interact?: unknown }; parent: HitObject | null };
@@ -9,15 +14,18 @@ export type InteractionContext = {
   /** seatId → occupying userId (null / missing = free). */
   seats: Record<string, string | null>;
   seated: boolean;
+  /** Own pin count; null = pins not taken yet. */
+  pins: number | null;
 };
 
-const LABELS: Record<Interaction['kind'], string> = {
+const LABELS: Record<Exclude<Interaction['kind'], 'pinbox'>, string> = {
   seat: 'F — сесть',
   table: 'F — взять карточку',
   board: 'F — открыть доску',
 };
 
-export const interactionLabel = (i: Interaction): string => LABELS[i.kind];
+export const interactionLabel = (i: Interaction): string =>
+  i.kind === 'pinbox' ? (i.taken ? 'Булавки уже взяты' : 'F — взять булавки') : LABELS[i.kind];
 
 function tagOf(object: HitObject | null): string | null {
   for (let o = object; o; o = o.parent) {
@@ -35,6 +43,7 @@ export function pickInteraction(
   const tag = tagOf(hit.object);
   if (!tag) return null;
   if (tag === 'board') return { kind: 'board' };
+  if (tag === 'pinbox') return { kind: 'pinbox', taken: ctx.pins !== null };
   const [kind, arg = ''] = tag.split(':');
   if (kind === 'table') {
     return (CARD_TYPES as readonly string[]).includes(arg) ? { kind: 'table', cardType: arg as CardType } : null;
@@ -46,7 +55,7 @@ export function pickInteraction(
   return null;
 }
 
-export type InteractionHandlers = { sit(seatId: string): void; openCard(type: CardType): void; openBoard(): void };
+export type InteractionHandlers = { sit(seatId: string): void; openCard(type: CardType): void; openBoard(): void; takePins(): void };
 
 /**
  * F pressed with `target` under the crosshair. Ignored while the cursor is visible (Shift held, menu
@@ -55,8 +64,10 @@ export type InteractionHandlers = { sit(seatId: string): void; openCard(type: Ca
  */
 export function runInteraction(target: Interaction | null, cursorShown: boolean, h: InteractionHandlers): boolean {
   if (!target || cursorShown) return false;
+  if (target.kind === 'pinbox' && target.taken) return false;
   if (target.kind === 'seat') h.sit(target.seatId);
   else if (target.kind === 'table') h.openCard(target.cardType);
+  else if (target.kind === 'pinbox') h.takePins();
   else h.openBoard();
   return true;
 }

@@ -26,6 +26,7 @@ describe('INTERACTABLE_NAMES', () => {
   it('builds the interaction tags', () => {
     expect(INTERACTABLE_NAMES.table('good')).toBe('table:good');
     expect(INTERACTABLE_NAMES.board).toBe('board');
+    expect(INTERACTABLE_NAMES.pinbox).toBe('pinbox');
     expect(INTERACTABLE_NAMES.seat('L0S1')).toBe('seat:L0S1');
   });
 });
@@ -37,6 +38,7 @@ describe('World', () => {
 
     for (const t of CARD_TYPES) expect(found.get(`table:${t}`)?.type).toBe('Mesh');
     expect(found.get('board')?.type).toBe('Mesh');
+    expect(found.get('pinbox')?.type).toBe('Mesh');
 
     const seats = [...found.keys()].filter((k) => k.startsWith('seat:'));
     expect(seats.sort()).toEqual(SEATS.map((s) => `seat:${s.id}`).sort());
@@ -221,7 +223,7 @@ describe('World', () => {
   it('renders in idle mode', async () => {
     const r = await ReactThreeTestRenderer.create(<World idle />);
     await r.advanceFrames(3, 0.016);
-    expect(collectInteract(r.scene.instance).size).toBe(3 + 1 + SEATS.length);
+    expect(collectInteract(r.scene.instance).size).toBe(3 + 1 + 1 + SEATS.length);
     await r.unmount();
   });
 });

@@ -36,12 +36,14 @@ import { FOG_COLOR } from './SceneCanvas';
 import { Campfire, glowSpriteMaterial } from './Campfire';
 import { Creatures } from './CreatureFigures';
 import { Decor } from './Decor';
+import { PinMesh } from './Pin';
 import { makeLogEndTexture, makePixelTexture, makeTiledTexture } from './textures';
 
 /** `userData.interact` tags of interactable meshes (raycast targets of the F action). */
 export const INTERACTABLE_NAMES = {
   table: (t: CardType) => `table:${t}` as const,
   board: 'board',
+  pinbox: 'pinbox',
   seat: (id: string) => `seat:${id}` as const,
 } as const;
 
@@ -66,6 +68,9 @@ const geo = {
   card: new BoxGeometry(0.26, 0.02, 0.26),
   wall: new CylinderGeometry(FOREST_WALL.radius, FOREST_WALL.radius, FOREST_WALL.height, 48, 1, true),
   lantern: new BoxGeometry(0.12, 0.16, 0.12),
+  pinBox: new BoxGeometry(0.16, 0.05, 0.1),
+  /** Invisible aim target over the pin box. */
+  pinBoxHit: new BoxGeometry(0.22, 0.12, 0.16),
 };
 
 function groundTexture(): CanvasTexture {
@@ -88,6 +93,7 @@ const mat = {
   bark: new MeshLambertMaterial({ map: makePixelTexture('bark', '#6b4628', 3) }),
   logEnd: new MeshLambertMaterial({ map: makeLogEndTexture() }),
   hitbox: new MeshBasicMaterial({ visible: false }),
+  pinBox: new MeshLambertMaterial({ color: '#7a5230' }),
   trunk: new MeshLambertMaterial({ map: makeTiledTexture('bark', '#5a3c22', 1, 3, 9) }),
   leaves: new MeshLambertMaterial({ map: makeTiledTexture('leaves', '#ffffff', 2, 2, 11) }),
   rock: new MeshLambertMaterial({ map: makePixelTexture('stone', '#948d82', 6) }),
@@ -179,6 +185,21 @@ function Table() {
           />
         </group>
       ))}
+      {/* Pin box at the far-left corner seen from the fire side (+Z is the fire side, so far = -Z, left = -X). */}
+      <group position={[-(TABLE_TOP_SIZE.w / 2 - 0.12), TABLE_TOP_Y + 0.04, -(TABLE_TOP_SIZE.d / 2 - 0.1)]}>
+        <mesh geometry={geo.pinBox} material={mat.pinBox} position-y={0.025} />
+        {[-0.05, 0, 0.05].map((x, i) => (
+          <group key={x} position={[x, 0.03, 0]} rotation-z={(1 - i) * 0.25}>
+            <PinMesh scale={0.5} />
+          </group>
+        ))}
+        <mesh
+          geometry={geo.pinBoxHit}
+          material={mat.hitbox}
+          position-y={0.06}
+          userData={{ interact: INTERACTABLE_NAMES.pinbox }}
+        />
+      </group>
       <group position={[0, TABLE_TOP_Y + 0.04 + 0.08, -0.27]}>
         <mesh geometry={geo.lantern} material={mat.lantern} />
         <sprite material={lanternGlow} scale={[1, 1, 1]} />

@@ -14,6 +14,7 @@ import {
   type Object3D,
 } from 'three';
 import { SCENE, SEATS, type Held, type ParticipantDto } from '@campfire/shared';
+import { api, ApiError } from '../api/client';
 import { useKeys } from '../input/keys';
 import { useRoom } from '../state/room';
 import { cursorVisible, useUi } from '../state/ui';
@@ -60,6 +61,21 @@ const SCREEN_CENTRE = new Vector2(0, 0);
  * looks up. Seated: look only (yaw within ±80° of the seat), eye at 1.15 m. Standing: WASD at 3 m/s with
  * collisions, eye at 1.6 m. Every frame the crosshair ray picks the F target and outlines it.
  */
+/** F on the pin box: the server gives out pins once per participant; its error text is shown as is. */
+function takePinsFromBox() {
+  const roomId = useRoom.getState().room?.id;
+  if (!roomId) return;
+  api
+    .takePins(roomId)
+    .then((res) => {
+      useRoom.getState().setPins(res.pins);
+      useUi.getState().showToast('+3 булавки');
+    })
+    .catch((e: unknown) => {
+      useUi.getState().showToast(e instanceof ApiError ? e.message : 'Не удалось взять булавки');
+    });
+}
+
 export function LocalPlayer({ self, seats, onSit, onStand, onTransform }: Props) {
   const camera = useThree((s) => s.camera);
   const scene = useThree((s) => s.scene);
@@ -116,6 +132,7 @@ export function LocalPlayer({ self, seats, onSit, onStand, onTransform }: Props)
       sit: (seatId) => props.current.onSit(seatId),
       openCard: (type) => useUi.getState().openModal('card', { type }),
       openBoard: () => useUi.getState().openModal('board'),
+      takePins: takePinsFromBox,
     });
   });
 
@@ -185,7 +202,11 @@ export function LocalPlayer({ self, seats, onSit, onStand, onTransform }: Props)
     raycaster.setFromCamera(SCREEN_CENTRE, camera);
     raycaster.far = SCENE.interactDistance;
     const hit = ui.modal === null ? raycaster.intersectObjects(interactables.current.list, false)[0] : undefined;
-    const interaction = pickInteraction(hit ?? null, { seats: props.current.seats, seated: !!seat });
+    const interaction = pickInteraction(hit ?? null, {
+      seats: props.current.seats,
+      seated: !!seat,
+      pins: useRoom.getState().pins,
+    });
     target.current = interaction && hit ? { interaction, object: hit.object } : null;
     ui.setAim(interaction);
 
