@@ -30,4 +30,28 @@ describe('Modal', () => {
     window.removeEventListener('keydown', onWindowKey);
     expect(onWindowKey).not.toHaveBeenCalled();
   });
+
+  it('Esc with focus outside closes only the topmost of nested modals', async () => {
+    const outer = vi.fn();
+    const inner = vi.fn();
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <Modal open onClose={outer} title="Внешнее">
+        <Modal open={false} onClose={inner} title="Внутреннее">
+          <p>да?</p>
+        </Modal>
+      </Modal>,
+    );
+    rerender(
+      <Modal open onClose={outer} title="Внешнее">
+        <Modal open onClose={inner} title="Внутреннее">
+          <p>да?</p>
+        </Modal>
+      </Modal>,
+    );
+    (document.activeElement as HTMLElement | null)?.blur();
+    await user.keyboard('{Escape}');
+    expect(inner).toHaveBeenCalledTimes(1);
+    expect(outer).not.toHaveBeenCalled();
+  });
 });

@@ -1,17 +1,41 @@
-import { photoUrl, type Avatar } from '@campfire/shared';
-import { Button } from './Button';
+import { photoUrl, type Avatar, type GalleryPhotoDto } from '@campfire/shared';
 
 type Props = {
   presets: string[];
+  gallery: GalleryPhotoDto[];
+  /** An upload outside the gallery (fresh or worn), shown first and never deletable here. */
+  extraUpload: string | null;
+  myId: string | null;
   selected: Avatar | null;
   uploading: boolean;
   uploadError: string | null;
-  onSelectPreset(ref: string): void;
-  onMore(): void;
+  onSelect(avatar: Avatar): void;
+  onDelete(ref: string): void;
   onUpload(file: File): void;
 };
 
-export function PhotoPicker({ presets, selected, uploading, uploadError, onSelectPreset, onMore, onUpload }: Props) {
+type Cell = { avatar: Avatar; deletable: boolean };
+
+export function PhotoPicker({
+  presets,
+  gallery,
+  extraUpload,
+  myId,
+  selected,
+  uploading,
+  uploadError,
+  onSelect,
+  onDelete,
+  onUpload,
+}: Props) {
+  const cells: Cell[] = [
+    ...(extraUpload ? [{ avatar: { kind: 'upload' as const, ref: extraUpload }, deletable: false }] : []),
+    ...gallery.map((p) => ({
+      avatar: { kind: 'upload' as const, ref: p.ref },
+      deletable: myId !== null && p.authorId === myId,
+    })),
+    ...presets.map((ref) => ({ avatar: { kind: 'preset' as const, ref }, deletable: false })),
+  ];
   return (
     <div className="stack photo-picker">
       <span className="field-label">Фото</span>
@@ -34,23 +58,33 @@ export function PhotoPicker({ presets, selected, uploading, uploadError, onSelec
         {uploadError && <p className="error">{uploadError}</p>}
       </div>
       <div className="preset-grid">
-        {presets.map((ref, i) => {
-          const active = selected?.kind === 'preset' && selected.ref === ref;
+        {cells.map(({ avatar, deletable }, i) => {
+          const active = selected?.kind === avatar.kind && selected.ref === avatar.ref;
           return (
-            <button
-              key={ref}
-              type="button"
-              className={`preset${active ? ' active' : ''}`}
-              aria-label={`Фото ${i + 1}`}
-              aria-pressed={active}
-              onClick={() => onSelectPreset(ref)}
-            >
-              <img src={photoUrl({ kind: 'preset', ref })} alt="" />
-            </button>
+            <div key={`${avatar.kind}:${avatar.ref}`} className="preset-cell">
+              <button
+                type="button"
+                className={`preset${active ? ' active' : ''}`}
+                aria-label={`Фото ${i + 1}`}
+                aria-pressed={active}
+                onClick={() => onSelect(avatar)}
+              >
+                <img src={photoUrl(avatar)} alt="" />
+              </button>
+              {deletable && (
+                <button
+                  type="button"
+                  className="preset-delete"
+                  aria-label="Удалить фото"
+                  onClick={() => onDelete(avatar.ref)}
+                >
+                  ×
+                </button>
+              )}
+            </div>
           );
         })}
       </div>
-      <Button onClick={onMore}>Другие 5</Button>
     </div>
   );
 }

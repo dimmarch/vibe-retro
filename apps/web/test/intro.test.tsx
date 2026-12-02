@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Outfit } from '@campfire/shared';
 
@@ -13,7 +13,15 @@ vi.mock('../src/api/client', () => {
     }
   }
   return {
-    api: { createUser: vi.fn(), updateUser: vi.fn(), uploadPhoto: vi.fn(), presetPhotos: vi.fn(), getUser: vi.fn() },
+    api: {
+      createUser: vi.fn(),
+      updateUser: vi.fn(),
+      uploadPhoto: vi.fn(),
+      presetPhotos: vi.fn(),
+      galleryPhotos: vi.fn(),
+      deletePhoto: vi.fn(),
+      getUser: vi.fn(),
+    },
     ApiError,
     USER_ID_KEY: 'campfire.userId',
   };
@@ -40,6 +48,8 @@ const previewOutfit = () => JSON.parse(screen.getByTestId('preview').dataset.out
 
 beforeEach(() => {
   vi.mocked(api.presetPhotos).mockReset().mockResolvedValue({ ids: ['p1', 'p2', 'p3', 'p4', 'p5'] });
+  vi.mocked(api.galleryPhotos).mockReset().mockResolvedValue({ photos: [] });
+  vi.mocked(api.deletePhoto).mockReset().mockResolvedValue(undefined);
   vi.mocked(api.createUser).mockReset();
   vi.mocked(api.updateUser).mockReset();
   vi.mocked(api.uploadPhoto).mockReset();
@@ -98,20 +108,119 @@ describe('IntroModal', () => {
     expect(previewOutfit()).toEqual({ top: 'tshirt', topColor: 'blue', bottom: 'shorts', bottomColor: 'gray' });
   });
 
-  it('"Другие 5" loads another set of presets', async () => {
-    const user = userEvent.setup();
+  it('shows every face in one grid, uploads first', async () => {
+    vi.mocked(api.galleryPhotos).mockResolvedValue({ photos: [{ ref: 'g1.webp', authorId: 'x' }] });
+    vi.mocked(api.presetPhotos).mockResolvedValue({ ids: ['p1', 'p2'] });
     render(<IntroModal open mode="create" onDone={vi.fn()} />);
-    await screen.findByRole('button', { name: 'Фото 1' });
-    expect(api.presetPhotos).toHaveBeenCalledTimes(1);
-    vi.mocked(api.presetPhotos).mockResolvedValue({ ids: ['q1', 'q2', 'q3', 'q4', 'q5'] });
-    await user.click(screen.getByRole('button', { name: 'Другие 5' }));
-    expect(api.presetPhotos).toHaveBeenCalledTimes(2);
+    const first = await screen.findByRole('button', { name: 'Фото 1' });
+    await screen.findByRole('button', { name: 'Фото 3' });
+    expect(screen.queryByRole('button', { name: 'Фото 4' })).not.toBeInTheDocument();
+    expect(first.querySelector('img')).toHaveAttribute('src', '/api/photos/g1.webp');
+    expect(screen.getByRole('button', { name: 'Фото 2' }).querySelector('img')).toHaveAttribute(
+      'src',
+      '/api/presets/photos/p1',
+    );
+    expect(screen.queryByRole('button', { name: 'Другие 5' })).not.toBeInTheDocument();
+    expect(api.presetPhotos).toHaveBeenCalledWith();
+  });
+
+  it('shows a delete cross only on my own uploads', async () => {
+    useIdentity.setState({ userId: 'me', user: null, status: 'anonymous' });
+    vi.mocked(api.galleryPhotos).mockResolvedValue({
+      photos: [
+        { ref: 'g1.webp', authorId: 'me' },
+        { ref: 'g2.webp', authorId: 'other' },
+      ],
+    });
+    render(<IntroModal open mode="create" onDone={vi.fn()} />);
+    await screen.findByRole('button', { name: 'Фото 2' });
+    expect(screen.getAllByRole('button', { name: 'Удалить фото' })).toHaveLength(1);
+  });
+
+  it('removes my photo after confirming', async () => {
+    const user = userEvent.setup();
+    useIdentity.setState({ userId: 'me', user: null, status: 'anonymous' });
+    vi.mocked(api.galleryPhotos).mockResolvedValue({ photos: [{ ref: 'g1.webp', authorId: 'me' }] });
+    vi.mocked(api.presetPhotos).mockResolvedValue({ ids: ['p1'] });
+    render(<IntroModal open mode="create" onDone={vi.fn()} />);
+    await user.click(await screen.findByRole('button', { name: 'Удалить фото' }));
+    const confirm = screen.getByRole('dialog', {
+      name: 'Убрать фото из общей галереи? У тех, кто его уже выбрал, оно останется.',
+    });
+    await user.click(within(confirm).getByRole('button', { name: 'Да' }));
+    await waitFor(() => expect(api.deletePhoto).toHaveBeenCalledWith('g1.webp'));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Фото 2' })).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Фото 1' }).querySelector('img')).toHaveAttribute(
+      'src',
+      '/api/presets/photos/p1',
+    );
+    expect(screen.queryByRole('dialog', { name: /Убрать фото/ })).not.toBeInTheDocument();
+  });
+
+  it('shows the error when deleting a photo fails', async () => {
+    const user = userEvent.setup();
+    useIdentity.setState({ userId: 'me', user: null, status: 'anonymous' });
+    vi.mocked(api.galleryPhotos).mockResolvedValue({ photos: [{ ref: 'g1.webp', authorId: 'me' }] });
+    vi.mocked(api.deletePhoto).mockRejectedValue(new ApiError(403, 'Нельзя удалить чужое фото'));
+    render(<IntroModal open mode="create" onDone={vi.fn()} />);
+    await user.click(await screen.findByRole('button', { name: 'Удалить фото' }));
+    await user.click(screen.getByRole('button', { name: 'Да' }));
+    expect(await screen.findByText('Нельзя удалить чужое фото')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Удалить фото' })).toBeInTheDocument();
+  });
+
+  it('Esc in the confirm closes only the confirm', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    useIdentity.setState({ userId: 'me', user: null, status: 'anonymous' });
+    vi.mocked(api.galleryPhotos).mockResolvedValue({ photos: [{ ref: 'g1.webp', authorId: 'me' }] });
+    render(<IntroModal open mode="create" onDone={vi.fn()} onClose={onClose} />);
+    await user.click(await screen.findByRole('button', { name: 'Удалить фото' }));
+    expect(screen.getByRole('dialog', { name: /Убрать фото/ })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: /Убрать фото/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Представьтесь' })).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(api.deletePhoto).not.toHaveBeenCalled();
+  });
+
+  it('keeps the worn photo selectable when it is not in the gallery', async () => {
+    const user = userEvent.setup();
+    const me = {
+      id: 'u7',
+      name: 'Аня',
+      avatar: { kind: 'upload' as const, ref: 'gone.webp' },
+      outfit: { top: 'hoodie', topColor: 'teal', bottom: 'shorts', bottomColor: 'pink' } as Outfit,
+    };
+    useIdentity.setState({ userId: 'u7', user: me, status: 'ready' });
+    render(<IntroModal open mode="edit" onDone={vi.fn()} />);
+    await screen.findByRole('button', { name: 'Фото 6' });
+    const worn = screen.getByRole('button', { name: 'Фото 1' });
+    expect(worn.querySelector('img')).toHaveAttribute('src', '/api/photos/gone.webp');
+    expect(worn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('button', { name: 'Удалить фото' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Фото 2' }));
+    expect(screen.getByRole('button', { name: 'Фото 1' })).toHaveAttribute('aria-pressed', 'false');
+    await user.click(screen.getByRole('button', { name: 'Фото 1' }));
+    expect(screen.getByRole('button', { name: 'Фото 1' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('preview').dataset.avatar).toBe('/api/photos/gone.webp');
+  });
+
+  it('a fresh upload is the first, selected cell', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.uploadPhoto).mockResolvedValue({ ref: 'up1.webp' });
+    render(<IntroModal open mode="create" onDone={vi.fn()} />);
+    await screen.findByRole('button', { name: 'Фото 5' });
+    await user.upload(screen.getByLabelText('Загрузить своё'), new File(['x'], 'me.png', { type: 'image/png' }));
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Фото 1' }).querySelector('img')).toHaveAttribute(
         'src',
-        '/api/presets/photos/q1',
+        '/api/photos/up1.webp',
       ),
     );
+    expect(screen.getByRole('button', { name: 'Фото 1' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Фото 6' })).toBeInTheDocument();
   });
 
   it('shows an upload error under the upload button', async () => {

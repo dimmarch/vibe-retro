@@ -1,17 +1,28 @@
-import { useEffect, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Panel } from './Panel';
 
 type Props = { open: boolean; onClose: () => void; title: string; children: ReactNode; className?: string };
 
+/** Open modals, most recently opened last: Esc from outside any modal closes only the topmost one. */
+const openStack: object[] = [];
+
 export function Modal({ open, onClose, title, children, className = '' }: Props) {
+  const [token] = useState(() => ({}));
+  useEffect(() => {
+    if (!open) return;
+    openStack.push(token);
+    return () => {
+      openStack.splice(openStack.indexOf(token), 1);
+    };
+  }, [open, token]);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && openStack[openStack.length - 1] === token) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [open, onClose, token]);
 
   if (!open) return null;
   // Keyboard events must not reach the 3D scene listeners behind the modal.

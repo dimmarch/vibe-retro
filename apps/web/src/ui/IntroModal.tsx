@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { LIMITS, newGearSeed, photoUrl, randomOutfit, type Avatar, type Outfit, type UserDto } from '@campfire/shared';
+import { useEffect, useRef, useState } from 'react';
+import { LIMITS, newGearSeed, photoUrl, randomOutfit, type Avatar, type GalleryPhotoDto, type Outfit, type UserDto } from '@campfire/shared';
 import { api, ApiError } from '../api/client';
 import { useIdentity } from '../state/identity';
 import { Button } from './Button';
 import { CharacterPreview } from './CharacterPreview';
+import { ConfirmDialog } from './ConfirmDialog';
 import { Modal } from './Modal';
 import { OutfitPicker } from './OutfitPicker';
 import { PhotoPicker } from './PhotoPicker';
@@ -41,7 +42,12 @@ function IntroForm({ mode, onDone }: { mode: Mode; onDone(user: UserDto): void }
   const [gearSeed, setGearSeed] = useState<string | null>(() =>
     current ? (current.outfit.gearSeed ?? null) : newGearSeed(),
   );
+  const myId = useIdentity.getState().userId;
   const [presets, setPresets] = useState<string[]>([]);
+  const [gallery, setGallery] = useState<GalleryPhotoDto[]>([]);
+  // An upload to keep in the grid even when the gallery lacks it: the fresh one, or the worn one removed from the gallery.
+  const [extra, setExtra] = useState<string | null>(current?.avatar.kind === 'upload' ? current.avatar.ref : null);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [localPreview, setLocalPreview] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -58,22 +64,36 @@ function IntroForm({ mode, onDone }: { mode: Mode; onDone(user: UserDto): void }
     if (previewRef.current) URL.revokeObjectURL(previewRef.current);
   }, []);
 
-  const loadPresets = useCallback(async () => {
-    try {
-      const { ids } = await api.presetPhotos();
-      setPresets(ids);
-    } catch (e) {
-      setError(errorText(e, 'Не удалось загрузить фото'));
-    }
-  }, []);
   useEffect(() => {
-    void loadPresets();
-  }, [loadPresets]);
+    let alive = true;
+    const fail = (e: unknown) => {
+      if (alive) setError(errorText(e, 'Не удалось загрузить фото'));
+    };
+    api.presetPhotos().then(({ ids }) => alive && setPresets(ids), fail);
+    api.galleryPhotos().then(({ photos }) => alive && setGallery(photos), fail);
+    return () => {
+      alive = false;
+    };
+  }, []);
 
-  const selectPreset = (ref: string) => {
+  const select = (next: Avatar) => {
     replacePreview(null);
     setUploadError(null);
-    setAvatar({ kind: 'preset', ref });
+    setAvatar(next);
+  };
+
+  const deletePhoto = async (ref: string) => {
+    setConfirmDelete(null);
+    setUploadError(null);
+    const drop = () => setGallery((g) => g.filter((p) => p.ref !== ref));
+    try {
+      await api.deletePhoto(ref);
+      drop();
+    } catch (e) {
+      // Already gone from the gallery: nothing left to remove.
+      if (e instanceof ApiError && e.status === 404) drop();
+      else setUploadError(errorText(e, 'Не удалось удалить фото'));
+    }
   };
 
   const upload = async (file: File) => {
@@ -84,6 +104,7 @@ function IntroForm({ mode, onDone }: { mode: Mode; onDone(user: UserDto): void }
       const { ref } = await api.uploadPhoto(file);
       // Show the server's cropped 256×256 photo, as everyone else will see it.
       replacePreview(null);
+      setExtra(ref);
       setAvatar({ kind: 'upload', ref });
     } catch (e) {
       replacePreview(null);
@@ -112,6 +133,7 @@ function IntroForm({ mode, onDone }: { mode: Mode; onDone(user: UserDto): void }
     }
   };
 
+  const extraUpload = extra && !gallery.some((p) => p.ref === extra) ? extra : null;
   const faceUrl = localPreview ?? (avatar ? photoUrl(avatar) : null);
 
   return (
@@ -136,11 +158,14 @@ function IntroForm({ mode, onDone }: { mode: Mode; onDone(user: UserDto): void }
         />
         <PhotoPicker
           presets={presets}
+          gallery={gallery}
+          extraUpload={extraUpload}
+          myId={myId}
           selected={avatar}
           uploading={uploading}
           uploadError={uploadError}
-          onSelectPreset={selectPreset}
-          onMore={() => void loadPresets()}
+          onSelect={select}
+          onDelete={setConfirmDelete}
           onUpload={(file) => void upload(file)}
         />
       </div>
@@ -156,6 +181,12 @@ function IntroForm({ mode, onDone }: { mode: Mode; onDone(user: UserDto): void }
           {mode === 'create' ? 'К костру' : 'Сохранить'}
         </Button>
       </div>
+      <ConfirmDialog
+        open={confirmDelete !== null}
+        title="Убрать фото из общей галереи? У тех, кто его уже выбрал, оно останется."
+        onConfirm={() => confirmDelete && void deletePhoto(confirmDelete)}
+        onCancel={() => setConfirmDelete(null)}
+      />
     </form>
   );
 }
