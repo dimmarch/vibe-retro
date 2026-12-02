@@ -83,4 +83,13 @@ describe('useUi', () => {
     useRoom.getState().setPins(0);
     expect(useUi.getState().heldSlot).toBeNull();
   });
+
+  it('drops the held pin on setPins(null) and on room reset', () => {
+    useUi.getState().setHeldSlot(0);
+    useRoom.getState().setPins(null);
+    expect(useUi.getState().heldSlot).toBeNull();
+    useUi.getState().setHeldSlot(0);
+    useRoom.getState().reset();
+    expect(useUi.getState().heldSlot).toBeNull();
+  });
 });

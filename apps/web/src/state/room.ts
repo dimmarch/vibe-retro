@@ -58,6 +58,8 @@ const seatPos = (seatId: string): [number, number] | null => {
 // Card events seen since the last beginCardsFetch(); not React state, nothing renders them.
 let touchedSinceFetch = new Set<string>();
 let deletedSinceFetch = new Set<string>();
+// Votes seen while a card fetch is in flight (null = no fetch pending); overlaid onto the fetched list.
+let votesSinceFetch: Map<string, number> | null = null;
 
 const newer = (a: CardDto, b: CardDto | undefined): CardDto =>
   b && Date.parse(b.updatedAt) > Date.parse(a.updatedAt) ? b : a;
@@ -90,8 +92,8 @@ export const useRoom = create<RoomState>((set, get) => ({
         const participants: Record<string, ParticipantDto> = {};
         for (const p of m.participants) participants[p.user.id] = p;
         participants[m.self.user.id] = m.self;
-        set({ selfId: m.self.user.id, participants, seats: { ...m.seats }, adminId: m.adminId, bans: m.bans, bannedUntil: null, voting: m.voting, sortByVotes: m.sortByVotes });
-        get().setPins(m.pins);
+        set({ selfId: m.self.user.id, participants, seats: { ...m.seats }, adminId: m.adminId, bans: m.bans, bannedUntil: null, voting: m.voting, sortByVotes: m.sortByVotes, pins: m.pins });
+        if (!m.pins) useUi.getState().setHeldSlot(null);
         return;
       }
       case 'participant_joined':
@@ -157,6 +159,7 @@ export const useRoom = create<RoomState>((set, get) => ({
         const cards = { ...s.cards };
         let changed = false;
         for (const { id, votes } of m.cards) {
+          votesSinceFetch?.set(id, votes);
           const c = cards[id];
           if (!c) continue;
           // Votes never bump updatedAt, so mark the card: a stale REST list must not overwrite them.
@@ -178,6 +181,7 @@ export const useRoom = create<RoomState>((set, get) => ({
   beginCardsFetch() {
     touchedSinceFetch = new Set();
     deletedSinceFetch = new Set();
+    votesSinceFetch = new Map();
   },
   setCards(list) {
     // The fetched list is the truth as of the fetch start; events received since then are newer.
@@ -191,6 +195,13 @@ export const useRoom = create<RoomState>((set, get) => ({
       const c = cur[id];
       const fetched = cards[id];
       if (c && !(fetched && Date.parse(fetched.updatedAt) > Date.parse(c.updatedAt))) cards[id] = c;
+    }
+    if (votesSinceFetch) {
+      for (const [id, votes] of votesSinceFetch) {
+        const c = cards[id];
+        if (c) cards[id] = { ...c, votes };
+      }
+      votesSinceFetch = null;
     }
     set({ cards });
   },
@@ -210,6 +221,7 @@ export const useRoom = create<RoomState>((set, get) => ({
   reset() {
     touchedSinceFetch = new Set();
     deletedSinceFetch = new Set();
+    votesSinceFetch = null;
     set({ ...initial });
     useUi.getState().setHeldSlot(null);
   },

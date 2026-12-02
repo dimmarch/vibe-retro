@@ -272,4 +272,17 @@ describe('card fetch merge', () => {
     apply({ t: 'transforms', items: [['b', 2, 3, 0, 0, 0]] });
     expect(useRoom.getState().participants.b?.held).toBeNull();
   });
+
+  it('a vote for a card not in the store yet is applied when the pending fetch lands', () => {
+    useRoom.getState().beginCardsFetch();
+    apply({ t: 'votes_changed', cards: [{ id: 'c', votes: 5 }] });
+    useRoom.getState().setCards([card('c', 'x')]);
+    expect(useRoom.getState().cards.c?.votes).toBe(5);
+  });
+
+  it('a vote for an unknown card outside a fetch is ignored', () => {
+    apply({ t: 'votes_changed', cards: [{ id: 'c', votes: 5 }] });
+    useRoom.getState().setCards([card('c', 'x')]);
+    expect(useRoom.getState().cards.c?.votes).toBe(0);
+  });
 });
