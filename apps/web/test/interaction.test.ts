@@ -4,20 +4,20 @@ import { interactionLabel, pickInteraction, runInteraction } from '../src/scene/
 const hit = (interact: string, distance: number) => ({ object: { userData: { interact }, parent: null }, distance });
 
 describe('pickInteraction', () => {
-  const free = { seats: {}, seated: false, pins: null };
+  const free = { seats: {}, seated: false, pins: null, voting: false, holdingPin: false, unitVotes: {} };
 
   it('offers a free seat in reach while standing', () => {
     expect(pickInteraction(hit('seat:L0S0', 2.0), free)).toEqual({ kind: 'seat', seatId: 'L0S0' });
   });
   it('ignores a taken seat', () => {
-    expect(pickInteraction(hit('seat:L0S0', 2.0), { seats: { L0S0: 'u1' }, seated: false, pins: null })).toBeNull();
+    expect(pickInteraction(hit('seat:L0S0', 2.0), { ...free, seats: { L0S0: 'u1' } })).toBeNull();
   });
   it('ignores targets beyond the interaction distance', () => {
     expect(pickInteraction(hit('seat:L0S0', 3), free)).toBeNull();
     expect(pickInteraction(hit('board', 3), free)).toBeNull();
   });
   it('ignores seats while seated', () => {
-    expect(pickInteraction(hit('seat:L0S1', 1.0), { seats: {}, seated: true, pins: null })).toBeNull();
+    expect(pickInteraction(hit('seat:L0S1', 1.0), { ...free, seated: true })).toBeNull();
   });
   it('maps table stacks and the board', () => {
     expect(pickInteraction(hit('table:bad', 1.5), free)).toEqual({ kind: 'table', cardType: 'bad' });
@@ -33,7 +33,7 @@ describe('pickInteraction', () => {
 });
 
 describe('pinbox', () => {
-  const ctx = (pins: number | null) => ({ seats: {}, seated: false, pins });
+  const ctx = (pins: number | null) => ({ seats: {}, seated: false, pins, voting: false, holdingPin: false, unitVotes: {} });
   it('is available while pins are not taken (null) and taken once pins is a number', () => {
     expect(pickInteraction(hit('pinbox', 1.5), ctx(null))).toEqual({ kind: 'pinbox', taken: false });
     expect(pickInteraction(hit('pinbox', 1.5), ctx(0))).toEqual({ kind: 'pinbox', taken: true });
@@ -51,11 +51,13 @@ describe('interactionLabel', () => {
     expect(interactionLabel({ kind: 'board' })).toBe('F — открыть доску');
     expect(interactionLabel({ kind: 'pinbox', taken: false })).toBe('F — взять булавки');
     expect(interactionLabel({ kind: 'pinbox', taken: true })).toBe('Булавки уже взяты');
+    expect(interactionLabel({ kind: 'vote', cardId: 'x', full: false })).toBe('F — проголосовать');
+    expect(interactionLabel({ kind: 'vote', cardId: 'x', full: true })).toBe('Максимум булавок');
   });
 });
 
 describe('runInteraction (F)', () => {
-  const handlers = () => ({ sit: vi.fn(), openCard: vi.fn(), openBoard: vi.fn(), takePins: vi.fn() });
+  const handlers = () => ({ sit: vi.fn(), openCard: vi.fn(), openBoard: vi.fn(), takePins: vi.fn(), vote: vi.fn() });
 
   it('dispatches the aimed interaction', () => {
     const h = handlers();
@@ -80,7 +82,7 @@ describe('runInteraction (F)', () => {
 });
 
 describe('runInteraction result', () => {
-  const h = () => ({ sit: vi.fn(), openCard: vi.fn(), openBoard: vi.fn(), takePins: vi.fn() });
+  const h = () => ({ sit: vi.fn(), openCard: vi.fn(), openBoard: vi.fn(), takePins: vi.fn(), vote: vi.fn() });
   it('reports whether F did something (so its keystroke can be swallowed)', () => {
     expect(runInteraction({ kind: 'table', cardType: 'good' }, false, h())).toBe(true);
     expect(runInteraction({ kind: 'board' }, true, h())).toBe(false);
@@ -91,5 +93,40 @@ describe('runInteraction result', () => {
     const hs = h();
     expect(runInteraction({ kind: 'pinbox', taken: true }, false, hs)).toBe(false);
     expect(hs.takePins).not.toHaveBeenCalled();
+  });
+});
+
+describe('card (vote)', () => {
+  const ctx = (voting: boolean, holdingPin: boolean, unitVotes: Record<string, number> = {}) => ({
+    seats: {},
+    seated: false,
+    pins: 3,
+    voting,
+    holdingPin,
+    unitVotes,
+  });
+
+  it('opens the board unless voting with a pin in hand', () => {
+    expect(pickInteraction(hit('card:x', 2), ctx(false, false))).toEqual({ kind: 'board' });
+    expect(pickInteraction(hit('card:x', 2), ctx(false, true))).toEqual({ kind: 'board' });
+    expect(pickInteraction(hit('card:x', 2), ctx(true, false))).toEqual({ kind: 'board' });
+  });
+  it('votes while voting with a pin in hand; full at 10 pins', () => {
+    expect(pickInteraction(hit('card:x', 2), ctx(true, true))).toEqual({ kind: 'vote', cardId: 'x', full: false });
+    expect(pickInteraction(hit('card:x', 2), ctx(true, true, { x: 9 }))).toEqual({ kind: 'vote', cardId: 'x', full: false });
+    expect(pickInteraction(hit('card:x', 2), ctx(true, true, { x: 10 }))).toEqual({ kind: 'vote', cardId: 'x', full: true });
+  });
+  it('respects the interaction distance', () => {
+    expect(pickInteraction(hit('card:x', 3), ctx(true, true))).toBeNull();
+  });
+  it('runInteraction votes, but not on a full unit', () => {
+    const hs = { sit: vi.fn(), openCard: vi.fn(), openBoard: vi.fn(), takePins: vi.fn(), vote: vi.fn() };
+    expect(runInteraction({ kind: 'vote', cardId: 'x', full: false }, false, hs)).toBe(true);
+    expect(hs.vote).toHaveBeenCalledWith('x');
+    hs.vote.mockClear();
+    expect(runInteraction({ kind: 'vote', cardId: 'x', full: true }, false, hs)).toBe(false);
+    expect(runInteraction({ kind: 'vote', cardId: 'x', full: false }, true, hs)).toBe(false);
+    expect(hs.vote).not.toHaveBeenCalled();
+    expect(hs.openBoard).not.toHaveBeenCalled();
   });
 });

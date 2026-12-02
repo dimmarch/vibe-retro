@@ -95,4 +95,21 @@ describe('layoutBoard', () => {
     );
     expect(items.map((i) => i.id)).toEqual([mid.id, topNew.id]);
   });
+
+  it('sortByVotes puts a unit with more votes above one with fewer in the same column', () => {
+    const older = card('good', 1);
+    const voted = { ...card('good', 2), votes: 2 };
+    expect(layoutBoard([older, voted], BOARD).map((i) => i.id)).toEqual([older.id, voted.id]);
+    const items = layoutBoard([older, voted], BOARD, { sortByVotes: true });
+    expect(items.map((i) => i.id)).toEqual([voted.id, older.id]);
+    expect(items[0]!.y).toBeLessThan(items[1]!.y);
+  });
+
+  it("reports a unit's votes as the stack's sum", () => {
+    const a = { ...card('idea', 1), stackId: 's1', stackPos: 0, votes: 3 };
+    const b = { ...card('idea', 2), stackId: 's1', stackPos: 1, votes: 4 };
+    const c = card('idea', 3);
+    const items = layoutBoard([a, b, c], BOARD);
+    expect(items).toEqual([expect.objectContaining({ id: a.id, votes: 7 }), expect.objectContaining({ id: c.id, votes: 0 })]);
+  });
 });

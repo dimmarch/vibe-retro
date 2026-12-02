@@ -13,7 +13,7 @@ import {
   type Mesh,
   type Object3D,
 } from 'three';
-import { SCENE, SEATS, type Held, type ParticipantDto } from '@campfire/shared';
+import { groupStacks, SCENE, SEATS, type CardDto, type Held, type ParticipantDto } from '@campfire/shared';
 import { api, ApiError } from '../api/client';
 import { useKeys } from '../input/keys';
 import { useRoom } from '../state/room';
@@ -76,6 +76,23 @@ function takePinsFromBox() {
     });
 }
 
+/** F on a card with a pin in hand while voting: the server's error text (no pins, maximum, …) is shown as is. */
+function voteForCard(cardId: string) {
+  api
+    .vote(cardId)
+    .then((res) => useRoom.getState().setPins(res.pins))
+    .catch((e: unknown) => {
+      useUi.getState().showToast(e instanceof ApiError ? e.message : 'Не удалось проголосовать');
+    });
+}
+
+/** Votes per board unit by the id of its top card (see pickInteraction's `unitVotes`). */
+function unitVotesOf(cards: Record<string, CardDto>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const u of groupStacks(Object.values(cards))) out[u.top.id] = u.votes;
+  return out;
+}
+
 export function LocalPlayer({ self, seats, onSit, onStand, onTransform }: Props) {
   const camera = useThree((s) => s.camera);
   const scene = useThree((s) => s.scene);
@@ -89,6 +106,11 @@ export function LocalPlayer({ self, seats, onSit, onStand, onTransform }: Props)
   const sent = useRef({ pos: [NaN, NaN] as [number, number], yaw: NaN, pitch: NaN, at: -Infinity, held: null as Held });
   const interactables = useRef<{ list: Object3D[]; at: number }>({ list: [], at: -Infinity });
   const highlight = useRef<LineSegments>(null);
+  // Recomputed only when the cards object changes (not every frame).
+  const unitVotes = useRef<{ cards: Record<string, CardDto> | null; votes: Record<string, number> }>({
+    cards: null,
+    votes: {},
+  });
   const raycaster = useMemo(() => new Raycaster(), []);
   const tmp = useMemo(
     () => ({ m: new Matrix4(), v: new Vector3(), s: new Vector3(), q: new Quaternion() }),
@@ -133,6 +155,7 @@ export function LocalPlayer({ self, seats, onSit, onStand, onTransform }: Props)
       openCard: (type) => useUi.getState().openModal('card', { type }),
       openBoard: () => useUi.getState().openModal('board'),
       takePins: takePinsFromBox,
+      vote: voteForCard,
     });
   });
 
@@ -202,10 +225,17 @@ export function LocalPlayer({ self, seats, onSit, onStand, onTransform }: Props)
     raycaster.setFromCamera(SCREEN_CENTRE, camera);
     raycaster.far = SCENE.interactDistance;
     const hit = ui.modal === null ? raycaster.intersectObjects(interactables.current.list, false)[0] : undefined;
+    const room = useRoom.getState();
+    if (room.cards !== unitVotes.current.cards) {
+      unitVotes.current = { cards: room.cards, votes: unitVotesOf(room.cards) };
+    }
     const interaction = pickInteraction(hit ?? null, {
       seats: props.current.seats,
       seated: !!seat,
-      pins: useRoom.getState().pins,
+      pins: room.pins,
+      voting: room.voting,
+      holdingPin: ui.heldSlot !== null,
+      unitVotes: unitVotes.current.votes,
     });
     target.current = interaction && hit ? { interaction, object: hit.object } : null;
     ui.setAim(interaction);

@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CanvasTexture, MeshBasicMaterial, NearestFilter, PlaneGeometry, SRGBColorSpace } from 'three';
-import { CARD_TYPE_COLORS, type CardDto } from '@campfire/shared';
+import { CARD_TYPE_COLORS, MAX_VOTES_PER_UNIT, type CardDto } from '@campfire/shared';
 import { useRoom } from '../state/room';
 import { BOARD_SURFACE, boardTextMaterial } from './Board';
 import { layoutBoard, type BoardItem } from './boardLayout';
+import { pinSpots } from './boardPins';
+import { PinMesh } from './Pin';
 
 const TEX_W = 256;
 const TEX_H = 160;
@@ -19,8 +21,20 @@ const OVERLAP_DZ = 0.0004;
 const MAX_UNDERLAYS = 2;
 const UNDERLAY_OFFSET = 0.02;
 const BADGE_FONT = 'bold 16px "JetBrains Mono", monospace';
+// Invisible raycast target per unit (`card:<topId>`), just in front of its top plate.
+const HITBOX_DZ = 0.004;
+// Pins: scale per card scale, tilt of the needle away from the board normal (head up), and how deep
+// (pin-local metres along the needle) the tip sits behind the card face.
+const PIN_SCALE = 0.7;
+const PIN_TILT = 0.5;
+const PIN_INSERT = 0.05;
+const PIN_DIR = [0, Math.sin(PIN_TILT), Math.cos(PIN_TILT)] as const;
 
 const plane = new PlaneGeometry(1, 1);
+const hitboxMat = new MeshBasicMaterial({ visible: false });
+
+/** The «★ N» texture badge: only when the unit has more votes than pins can show. */
+const starBadge = (votes: number) => (votes > MAX_VOTES_PER_UNIT ? votes : 0);
 
 /** Greedy word wrap; words longer than a line are split by characters. */
 export function wrapText(measure: (s: string) => number, text: string, maxWidth: number, maxLines: number): string[] {
@@ -54,7 +68,23 @@ export function wrapText(measure: (s: string) => number, text: string, maxWidth:
   return lines;
 }
 
-function drawCard(canvas: HTMLCanvasElement, card: CardDto, stackSize: number) {
+function drawBadge(ctx: CanvasRenderingContext2D, label: string, right: number): number {
+  ctx.font = BADGE_FONT;
+  const bw = Math.ceil(ctx.measureText(label).width) + 12;
+  const bh = 24;
+  const bx = right - bw;
+  const by = 8;
+  ctx.fillStyle = '#1a1008';
+  ctx.fillRect(bx, by, bw, bh);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#f2e6c9';
+  ctx.fillText(label, bx + bw / 2, by + bh / 2 + 1);
+  return bx;
+}
+
+/** `star`: votes for the «★ N» badge, 0 = none (see starBadge). */
+function drawCard(canvas: HTMLCanvasElement, card: CardDto, stackSize: number, star: number) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   ctx.clearRect(0, 0, TEX_W, TEX_H);
@@ -79,31 +109,27 @@ function drawCard(canvas: HTMLCanvasElement, card: CardDto, stackSize: number) {
   ctx.fillStyle = 'rgba(20, 11, 4, 0.75)';
   ctx.fillText(`— ${card.author.name}`, TEX_W - PAD, TEX_H - 8, TEX_W - 2 * PAD);
 
-  if (stackSize > 1) {
-    const label = `×${stackSize}`;
-    ctx.font = BADGE_FONT;
-    const bw = Math.ceil(ctx.measureText(label).width) + 12;
-    const bh = 24;
-    const bx = TEX_W - 8 - bw;
-    const by = 8;
-    ctx.fillStyle = '#1a1008';
-    ctx.fillRect(bx, by, bw, bh);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#f2e6c9';
-    ctx.fillText(label, bx + bw / 2, by + bh / 2 + 1);
-  }
+  let right = TEX_W - 8;
+  if (stackSize > 1) right = drawBadge(ctx, `×${stackSize}`, right) - 4;
+  if (star > 0) drawBadge(ctx, `★ ${star}`, right);
 }
 
-type Entry = { key: string; card: CardDto; stackSize: number; texture: CanvasTexture; material: MeshBasicMaterial };
+type Entry = {
+  key: string;
+  card: CardDto;
+  stackSize: number;
+  star: number;
+  texture: CanvasTexture;
+  material: MeshBasicMaterial;
+};
 
-const cacheKey = (c: CardDto, stackSize: number) => `${c.id}@${c.updatedAt}#${stackSize}`;
+const cacheKey = (c: CardDto, stackSize: number, star: number) => `${c.id}@${c.updatedAt}#${stackSize}*${star}`;
 
-function makeEntry(card: CardDto, stackSize: number): Entry {
+function makeEntry(card: CardDto, stackSize: number, star: number): Entry {
   const canvas = document.createElement('canvas');
   canvas.width = TEX_W;
   canvas.height = TEX_H;
-  drawCard(canvas, card, stackSize);
+  drawCard(canvas, card, stackSize, star);
   const texture = new CanvasTexture(canvas);
   texture.magFilter = NearestFilter;
   texture.minFilter = NearestFilter;
@@ -111,7 +137,7 @@ function makeEntry(card: CardDto, stackSize: number): Entry {
   texture.colorSpace = SRGBColorSpace;
   // Slightly dimmed so the cards sit in the night scene instead of glowing.
   const material = boardTextMaterial(texture, '#d9d2c4');
-  return { key: cacheKey(card, stackSize), card, stackSize, texture, material };
+  return { key: cacheKey(card, stackSize, star), card, stackSize, star, texture, material };
 }
 
 function disposeEntry(e: Entry) {
@@ -120,7 +146,8 @@ function disposeEntry(e: Entry) {
 }
 
 /**
- * One canvas texture per board unit (its top card), cached by id + updatedAt + stack size: only new or
+ * One canvas texture per board unit (its top card), cached by id + updatedAt + stack size + «★ N» badge
+ * (votes change only that badge, so other vote changes do not redraw): only new or
  * changed units are redrawn, removed/replaced ones are disposed. Everything is redrawn once when the card font has loaded.
  */
 function useCardMaterials(cards: Record<string, CardDto>, items: BoardItem[]): Map<string, Entry> {
@@ -129,18 +156,18 @@ function useCardMaterials(cards: Record<string, CardDto>, items: BoardItem[]): M
 
   const entries = useMemo(() => {
     const map = cache.current;
-    const sizes = new Map(items.map((it) => [it.id, it.stackSize]));
+    const byId = new Map(items.map((it) => [it.id, it]));
     for (const [id, e] of map) {
       const c = cards[id];
-      const size = sizes.get(id);
-      if (!c || size === undefined || cacheKey(c, size) !== e.key) {
+      const it = byId.get(id);
+      if (!c || !it || cacheKey(c, it.stackSize, starBadge(it.votes)) !== e.key) {
         disposeEntry(e);
         map.delete(id);
       }
     }
-    for (const [id, size] of sizes) {
+    for (const [id, it] of byId) {
       const c = cards[id];
-      if (c && !map.has(id)) map.set(id, makeEntry(c, size));
+      if (c && !map.has(id)) map.set(id, makeEntry(c, it.stackSize, starBadge(it.votes)));
     }
     return new Map(map);
   }, [cards, items]);
@@ -148,7 +175,7 @@ function useCardMaterials(cards: Record<string, CardDto>, items: BoardItem[]): M
   useEffect(() => {
     if (fontEpoch === 0) return;
     for (const e of cache.current.values()) {
-      drawCard(e.texture.image as HTMLCanvasElement, e.card, e.stackSize);
+      drawCard(e.texture.image as HTMLCanvasElement, e.card, e.stackSize, e.star);
       e.texture.needsUpdate = true;
     }
   }, [fontEpoch]);
@@ -172,10 +199,34 @@ function useCardMaterials(cards: Record<string, CardDto>, items: BoardItem[]): M
   return entries;
 }
 
-/** The room's cards as small plates on the 3D board; rendered inside the board-surface group. */
+/**
+ * Pins of a unit: one per vote (up to 10) at `pinSpots`, needle tilted into the board through the card face.
+ * (cx, cy, z): the centre of the unit's top plate.
+ */
+function CardPins({ it, cx, cy, z }: { it: BoardItem; cx: number; cy: number; z: number }) {
+  const s = PIN_SCALE * it.scale;
+  const d = PIN_INSERT * s;
+  return (
+    <>
+      {pinSpots(it.votes).map(([fx, fy], i) => (
+        <group
+          key={i}
+          // Tip `d` behind the face along the needle; the pin's +Y (needle → head) tilted out of the board.
+          position={[cx - it.w / 2 + fx * it.w, cy + it.h / 2 - fy * it.h - PIN_DIR[1] * d, z - PIN_DIR[2] * d]}
+          rotation-x={Math.PI / 2 - PIN_TILT}
+        >
+          <PinMesh scale={s} />
+        </group>
+      ))}
+    </>
+  );
+}
+
+/** The room's cards as small plates on the 3D board, with their pins and hitboxes; inside the board-surface group. */
 export function BoardCards() {
   const cards = useRoom((s) => s.cards);
-  const items = useMemo(() => layoutBoard(Object.values(cards), BOARD_SURFACE), [cards]);
+  const sortByVotes = useRoom((s) => s.sortByVotes);
+  const items = useMemo(() => layoutBoard(Object.values(cards), BOARD_SURFACE, { sortByVotes }), [cards, sortByVotes]);
   const entries = useCardMaterials(cards, items);
   const { width, height } = BOARD_SURFACE;
 
@@ -204,6 +255,14 @@ export function BoardCards() {
               );
             })}
             <mesh geometry={plane} material={e.material} position={[cx, cy, z]} scale={[it.w, it.h, 1]} />
+            <mesh
+              geometry={plane}
+              material={hitboxMat}
+              position={[cx, cy, z + HITBOX_DZ]}
+              scale={[it.w, it.h, 1]}
+              userData={{ interact: `card:${it.id}` }}
+            />
+            <CardPins it={it} cx={cx} cy={cy} z={z} />
           </group>
         );
       })}
