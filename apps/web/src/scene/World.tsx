@@ -55,6 +55,9 @@ const TABLE_TOP_Y = 0.86;
 
 // ---- shared geometry & materials ------------------------------------------------------------
 const unitBox = new BoxGeometry(1, 1, 1);
+const PIN_BOX_SCALE = 0.7;
+const PIN_BOX_YAW = 0.3;
+
 const geo = {
   // Long axis along local X (cut ends on ±X).
   log: new CylinderGeometry(LOG.radius, LOG.radius, LOG.length, LOG_SEGMENTS).rotateZ(Math.PI / 2),
@@ -187,8 +190,13 @@ function Table() {
           />
         </group>
       ))}
-      {/* Pin box at the far-left corner seen from the fire side (+Z is the fire side, so far = -Z, left = -X). */}
-      <group position={[-(TABLE_TOP_SIZE.w / 2 - 0.3), TABLE_TOP_Y + 0.04, -0.26]}>
+      {/* Pin box at the far-left corner seen from the fire side (+Z is the fire side, so far = -Z, left = -X),
+          scaled down about its bottom and turned a little, so it reads as an object set down on the table. */}
+      <group
+        position={[-(TABLE_TOP_SIZE.w / 2 - 0.3), TABLE_TOP_Y + 0.04, -0.26]}
+        rotation-y={PIN_BOX_YAW}
+        scale={PIN_BOX_SCALE}
+      >
         <mesh geometry={geo.pinBox} material={mat.pinBox} position-y={0.06} />
         <mesh geometry={geo.pinBoxLid} material={mat.pinBoxLid} position-y={0.13} />
         {[-0.12, 0, 0.12].map((x, i) => (

@@ -435,7 +435,7 @@ describe('my votes on the 3D board', () => {
     useRoom.getState().reset();
   });
 
-  it('keeps the big pin box on the table, clear of the stacks, with a warm lantern light beside it', async () => {
+  it('keeps the small, turned pin box on the table, clear of the stacks, with a warm lantern light beside it', async () => {
     const r = await ReactThreeTestRenderer.create(<World />);
     const found = collectInteract(r.scene.instance);
     r.scene.instance.updateMatrixWorld(true);
@@ -452,7 +452,16 @@ describe('my votes on the 3D board', () => {
     expect(box.max.x).toBeLessThanOrEqual(TABLE_TOP_SIZE.w / 2);
     expect(box.min.z).toBeGreaterThanOrEqual(-TABLE_TOP_SIZE.d / 2);
     expect(box.max.z).toBeLessThanOrEqual(TABLE_TOP_SIZE.d / 2);
-    expect(box.max.x - box.min.x).toBeGreaterThanOrEqual(0.45);
+    // Smaller than the 0.5 m hitbox it had, and turned about the vertical relative to the table.
+    const size = new Vector3();
+    hit.getWorldScale(size);
+    const tableScale = tableGroup.getWorldScale(new Vector3());
+    expect(size.x / tableScale.x).toBeCloseTo(0.7, 2);
+    const yaw = (m: Object3D) => {
+      const dir = new Vector3(1, 0, 0).transformDirection(m.matrixWorld);
+      return Math.atan2(-dir.z, dir.x);
+    };
+    expect(yaw(hit) - yaw(tableGroup)).toBeCloseTo(0.3, 2);
     // No overlap with any card-stack hitbox.
     for (const t of CARD_TYPES) expect(box.intersectsBox(localBox(found.get(`table:${t}`) as Mesh))).toBe(false);
     const lights: Object3D[] = [];
