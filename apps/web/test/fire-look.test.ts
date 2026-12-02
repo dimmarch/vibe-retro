@@ -9,8 +9,8 @@ describe('fireLook', () => {
     });
   });
   it('v=0 and v=2 anchors', () => {
-    expect(fireLook(0)).toEqual({ flameHeight: 0.4, flameScale: 0.5, light: 2, distance: 6, sparkSpeed: 0.5, halo: 1.6 });
-    expect(fireLook(2)).toEqual({ flameHeight: 2, flameScale: 1.5, light: 11, distance: 14, sparkSpeed: 1.8, halo: 4.8 });
+    expect(fireLook(0)).toEqual({ flameHeight: 0.2, flameScale: 0.35, light: 0.8, distance: 3.5, sparkSpeed: 0.3, halo: 0.9 });
+    expect(fireLook(2)).toEqual({ flameHeight: 3, flameScale: 2, light: 18, distance: 20, sparkSpeed: 2.6, halo: 7 });
   });
   it('v=0.5 is the midpoint between anchors 0 and 1', () => {
     const a = fireLook(0), b = fireLook(1), m = fireLook(0.5);

@@ -13,7 +13,7 @@ export type FireLook = {
   halo: number;
 };
 
-const LOW: FireLook = { flameHeight: 0.4, flameScale: 0.5, light: 2, distance: 6, sparkSpeed: 0.5, halo: 1.6 };
+const LOW: FireLook = { flameHeight: 0.2, flameScale: 0.35, light: 0.8, distance: 3.5, sparkSpeed: 0.3, halo: 0.9 };
 const MID: FireLook = {
   flameHeight: 1.15,
   flameScale: 1,
@@ -22,7 +22,7 @@ const MID: FireLook = {
   sparkSpeed: 1,
   halo: 3.2,
 };
-const HIGH: FireLook = { flameHeight: 2, flameScale: 1.5, light: 11, distance: 14, sparkSpeed: 1.8, halo: 4.8 };
+const HIGH: FireLook = { flameHeight: 3, flameScale: 2, light: 18, distance: 20, sparkSpeed: 2.6, halo: 7 };
 
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 
