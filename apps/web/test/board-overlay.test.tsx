@@ -546,14 +546,15 @@ describe('BoardOverlay', () => {
       for (const b of btns) expect(b).toBeDisabled();
     });
 
-    it('vote button is disabled at the stack limit; star shows the stack sum', () => {
+    it('vote button is disabled at the stack limit; pins on top show the stack sum', () => {
       const list = [
         { ...mk('a', 'good', 'A', 1), stackId: 's', stackPos: 0, votes: 6 },
         { ...mk('b', 'good', 'B', 2), stackId: 's', stackPos: 1, votes: 4 },
       ];
       setup({ voting: true, pins: 3 }, list);
       render(<BoardOverlay />);
-      expect(screen.getByText('★ 10')).toBeInTheDocument();
+      const pins = screen.getByLabelText('Голосов: 10');
+      expect(pins.querySelectorAll('.board-pin')).toHaveLength(10);
       expect(screen.getByRole('button', { name: 'Проголосовать' })).toBeDisabled();
     });
 
@@ -564,25 +565,49 @@ describe('BoardOverlay', () => {
         { ...mk('c', 'bad', 'C', 3), votes: 1 },
       ];
 
-      it('marks a unit with my vote (on any of its cards) and shows «моих: N»', () => {
+      it('marks a unit with my vote (on any of its cards), no «моих: N» text', () => {
         setup({ voting: false, myVotes: { b: 1, a: 1 } }, stacked());
         render(<BoardOverlay />);
         const top = screen.getByText('A').closest('.board-card')!;
         expect(top).toHaveClass('board-card--mine');
-        expect(within(top as HTMLElement).getByText('моих: 2')).toBeInTheDocument();
         const other = screen.getByText('C').closest('.board-card')!;
         expect(other).not.toHaveClass('board-card--mine');
-        expect(screen.getAllByText(/моих: /)).toHaveLength(1);
+        expect(screen.queryByText(/моих: /)).not.toBeInTheDocument();
       });
 
-      it('«Забрать булавку» only while voting and only on my units; retracts on the top card', async () => {
+      it('stepper shows my pins in the unit while voting', () => {
+        setup({ voting: true, pins: 1, myVotes: { a: 1, b: 1 } }, stacked());
+        render(<BoardOverlay />);
+        const top = screen.getByText('A').closest('.board-card') as HTMLElement;
+        expect(within(top).getByLabelText('Моих булавок: 2')).toBeInTheDocument();
+        expect(within(top).getByRole('button', { name: 'Забрать булавку' })).toBeEnabled();
+        const other = screen.getByText('C').closest('.board-card') as HTMLElement;
+        expect(within(other).getByLabelText('Моих булавок: 0')).toBeInTheDocument();
+        expect(within(other).getByRole('button', { name: 'Забрать булавку' })).toBeDisabled();
+      });
+
+      it('fan marks only the cards holding my vote and shows their own pins', async () => {
+        setup({ voting: true, pins: 1, myVotes: { b: 1 } }, stacked());
+        const user = userEvent.setup();
+        render(<BoardOverlay />);
+        await user.hover(screen.getByText('A'));
+        const fan = document.querySelector('.board-stack-fan') as HTMLElement;
+        const fa = within(fan).getByText('A').closest('.board-card')!;
+        const fb = within(fan).getByText('B').closest('.board-card')!;
+        expect(fb).toHaveClass('board-card--mine');
+        expect(fa).not.toHaveClass('board-card--mine');
+        expect(within(fa as HTMLElement).getByLabelText('Голосов: 2')).toBeInTheDocument();
+        expect(within(fb as HTMLElement).getByLabelText('Голосов: 1')).toBeInTheDocument();
+        expect(within(fan).queryByLabelText(/Моих булавок/)).not.toBeInTheDocument();
+      });
+
+      it('«Забрать булавку» retracts on the top card', async () => {
         setup({ voting: true, pins: 1, myVotes: { b: 1 } }, stacked());
         vi.mocked(api.retractVote).mockResolvedValue({ pins: 2, votes: 0, myVotes: {} });
         const user = userEvent.setup();
         render(<BoardOverlay />);
-        const btns = screen.getAllByRole('button', { name: 'Забрать булавку' });
-        expect(btns).toHaveLength(1);
-        await user.click(btns[0]!);
+        const top = screen.getByText('A').closest('.board-card') as HTMLElement;
+        await user.click(within(top).getByRole('button', { name: 'Забрать булавку' }));
         expect(api.retractVote).toHaveBeenCalledWith('a');
         await waitFor(() => expect(screen.getByText('Булавок: 2')).toBeInTheDocument());
         expect(useRoom.getState().myVotes).toEqual({});
@@ -600,10 +625,13 @@ describe('BoardOverlay', () => {
         vi.mocked(api.retractVote).mockRejectedValueOnce(new Error('Голосование не идёт'));
         const user = userEvent.setup();
         render(<BoardOverlay />);
-        await user.click(screen.getByRole('button', { name: 'Забрать булавку' }));
+        const retractC = () =>
+          // The card itself (the pointer on it also opens its aria-hidden enlarged copy).
+          within(screen.getAllByText('C')[0]!.closest('.board-card') as HTMLElement).getByRole('button', { name: 'Забрать булавку' });
+        await user.click(retractC());
         await waitFor(() => expect(useUi.getState().toast?.text).toBe('Голосование не идёт'));
         vi.mocked(api.retractVote).mockRejectedValueOnce(new Error(''));
-        await user.click(screen.getByRole('button', { name: 'Забрать булавку' }));
+        await user.click(retractC());
         await waitFor(() => expect(useUi.getState().toast?.text).toBe('Не удалось забрать булавку'));
       });
 
@@ -615,7 +643,7 @@ describe('BoardOverlay', () => {
         await user.hover(screen.getByText('C'));
         const zoom = screen.getByTestId('card-zoom');
         expect(zoom).toHaveClass('board-card--mine');
-        expect(within(zoom).getByText('моих: 1')).toBeInTheDocument();
+        expect(within(zoom).getByLabelText('Моих булавок: 1')).toBeInTheDocument();
         const btn = within(zoom).getByRole('button', { name: 'Забрать булавку', hidden: true });
         expect(btn).toHaveAttribute('tabindex', '-1');
         await user.click(btn);
@@ -666,12 +694,28 @@ describe('BoardOverlay', () => {
       });
     });
 
-    it('shows ★ N with voting off, no vote button', () => {
+    it('shows one pin per vote on top with voting off, no stepper', () => {
       setup({ voting: false }, [{ ...mk('a', 'good', 'A', 1), votes: 3 }, mk('b', 'bad', 'B', 2)]);
       render(<BoardOverlay />);
-      expect(screen.getByText('★ 3')).toBeInTheDocument();
+      expect(screen.getByLabelText('Голосов: 3').querySelectorAll('.board-pin')).toHaveLength(3);
+      expect(screen.queryByLabelText(/Голосов: 0/)).not.toBeInTheDocument();
+      expect(screen.queryByLabelText(/Моих булавок/)).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Проголосовать' })).not.toBeInTheDocument();
       expect(screen.queryByText(/Булавок/)).not.toBeInTheDocument();
+    });
+
+    it('caps the pins on top at 10 with +N', () => {
+      setup({ voting: false }, [{ ...mk('a', 'good', 'A', 1), votes: 12 }]);
+      render(<BoardOverlay />);
+      const pins = screen.getByLabelText('Голосов: 12');
+      expect(pins.querySelectorAll('.board-pin')).toHaveLength(10);
+      expect(pins).toHaveTextContent('+2');
+    });
+
+    it('no time on the card', () => {
+      setup({ voting: false });
+      const { container } = render(<BoardOverlay />);
+      expect(container.querySelector('.board-columns time')).toBeNull();
     });
 
     it('sortByVotes orders a column by votes', () => {

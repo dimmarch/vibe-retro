@@ -7,6 +7,7 @@ import {
   type DragEvent,
   type KeyboardEvent,
   type MouseEvent,
+  type ReactNode,
 } from 'react';
 import {
   CARD_TYPES,
@@ -29,13 +30,6 @@ import { ConfirmDialog } from './ConfirmDialog';
 const ZOOM = 1.6;
 /** Grace period, ms, for the pointer to move between a card and its enlarged copy. */
 const ZOOM_LEAVE_MS = 80;
-
-const pad2 = (n: number) => String(n).padStart(2, '0');
-/** HH:MM in the browser's time zone. */
-export const hhmm = (iso: string) => {
-  const d = new Date(iso);
-  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-};
 
 /** DnD payload type: `{ cardId, type, whole }` as JSON. */
 const DRAG_MIME = 'application/x-campfire-card';
@@ -68,14 +62,33 @@ const VOTE_LOCK_HINT = 'Во время голосования карточку 
 
 const colorStyle = (t: CardType) => ({ '--card-color': CARD_TYPE_COLORS[t] }) as CSSProperties;
 
-function CardFace({ card }: { card: CardDto }) {
+/** Pin icons drawn one per vote; more than this become «+N». */
+const MAX_PIN_ICONS = 10;
+
+/** All votes of a unit (or of one card in a fan) as pins stuck into the card's top edge. */
+function VotePins({ votes }: { votes: number }) {
+  if (votes <= 0) return null;
+  const shown = Math.min(votes, MAX_PIN_ICONS);
+  return (
+    <span className="board-card-pins" aria-label={`Голосов: ${votes}`}>
+      {Array.from({ length: shown }, (_, i) => (
+        <span key={i} className="board-pin" />
+      ))}
+      {votes > shown && <span className="board-card-pins-more">+{votes - shown}</span>}
+    </span>
+  );
+}
+
+/** Pins on top, the text, and a footer row: author, then `footer` (the vote stepper) on the right. */
+function CardFace({ card, votes, footer }: { card: CardDto; votes: number; footer?: ReactNode }) {
   return (
     <>
+      <VotePins votes={votes} />
       <div className="board-card-text">{card.text}</div>
       <div className="board-card-meta">
         <img src={photoUrl(card.author.avatar)} alt="" width={20} height={20} />
         <span className="board-card-author">{card.author.name}</span>
-        <time dateTime={card.createdAt}>{hhmm(card.createdAt)}</time>
+        {footer}
       </div>
     </>
   );
@@ -86,21 +99,22 @@ const ALREADY_VOTED = 'Вы уже проголосовали';
 /** My votes in a unit (on any of its cards); > 0 marks the unit as mine (`board-card--mine`). */
 const useMyUnitVotes = (stack: CardStack) => useRoom((s) => selectMyUnitVotes(s.myVotes, stack));
 
-/** `board-card--mine` for a unit holding my vote. */
+/** `board-card--mine` for a unit (or a fan card) holding my vote. */
 const mineClass = (mine: number) => (mine > 0 ? ' board-card--mine' : '');
 
 /**
- * «★ N» (stack sum) with «моих: N», and while voting the buttons that pin a vote on the stack's top card or take
- * one of mine back (the server picks which card of the unit loses it).
+ * While voting: «− N +», N = my pins in the unit; «−» takes one of mine back (the server picks which card of the unit
+ * loses it), «+» pins a vote on the stack's top card. Before the pins are taken, a hint instead.
  * `tabIndex`: -1 for the enlarged copy's duplicate controls (keyboard users vote on the card itself).
  */
-function VoteControls({ stack, tabIndex }: { stack: CardStack; tabIndex?: number }) {
+function VoteStepper({ stack, tabIndex }: { stack: CardStack; tabIndex?: number }) {
   const voting = useRoom((s) => s.voting);
   const pins = useRoom((s) => s.pins);
   const settings = useRoom((s) => s.settings);
   const mine = useMyUnitVotes(stack);
   const [busy, setBusy] = useState(false);
-  if (!voting && stack.votes <= 0) return null;
+  if (!voting) return null;
+  if (pins === null) return <span className="board-overlay-hint board-vote-hint">Возьми булавки на столе</span>;
 
   const act = async (call: () => ReturnType<typeof api.vote>, fallback: string) => {
     setBusy(true);
@@ -117,32 +131,31 @@ function VoteControls({ stack, tabIndex }: { stack: CardStack; tabIndex?: number
 
   // Clicks and keys act on the vote, not on the card (which would open its editor).
   return (
-    <div className="board-vote" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-      {stack.votes > 0 && <span className="board-vote-count">★ {stack.votes}</span>}
-      {mine > 0 && <span className="board-vote-mine">моих: {mine}</span>}
-      {voting && pins === null && <span className="board-overlay-hint">Возьми булавки на столе</span>}
-      {voting && pins !== null && (
-        <Button
-          className="btn-small"
-          tabIndex={tabIndex}
-          title={already ? ALREADY_VOTED : undefined}
-          disabled={pins <= 0 || stack.votes >= settings.maxVotesPerCard || already || busy}
-          onClick={() => void act(() => api.vote(stack.top.id), 'Не удалось проголосовать')}
-        >
-          Проголосовать
-        </Button>
-      )}
-      {voting && mine > 0 && (
-        <Button
-          className="btn-small"
-          tabIndex={tabIndex}
-          disabled={busy}
-          onClick={() => void act(() => api.retractVote(stack.top.id), 'Не удалось забрать булавку')}
-        >
-          Забрать булавку
-        </Button>
-      )}
-    </div>
+    <span className="board-vote" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      <Button
+        className="btn-small board-vote-btn"
+        tabIndex={tabIndex}
+        aria-label="Забрать булавку"
+        disabled={mine <= 0 || busy}
+        onClick={() => void act(() => api.retractVote(stack.top.id), 'Не удалось забрать булавку')}
+      >
+        −
+      </Button>
+      <span className="board-vote-mine" aria-label={`Моих булавок: ${mine}`}>
+        <span className="board-pin" aria-hidden="true" />
+        {mine}
+      </span>
+      <Button
+        className="btn-small board-vote-btn"
+        tabIndex={tabIndex}
+        aria-label="Проголосовать"
+        title={already ? ALREADY_VOTED : undefined}
+        disabled={pins <= 0 || stack.votes >= settings.maxVotesPerCard || already || busy}
+        onClick={() => void act(() => api.vote(stack.top.id), 'Не удалось проголосовать')}
+      >
+        +
+      </Button>
+    </span>
   );
 }
 
@@ -564,8 +577,7 @@ function BoardOverlayView() {
                         {...dragSource(top, true)}
                         {...dropTarget(stack)}
                       >
-                        <CardFace card={top} />
-                        <VoteControls stack={stack} />
+                        <CardFace card={top} votes={stack.votes} footer={<VoteStepper stack={stack} />} />
                       </div>
                     );
                   const edges = Math.min(stack.cards.length - 1, MAX_EDGES);
@@ -600,11 +612,10 @@ function BoardOverlayView() {
                           onKeyDown={editOnEnter(top.id)}
                           {...dragSource(top, true)}
                         >
-                          <CardFace card={top} />
+                          <CardFace card={top} votes={stack.votes} footer={<VoteStepper stack={stack} />} />
                           <span className="board-stack-badge" title={`Карточек в стопке: ${stack.cards.length}`}>
                             ×{stack.cards.length}
                           </span>
-                          <VoteControls stack={stack} />
                         </div>
                       </div>
                       {fan?.id === stack.id && (
@@ -624,14 +635,14 @@ function BoardOverlayView() {
                           {stack.cards.map((card) => (
                             <div
                               key={card.id}
-                              className="board-card board-stack-fan-card"
+                              className={`board-card board-stack-fan-card${mineClass(myVotes[card.id] ?? 0)}`}
                               role="button"
                               tabIndex={0}
                               onClick={() => startEdit(card.id)}
                               onKeyDown={editOnEnter(card.id)}
                               {...dragSource(card, false)}
                             >
-                              <CardFace card={card} />
+                              <CardFace card={card} votes={card.votes} />
                               {isAdmin && (
                                 // Buttons act on the card; their clicks must not open its editor.
                                 <div className="board-stack-actions" onClick={(e) => e.stopPropagation()}>
@@ -689,8 +700,11 @@ function BoardOverlayView() {
             transformOrigin: zoom.origin,
           }}
         >
-          <CardFace card={zoomed} />
-          {zoomedStack && <VoteControls stack={zoomedStack} tabIndex={-1} />}
+          <CardFace
+            card={zoomed}
+            votes={zoomedStack?.votes ?? zoomed.votes}
+            footer={zoomedStack && <VoteStepper stack={zoomedStack} tabIndex={-1} />}
+          />
         </div>
       )}
 
