@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SCENE, SEATS, type UserDto } from '@campfire/shared';
+import { CHAIR_SEAT_ID, SCENE, SEATS, type UserDto } from '@campfire/shared';
 import { allocateSeat, standingSpawn } from '../src/realtime/seating';
 import { RoomPresence } from '../src/realtime/presence';
 
@@ -28,6 +28,11 @@ describe('seating', () => {
     expect(allocateSeat(new Set(SEATS.map((s) => s.id)), () => 0)).toBeNull();
   });
 
+  it('allocateSeat never picks the kitchen chair', () => {
+    const logSeats = SEATS.filter((s) => s.kind === 'log').map((s) => s.id);
+    expect(allocateSeat(new Set(logSeats), () => 0)).toBeNull();
+  });
+
   it('standingSpawn lies on a 6 m ring', () => {
     const [x, z] = standingSpawn(seq(0.3, 0.7));
     expect(Math.hypot(x, z)).toBeCloseTo(6, 6);
@@ -45,7 +50,8 @@ describe('RoomPresence', () => {
     expect(logs.size).toBe(5);
     for (let i = 5; i < 10; i++) room.join(user(`u${i}`), `c${i}`);
     const { seats } = room.snapshot();
-    expect(Object.values(seats).every((v) => v !== null)).toBe(true);
+    expect(SEATS.filter((s) => s.kind === 'log').every((s) => seats[s.id] !== null)).toBe(true);
+    expect(seats[CHAIR_SEAT_ID]).toBeNull();
     const p = room.join(user('u10'), 'c10').participant;
     expect(p.seatId).toBeNull();
     expect(Math.hypot(p.pos[0], p.pos[1])).toBeCloseTo(6, 6);
@@ -96,6 +102,14 @@ describe('RoomPresence', () => {
     expect(SCENE.interactDistance + 0.5).toBe(3);
     expect(room.sit('A', 'L0S0')).toEqual({ ok: true });
     expect(room.sit('A', 'XX')).toEqual({ ok: false, reason: 'unknown' });
+  });
+
+  it('sits in the kitchen chair from within reach', () => {
+    const room = standing();
+    const [x, z] = seat(CHAIR_SEAT_ID).pos;
+    room.setTransform('A', [x + 2, z], 0, 0);
+    expect(room.sit('A', CHAIR_SEAT_ID)).toEqual({ ok: true });
+    expect(room.snapshot().seats[CHAIR_SEAT_ID]).toBe('A');
   });
 
   it('stand frees the seat and keeps pos; moving frees the old seat', () => {

@@ -147,6 +147,8 @@ export type CharacterProps = Omit<ThreeElements['group'], 'children'> & {
   headPitch?: number;
   walking?: boolean;
   seated?: boolean;
+  /** Seated: seat height above a log's top (the chair sits higher). */
+  seatLift?: number;
   /** What the right hand holds. */
   held?: Held;
   showName?: boolean;
@@ -166,6 +168,7 @@ export function Character({
   headPitch = 0,
   walking = false,
   seated = false,
+  seatLift = 0,
   held = null,
   showName = true,
   pose,
@@ -260,7 +263,7 @@ export function Character({
 
   return (
     <group {...groupProps}>
-      <group position-y={seated ? -SEAT_DROP : 0}>
+      <group position-y={seated ? -SEAT_DROP + seatLift : 0}>
         {([-1, 1] as const).map((side) => (
           <group key={`leg${side}`} ref={side < 0 ? legL : legR} position={[side * LEG.x, LEG.hipY, 0]}>
             <mesh name="thigh" geometry={geo.legSeg} material={look.bottom} position-y={-LEG.seg / 2} />

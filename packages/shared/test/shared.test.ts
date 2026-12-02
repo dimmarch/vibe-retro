@@ -9,7 +9,11 @@ import {
   orderStacks,
   VotingBody,
   CreateUserBody,
+  CHAIR_SEAT_ID,
   ClientMessageSchema,
+  KITCHEN,
+  KITCHEN_CHAIR,
+  KITCHEN_FIRE,
   OutfitSchema,
   SCENE,
   SEATS,
@@ -39,15 +43,42 @@ const validUser = {
 
 describe('scene', () => {
   test('10 unique seats, all at logRadius from fire, facing fire', () => {
-    expect(SEATS).toHaveLength(10);
-    expect(new Set(SEATS.map((s) => s.id)).size).toBe(10);
-    expect(SEATS[0]!.id).toBe('L0S0');
-    expect(SEATS[9]!.id).toBe('L4S1');
-    for (const s of SEATS) {
+    const logSeats = SEATS.filter((s) => s.kind === 'log');
+    expect(logSeats).toHaveLength(10);
+    expect(new Set(logSeats.map((s) => s.id)).size).toBe(10);
+    expect(logSeats[0]!.id).toBe('L0S0');
+    expect(logSeats[9]!.id).toBe('L4S1');
+    for (const s of logSeats) {
+      expect(s.lift).toBe(0);
       expect(Math.hypot(...s.pos)).toBeCloseTo(SCENE.logRadius, 0);
       const toFire = Math.atan2(-s.pos[0], -s.pos[1]);
       expect(angleDiff(s.yaw, toFire)).toBeLessThan(0.01);
     }
+  });
+
+  test('chair seat sits on the kitchen chair, facing its fire', () => {
+    const chair = SEATS.find((s) => s.id === CHAIR_SEAT_ID)!;
+    expect(CHAIR_SEAT_ID).toBe('CHAIR');
+    expect(chair).toBeDefined();
+    expect(chair.kind).toBe('chair');
+    expect(chair.log).toBe(-1);
+    expect(chair.lift).toBe(0.2);
+    expect(SEATS[SEATS.length - 1]).toBe(chair);
+    // Kitchen frame: world = R_y(yaw) · local + (x, z), yaw facing the fire.
+    const a = (KITCHEN.deg * Math.PI) / 180;
+    const kx = Math.sin(a) * KITCHEN.dist;
+    const kz = Math.cos(a) * KITCHEN.dist;
+    const kyaw = Math.atan2(-kx, -kz);
+    const toWorld = ([x, z]: [number, number]): [number, number] => [
+      kx + x * Math.cos(kyaw) + z * Math.sin(kyaw),
+      kz - x * Math.sin(kyaw) + z * Math.cos(kyaw),
+    ];
+    const [cx, cz] = toWorld([KITCHEN_CHAIR.x, KITCHEN_CHAIR.z]);
+    expect(chair.pos[0]).toBeCloseTo(cx, 6);
+    expect(chair.pos[1]).toBeCloseTo(cz, 6);
+    // Facing the kitchen fire.
+    const [fx, fz] = toWorld(KITCHEN_FIRE);
+    expect(angleDiff(chair.yaw, Math.atan2(fx - cx, fz - cz))).toBeLessThan(0.01);
   });
 
   test('table and board are inside walk radius and not overlapping logs', () => {
@@ -55,7 +86,7 @@ describe('scene', () => {
       const d = Math.hypot(...obj.pos);
       expect(d).toBeGreaterThan(5);
       expect(d).toBeLessThan(SCENE.walkRadius);
-      for (const s of SEATS) {
+      for (const s of SEATS.filter((s) => s.kind === 'log')) {
         expect(Math.hypot(obj.pos[0] - s.pos[0], obj.pos[1] - s.pos[1])).toBeGreaterThan(2);
       }
       expect(angleDiff(obj.yaw, Math.atan2(-obj.pos[0], -obj.pos[1]))).toBeLessThan(0.01);

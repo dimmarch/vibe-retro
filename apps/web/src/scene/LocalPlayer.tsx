@@ -29,6 +29,7 @@ export const PITCH_LIMIT = 1.4;
 export const SEATED_YAW_LIMIT = 1.396; // ±80° around the seat's facing
 export const WALK_SPEED = 3; // m/s
 export const STAND_OFFSET = 0.9; // metres away from the fire when standing up
+const CHAIR_STAND_OFFSET = 0.55; // metres ahead of the chair (along its facing) when standing up
 const TRANSFORM_INTERVAL = 1 / 15; // s
 const EPS_POS = 0.01;
 const EPS_ANGLE = 0.005;
@@ -134,7 +135,7 @@ export function LocalPlayer({ self, seats, onSit, onStand, onTransform }: Props)
     [],
   );
 
-  // Sitting snaps to the seat; standing up steps 0.9 m away from the fire.
+  // Sitting snaps to the seat; standing up steps 0.9 m away from the fire (from the chair: 0.55 m ahead of it).
   useLayoutEffect(() => {
     const prev = seatRef.current;
     seatRef.current = self.seatId;
@@ -148,10 +149,10 @@ export function LocalPlayer({ self, seats, onSit, onStand, onTransform }: Props)
     const old = seatById(prev);
     if (old) {
       const r = Math.hypot(old.pos[0], old.pos[1]);
-      const out: [number, number] = [
-        old.pos[0] + (old.pos[0] / r) * STAND_OFFSET,
-        old.pos[1] + (old.pos[1] / r) * STAND_OFFSET,
-      ];
+      const out: [number, number] =
+        old.kind === 'chair'
+          ? [old.pos[0] + Math.sin(old.yaw) * CHAIR_STAND_OFFSET, old.pos[1] + Math.cos(old.yaw) * CHAIR_STAND_OFFSET]
+          : [old.pos[0] + (old.pos[0] / r) * STAND_OFFSET, old.pos[1] + (old.pos[1] / r) * STAND_OFFSET];
       s.pos = resolveMove(out, out);
     }
   }, [self.seatId]);
@@ -231,7 +232,7 @@ export function LocalPlayer({ self, seats, onSit, onStand, onTransform }: Props)
     }
 
     // ---- camera (camera looks down its local -Z, hence yaw + π)
-    camera.position.set(s.pos[0], seat ? EYE_SEATED : EYE_STANDING, s.pos[1]);
+    camera.position.set(s.pos[0], seat ? EYE_SEATED + seat.lift : EYE_STANDING, s.pos[1]);
     camera.rotation.set(s.pitch, s.yaw + Math.PI, 0, 'YXZ');
     camera.updateMatrixWorld();
 

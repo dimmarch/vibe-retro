@@ -57,9 +57,9 @@ describe('World', () => {
     for (const s of SEATS) {
       const hit = found.get(`seat:${s.id}`)!;
       const p = hit.getWorldPosition(hit.position.clone());
-      // Centre of the seat's half of the log: within 5 cm of the seat, on the log's axis.
+      // Centre of the seat's half of the log: within 5 cm of the seat, on the log's axis (the chair: at its canvas seat).
       expect(Math.hypot(p.x - s.pos[0], p.z - s.pos[1])).toBeLessThan(0.06);
-      expect(p.y).toBeCloseTo(LOG_CENTRE_Y, 3);
+      expect(p.y).toBeCloseTo(s.kind === 'chair' ? 0.46 : LOG_CENTRE_Y, 3);
       expect(hit.userData.outline).toBeUndefined(); // box outline, like the cards
       expect(hit.visible).toBe(true); // raycastable…
       expect((hit as unknown as { material: { visible: boolean } }).material.visible).toBe(false); // …but not drawn
@@ -128,6 +128,8 @@ describe('World', () => {
       expect(g.children.length).toBeGreaterThan(0);
       const v = new Vector3();
       g.traverse((o) => {
+        // The only interactable prop piece is the kitchen chair's seat hitbox.
+        if (o.userData.interact === 'seat:CHAIR' && p.kind === 'kitchen') return;
         expect(o.userData.interact).toBeUndefined();
         const mesh = o as Mesh;
         if (!mesh.isMesh) return;

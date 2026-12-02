@@ -101,6 +101,7 @@ function RemotePlayer({ userId }: { userId: string }) {
         name={user.name}
         gearSeed={gearSeedOf(userId, user.outfit)}
         seated={!!seat}
+        seatLift={seat?.lift ?? 0}
         held={held}
         pose={pose}
       />

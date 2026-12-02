@@ -1,4 +1,4 @@
-import { BOARD, SEATS, TABLE } from '@campfire/shared';
+import { BOARD, KITCHEN, KITCHEN_CHAIR, KITCHEN_FIRE, SEATS, TABLE } from '@campfire/shared';
 
 /**
  * Deterministic scene layout (pure data, no three.js): the single source of truth for both the
@@ -191,7 +191,7 @@ export function rng(seed: number) {
 
 /** One log per pair of seats, centred between them, long axis (local X) along the tangent. */
 export function logLayout(): LogPlacement[] {
-  return Array.from(new Set(SEATS.map((s) => s.log))).map((log) => {
+  return Array.from(new Set(SEATS.filter((s) => s.kind === 'log').map((s) => s.log))).map((log) => {
     const seats = SEATS.filter((s) => s.log === log);
     const x = seats.reduce((a, s) => a + s.pos[0], 0) / seats.length;
     const z = seats.reduce((a, s) => a + s.pos[1], 0) / seats.length;
@@ -265,15 +265,6 @@ export const EYE_HEIGHT = { wolf: 0.64, human: 1.73, owlAbovePerch: 0.47 } as co
 /** Backpacks group in the camp's local frame: beside the tent, set back away from the fire (local −z). */
 export const CAMP_PACKS = { x: -1.7, z: -0.5, yaw: 0.5 };
 
-/** Kitchen local layout: the fire with the pot sits in front of the chair, towards the camp's backpacks (+x); the chair faces it. */
-export const KITCHEN_FIRE: [number, number] = [0.9, 1.5];
-const CHAIR_POS: [number, number] = [0.1, 0.6];
-export const KITCHEN_CHAIR = {
-  x: CHAIR_POS[0],
-  z: CHAIR_POS[1],
-  yaw: Math.atan2(KITCHEN_FIRE[0] - CHAIR_POS[0], KITCHEN_FIRE[1] - CHAIR_POS[1]),
-};
-
 export type DecorKind = 'camp' | 'woodpile' | 'kitchen' | 'canoe' | 'clothesline';
 /** `solids` are in world coordinates. */
 export type DecorPlacement = { kind: DecorKind; x: number; z: number; yaw: number; solids: LayoutBox[] };
@@ -309,8 +300,8 @@ const DECOR_DEFS: { kind: DecorKind; deg: number; dist: number; boxes: LocalBox[
     // Camp kitchen between the camp's backpacks and the clothesline: cooler with a lantern, folding chair,
     // tripod with a pot over a ring of embers.
     kind: 'kitchen',
-    deg: 72,
-    dist: 9.8,
+    deg: KITCHEN.deg,
+    dist: KITCHEN.dist,
     boxes: [
       { x: -1.05, z: 0, w: 0.7, d: 0.42 }, // cooler
       { x: -1.05, z: 0.45, w: 0.42, d: 0.3 }, // beer crate

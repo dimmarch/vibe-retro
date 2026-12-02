@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOARD, TABLE } from '@campfire/shared';
+import { BOARD, CHAIR_SEAT_ID, SEATS, TABLE } from '@campfire/shared';
 import { BOARD_FOOTPRINT } from '../src/scene/Board';
 import { PLAYER_RADIUS } from '../src/scene/collision';
 import { decorLayout, distToBox, LOG, logLayout, TABLE_TOP_SIZE, type LayoutBox } from '../src/scene/layout';
@@ -31,6 +31,15 @@ describe('decorLayout', () => {
     for (const k of ['camp', 'clothesline'])
       for (const o of by(k).solids)
         for (const s of rest.solids) for (const [cx, cz] of corners(s)) expect(distToBox(cx, cz, o)).toBeGreaterThanOrEqual(1);
+  });
+
+  it('puts the chair seat on the kitchen chair solid', () => {
+    const chair = SEATS.find((s) => s.id === CHAIR_SEAT_ID)!;
+    const kitchen = decorLayout().find((p) => p.kind === 'kitchen')!;
+    const solid = kitchen.solids.find((b) => b.w === 0.5 && b.d === 0.45)!; // chair footprint
+    expect(chair.pos[0]).toBeCloseTo(solid.x, 6);
+    expect(chair.pos[1]).toBeCloseTo(solid.z, 6);
+    expect(chair.yaw).toBeCloseTo(solid.yaw, 6);
   });
 
   it('hangs the clothesline closer to the fire than the other props (8.5 m)', () => {

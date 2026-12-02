@@ -17,7 +17,8 @@ import {
   type UVGenerator,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { CAMP_PACKS, decorLayout, KITCHEN_CHAIR, KITCHEN_FIRE, type DecorKind } from './layout';
+import { CHAIR_SEAT_ID, KITCHEN_CHAIR, KITCHEN_FIRE } from '@campfire/shared';
+import { CAMP_PACKS, decorLayout, type DecorKind } from './layout';
 import { makeLogEndTexture, makePixelTexture, type PixelKind } from './textures';
 
 /*
@@ -344,6 +345,9 @@ function Woodpile() {
 }
 
 // ---- kitchen ---------------------------------------------------------------------------------
+/** Invisible raycast target for F on the chair (same trick as World's log seat hitboxes). */
+const chairHitbox = new MeshBasicMaterial({ visible: false });
+
 function Kitchen() {
   const cx = -1.05;
   const white = mat('#f0f0f0');
@@ -395,6 +399,12 @@ function Kitchen() {
         })}
         <B s={[0.48, 0.03, F - BK]} p={[0, SY, (F + BK) / 2]} m={canvas} />
         <B s={[0.48, 0.34, 0.025]} p={[0, 0.76, BK - 0.065]} r={[-0.2, 0, 0]} m={canvas} />
+        <mesh
+          geometry={boxGeo(0.5, 0.5, 0.45)}
+          material={chairHitbox}
+          position={[0, SY, 0]}
+          userData={{ interact: `seat:${CHAIR_SEAT_ID}` }}
+        />
       </group>
       {/* stone ring with embers */}
       {Array.from({ length: 9 }, (_, i) => {

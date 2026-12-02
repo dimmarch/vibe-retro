@@ -9,6 +9,10 @@ describe('pickInteraction', () => {
   it('offers a free seat in reach while standing', () => {
     expect(pickInteraction(hit('seat:L0S0', 2.0), free)).toEqual({ kind: 'seat', seatId: 'L0S0' });
   });
+  it('offers the kitchen chair, unless it is taken', () => {
+    expect(pickInteraction(hit('seat:CHAIR', 2.0), free)).toEqual({ kind: 'seat', seatId: 'CHAIR' });
+    expect(pickInteraction(hit('seat:CHAIR', 2.0), { ...free, seats: { CHAIR: 'u1' } })).toBeNull();
+  });
   it('ignores a taken seat', () => {
     expect(pickInteraction(hit('seat:L0S0', 2.0), { ...free, seats: { L0S0: 'u1' } })).toBeNull();
   });
