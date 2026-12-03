@@ -167,6 +167,14 @@ describe('photo gallery publication', () => {
       expect(after).not.toContain(c);
     });
 
+    it('recognises the caller by X-Campfire-User', async () => {
+      const a = uploadFile();
+      const author = await createUser(upload(a));
+      const res = await app.inject({ method: 'GET', url: '/api/photos', headers: { 'x-campfire-user': author } });
+      const mine = res.json<{ photos: GalleryPhotoDto[] }>().photos.find((p) => p.ref === a);
+      expect(mine).toEqual({ ref: a, mine: true });
+    });
+
     it('marks only the caller\'s photos as mine and never exposes author ids', async () => {
       const own = uploadFile();
       const foreign = uploadFile();

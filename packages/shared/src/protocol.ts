@@ -4,7 +4,7 @@ import type { Outfit } from './outfit';
 import type { Avatar } from './schemas';
 
 export type UserDto = { id: string; name: string; avatar: Avatar; outfit: Outfit };
-/** A photo in the shared gallery. `mine`: the caller (X-User-Id) authored it; author ids are never sent. */
+/** A photo in the shared gallery. `mine`: the caller (X-Campfire-User) authored it; author ids are never sent. */
 export type GalleryPhotoDto = { ref: string; mine: boolean };
 export type RoomSettings = { pinsPerUser: number; maxVotesPerCard: number; oneVotePerCard: boolean };
 /** cardId -> how many pins the current user has put on it. Only ever sent to that user. */

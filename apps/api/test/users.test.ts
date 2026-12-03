@@ -102,6 +102,28 @@ describe('users', () => {
     expect((await app.inject({ method: 'GET', url: `/api/users/${a.id}` })).json<UserDto>().name).toBe('Ваня');
   });
 
+  it('PATCH accepts the caller id in X-Campfire-User', async () => {
+    const { payload } = await create();
+    const res = await app.inject({
+      method: 'PATCH',
+      url: `/api/users/${payload.id}`,
+      headers: { 'x-campfire-user': payload.id },
+      payload: { name: 'Петя' },
+    });
+    expect(res.statusCode).toBe(200);
+  });
+
+  it('PATCH with an unknown X-Campfire-User is 401', async () => {
+    const { payload } = await create();
+    const res = await app.inject({
+      method: 'PATCH',
+      url: `/api/users/${payload.id}`,
+      headers: { 'x-campfire-user': randomUUID() },
+      payload: { name: 'X' },
+    });
+    expect(res.statusCode).toBe(401);
+  });
+
   it('PATCH without a valid X-User-Id is 401', async () => {
     const { payload } = await create();
     const url = `/api/users/${payload.id}`;

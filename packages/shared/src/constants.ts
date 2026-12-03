@@ -70,3 +70,9 @@ export const INVENTORY_SLOTS = 4;
 export const ROOM_ID_LENGTH = 6;
 export const ROOM_ID_ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyz';
 export const ROOM_ID_RE = /^[0-9a-z]{6}$/;
+
+/**
+ * Header carrying the caller's user id. Not `X-User-Id`: some hosting proxies strip or overwrite that one.
+ * The API still accepts `X-User-Id` from older clients.
+ */
+export const USER_ID_HEADER = 'X-Campfire-User';

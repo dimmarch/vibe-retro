@@ -9,7 +9,7 @@ import type {
   VoteResponse,
   UserDto,
 } from '@campfire/shared';
-import type { Avatar, Outfit } from '@campfire/shared';
+import { USER_ID_HEADER, type Avatar, type Outfit } from '@campfire/shared';
 
 export const USER_ID_KEY = 'campfire.userId';
 
@@ -41,7 +41,7 @@ async function request<T>(path: string, init: RequestInit & { json?: unknown; mu
     body = JSON.stringify(init.json);
   }
   const uid = currentUserId();
-  if (uid && !headers.has('X-User-Id')) headers.set('X-User-Id', uid);
+  if (uid && !headers.has(USER_ID_HEADER)) headers.set(USER_ID_HEADER, uid);
   const res = await fetch(path, { ...init, headers, body });
   if (!res.ok) {
     let message = res.statusText || `HTTP ${res.status}`;
@@ -71,7 +71,7 @@ export const api = {
     request<UserDto>('/api/users', { method: 'POST', json: body }),
   getUser: (id: string) => orNull(request<UserDto>(`/api/users/${id}`)),
   updateUser: (id: string, body: Partial<CreateUserInput>) =>
-    request<UserDto>(`/api/users/${id}`, { method: 'PATCH', json: body, headers: { 'X-User-Id': id } }),
+    request<UserDto>(`/api/users/${id}`, { method: 'PATCH', json: body, headers: { [USER_ID_HEADER]: id } }),
   uploadPhoto: (file: File) => {
     const form = new FormData();
     form.append('file', file);

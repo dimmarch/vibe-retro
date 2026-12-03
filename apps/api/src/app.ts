@@ -1,7 +1,7 @@
 import Fastify, { type FastifyInstance, type FastifyRequest, type FastifyServerOptions } from 'fastify';
 import { ZodError } from 'zod';
 import { eq } from 'drizzle-orm';
-import type { BanDto, ServerMessage, UserDto } from '@campfire/shared';
+import { USER_ID_HEADER, type BanDto, type ServerMessage, type UserDto } from '@campfire/shared';
 import type { Config } from './config';
 import type { Db } from './db/client';
 import { users } from './db/schema';
@@ -48,9 +48,14 @@ export type AppDeps = {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** The caller id as sent by the client (unvalidated): `X-Campfire-User`, or legacy `X-User-Id`. */
+export function headerUserId(req: FastifyRequest): string | undefined {
+  const header = req.headers[USER_ID_HEADER.toLowerCase()] ?? req.headers['x-user-id'];
+  return Array.isArray(header) ? header[0] : header;
+}
+
 export async function requireUserId(req: FastifyRequest): Promise<string> {
-  const header = req.headers['x-user-id'];
-  const id = Array.isArray(header) ? header[0] : header;
+  const id = headerUserId(req);
   if (!id || !UUID_RE.test(id)) throw new HttpError(401, 'unauthorized');
   const rows = await req.server.deps.db.select({ id: users.id }).from(users).where(eq(users.id, id)).limit(1);
   if (rows.length === 0) throw new HttpError(401, 'unauthorized');

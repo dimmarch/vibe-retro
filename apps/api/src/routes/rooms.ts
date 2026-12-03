@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { CreateRoomBody, ROOM_ID_RE, type RecentRoomDto, type RoomDto, type RoomSettings } from '@campfire/shared';
-import { requireUserId } from '../app';
+import { headerUserId, requireUserId } from '../app';
 import { roomAdmins, roomVisits, rooms, users } from '../db/schema';
 import { HttpError } from '../errors';
 import { newRoomId } from '../services/ids';
@@ -70,8 +70,7 @@ export async function roomRoutes(api: FastifyInstance): Promise<void> {
     if (!ROOM_ID_RE.test(id)) throw new HttpError(404, 'Комната не найдена');
     const [row] = await db.select().from(rooms).where(eq(rooms.id, id)).limit(1);
     if (!row) throw new HttpError(404, 'Комната не найдена');
-    const header = req.headers['x-user-id'];
-    const userId = Array.isArray(header) ? header[0] : header;
+    const userId = headerUserId(req);
     if (userId && UUID_RE.test(userId)) {
       const [u] = await db.select({ id: users.id }).from(users).where(eq(users.id, userId)).limit(1);
       if (u) await upsertVisit(userId, id);

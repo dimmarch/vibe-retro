@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { and, desc, eq, isNull } from 'drizzle-orm';
 import multipart from '@fastify/multipart';
-import { requireUserId } from '../app';
+import { headerUserId, requireUserId } from '../app';
 import { photos } from '../db/schema';
 import type { GalleryPhotoDto } from '@campfire/shared';
 import { HttpError } from '../errors';
@@ -48,8 +48,7 @@ export async function photoRoutes(api: FastifyInstance): Promise<void> {
   });
 
   api.get('/photos', async (req) => {
-    const header = req.headers['x-user-id'];
-    const raw = Array.isArray(header) ? header[0] : header;
+    const raw = headerUserId(req);
     const callerId = raw && UUID_RE.test(raw) ? raw.toLowerCase() : null;
     const rows = await api.deps.db
       .select({ ref: photos.ref, authorId: photos.authorId })
