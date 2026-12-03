@@ -106,6 +106,13 @@ describe('RoomSession', () => {
     expect(useRoom.getState().sipAt['a']).toBeGreaterThan(-Infinity);
   });
 
+  it('sends roast', () => {
+    const { session } = make();
+    last().receive(welcome(self()));
+    session.roast();
+    expect(last().sent).toEqual([{ t: 'roast' }]);
+  });
+
   it('take marks a pending take so the item goes straight into the hand', () => {
     const { session } = make();
     last().receive(welcome(self()));

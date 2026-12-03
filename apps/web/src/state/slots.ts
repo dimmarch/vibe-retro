@@ -1,13 +1,17 @@
-import { INVENTORY_SLOTS, type Held, type Inventory } from '@campfire/shared';
+import { INVENTORY_SLOTS, type Held, type Inventory, type RoastLevel } from '@campfire/shared';
 
-export type SlotContent = { item: 'pin' | 'beer'; count: number } | { item: 'log' } | null;
+/** The marshmallow stick's slot: always there, never used up. */
+export const STICK_SLOT = 3;
 
-/** What each inventory slot holds: pins in slot 0, a bottle (sips left) in 1, a log in 2; the rest are empty. */
-export function slotContents(pins: number | null, inv: Inventory): SlotContent[] {
+export type SlotContent = { item: 'pin' | 'beer'; count: number } | { item: 'log' } | { item: 'stick'; level: RoastLevel } | null;
+
+/** What each inventory slot holds: pins in slot 0, a bottle (sips left) in 1, a log in 2, the endless marshmallow stick in 3. */
+export function slotContents(pins: number | null, inv: Inventory, roastLevel: RoastLevel = 0): SlotContent[] {
   const slots: SlotContent[] = Array.from({ length: INVENTORY_SLOTS }, () => null);
   if (pins !== null && pins > 0) slots[0] = { item: 'pin', count: pins };
   if (inv.beerSips !== null) slots[1] = { item: 'beer', count: inv.beerSips };
   if (inv.log) slots[2] = { item: 'log' };
+  slots[STICK_SLOT] = { item: 'stick', level: roastLevel };
   return slots;
 }
 

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_ROOM_SETTINGS, fireVisualAt, SEATS, SIP_ANIM_MS, groupStacks, type CardDto, type ParticipantDto, type ServerMessage } from '@campfire/shared';
+import { DEFAULT_ROOM_SETTINGS, fireVisualAt, SEATS, SIP_ANIM_MS, ROAST_ANIM_MS, groupStacks, type CardDto, type ParticipantDto, type ServerMessage } from '@campfire/shared';
 import { useUi } from '../src/state/ui';
-import { canEditCard, currentSlots, selectIsAdmin, selectMyUnitVotes, useRoom } from '../src/state/room';
+import { canEditCard, currentSlots, FRESH_ROAST, roastBusy, selectIsAdmin, selectOwnRoast, selectMyUnitVotes, useRoom } from '../src/state/room';
 import { heldItemOf } from '../src/state/slots';
 
 const outfit = { top: 'tshirt', topColor: 'red', bottom: 'pants', bottomColor: 'blue' } as const;
@@ -533,5 +533,63 @@ describe('canEditCard', () => {
     expect(canEditCard({ selfId: 'b', adminIds: [] }, 'a')).toBe(false);
     expect(canEditCard({ selfId: 'b', adminIds: ['b'] }, 'a')).toBe(true);
     expect(canEditCard({ selfId: null, adminIds: [] }, 'a')).toBe(false);
+  });
+});
+
+describe('marshmallow roast', () => {
+  beforeEach(() => {
+    vi.spyOn(performance, 'now').mockReturnValue(1000);
+    useUi.getState().setHeldSlot(null);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('a roast event animates and sets the level of that user', () => {
+    apply(welcome);
+    apply({ t: 'roast', userId: 'b', roast: { level: 1, burnLeftMs: null }, anim: true });
+    expect(useRoom.getState().roast['b']).toEqual({ level: 1, animAt: 1000, burnUntil: null });
+  });
+
+  it('welcome and participant_joined carry burning marshmallows with the time left', () => {
+    const B = participant('b', { roast: { level: 3, burnLeftMs: 20_000 } });
+    apply({ ...welcome, participants: [A, B] } as ServerMessage);
+    expect(useRoom.getState().roast['b']).toEqual({ level: 3, animAt: null, burnUntil: 21_000 });
+    apply({ t: 'participant_joined', participant: participant('c', { roast: { level: 2, burnLeftMs: null } }) });
+    expect(useRoom.getState().roast['c']).toEqual({ level: 2, animAt: null, burnUntil: null });
+    apply({ t: 'participant_left', userId: 'c' });
+    expect(useRoom.getState().roast['c']).toBeUndefined();
+  });
+
+  it('our level colours the stick in our slots', () => {
+    apply(welcome);
+    apply({ t: 'roast', userId: 'a', roast: { level: 2, burnLeftMs: null }, anim: true });
+    expect(currentSlots(useRoom.getState())[3]).toEqual({ item: 'stick', level: 2 });
+    expect(selectOwnRoast(useRoom.getState())).toEqual({ level: 2, animAt: 1000, burnUntil: null });
+  });
+
+  it('when our marshmallows burn out the stick leaves the hand', () => {
+    apply(welcome);
+    useUi.getState().setHeldSlot(3);
+    apply({ t: 'roast', userId: 'a', roast: { level: 0, burnLeftMs: null }, anim: false });
+    expect(useUi.getState().heldSlot).toBeNull();
+    expect(useRoom.getState().roast['a']).toEqual({ level: 0, animAt: null, burnUntil: null });
+  });
+
+  it('a burn-out does not touch another slot in hand, nor someone else\'s burn-out ours', () => {
+    apply({ ...welcome, inventory: { beerSips: 3, log: false } } as ServerMessage);
+    useUi.getState().setHeldSlot(1);
+    apply({ t: 'roast', userId: 'a', roast: { level: 0, burnLeftMs: null }, anim: false });
+    expect(useUi.getState().heldSlot).toBe(1);
+    useUi.getState().setHeldSlot(3);
+    apply({ t: 'roast', userId: 'b', roast: { level: 0, burnLeftMs: null }, anim: false });
+    expect(useUi.getState().heldSlot).toBe(3);
+  });
+});
+
+describe('roastBusy', () => {
+  it('is busy while a roast is animated or the marshmallows burn', () => {
+    expect(roastBusy(FRESH_ROAST, 0)).toBe(false);
+    expect(roastBusy({ level: 1, animAt: 1000, burnUntil: null }, 1000 + ROAST_ANIM_MS - 1)).toBe(true);
+    expect(roastBusy({ level: 1, animAt: 1000, burnUntil: null }, 1000 + ROAST_ANIM_MS)).toBe(false);
+    expect(roastBusy({ level: 3, animAt: null, burnUntil: 5000 }, 4999)).toBe(true);
   });
 });

@@ -1,5 +1,6 @@
 import type { MouseEvent } from 'react';
-import { currentSlots, useRoom } from '../state/room';
+import type { RoastLevel } from '@campfire/shared';
+import { currentSlots, selectOwnRoast, useRoom } from '../state/room';
 import { slotContents, type SlotContent } from '../state/slots';
 import { useUi } from '../state/ui';
 
@@ -38,6 +39,26 @@ function LogIcon() {
   );
 }
 
+/** Marshmallow colours by roast level: white, light beige, almost black, black (burning). */
+export const MARSHMALLOW_COLORS = ['#f4efe6', '#d9b98a', '#3a2a1e', '#1a1410'] as const;
+
+/** A stick going up to the right with two marshmallows near its tip. */
+function StickIcon({ level }: { level: RoastLevel }) {
+  const m = MARSHMALLOW_COLORS[level];
+  return (
+    <svg className="slot-icon" data-item="stick" data-level={level} viewBox="0 0 8 8" width="28" height="28" shapeRendering="crispEdges" aria-hidden="true">
+      <rect x="0" y="7" width="1" height="1" fill="#8a5a3a" />
+      <rect x="1" y="6" width="1" height="1" fill="#8a5a3a" />
+      <rect x="2" y="5" width="1" height="1" fill="#8a5a3a" />
+      <rect x="3" y="3" width="2" height="2" fill={m} />
+      <rect x="5" y="1" width="2" height="2" fill={m} />
+      <rect x="7" y="0" width="1" height="1" fill="#8a5a3a" />
+      {level === 3 && <rect x="5" y="0" width="1" height="1" fill="#ff9a2e" />}
+      {level === 3 && <rect x="3" y="2" width="1" height="1" fill="#ffd36b" />}
+    </svg>
+  );
+}
+
 function ItemIcon({ content }: { content: NonNullable<SlotContent> }) {
   switch (content.item) {
     case 'pin':
@@ -46,6 +67,8 @@ function ItemIcon({ content }: { content: NonNullable<SlotContent> }) {
       return <BeerIcon />;
     case 'log':
       return <LogIcon />;
+    case 'stick':
+      return <StickIcon level={content.level} />;
   }
 }
 
@@ -53,10 +76,11 @@ function ItemIcon({ content }: { content: NonNullable<SlotContent> }) {
 export function Hotbar() {
   const pins = useRoom((s) => s.pins);
   const inventory = useRoom((s) => s.inventory);
+  const roastLevel = useRoom((s) => selectOwnRoast(s).level);
   const heldSlot = useUi((s) => s.heldSlot);
   return (
     <div className="hotbar" role="group" aria-label="Инвентарь">
-      {slotContents(pins, inventory).map((content, i) => (
+      {slotContents(pins, inventory, roastLevel).map((content, i) => (
         <button
           key={i}
           type="button"

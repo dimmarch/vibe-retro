@@ -75,7 +75,7 @@ describe('interactionLabel', () => {
 });
 
 describe('runInteraction (F)', () => {
-  const handlers = () => ({ sit: vi.fn(), openCard: vi.fn(), openBoard: vi.fn(), takePins: vi.fn(), vote: vi.fn(), toast: vi.fn(), take: vi.fn(), sip: vi.fn(), feedFire: vi.fn() });
+  const handlers = () => ({ sit: vi.fn(), openCard: vi.fn(), openBoard: vi.fn(), takePins: vi.fn(), vote: vi.fn(), toast: vi.fn(), take: vi.fn(), sip: vi.fn(), feedFire: vi.fn(), roast: vi.fn() });
 
   it('dispatches the aimed interaction', () => {
     const h = handlers();
@@ -100,7 +100,7 @@ describe('runInteraction (F)', () => {
 });
 
 describe('runInteraction result', () => {
-  const h = () => ({ sit: vi.fn(), openCard: vi.fn(), openBoard: vi.fn(), takePins: vi.fn(), vote: vi.fn(), toast: vi.fn(), take: vi.fn(), sip: vi.fn(), feedFire: vi.fn() });
+  const h = () => ({ sit: vi.fn(), openCard: vi.fn(), openBoard: vi.fn(), takePins: vi.fn(), vote: vi.fn(), toast: vi.fn(), take: vi.fn(), sip: vi.fn(), feedFire: vi.fn(), roast: vi.fn() });
   it('reports whether F did something (so its keystroke can be swallowed)', () => {
     expect(runInteraction({ kind: 'table', cardType: 'good' }, false, h())).toBe(true);
     expect(runInteraction({ kind: 'board' }, true, h())).toBe(false);
@@ -169,7 +169,7 @@ describe('card (vote)', () => {
     ).toEqual({ kind: 'vote', cardId: 'x', full: false, already: false });
   });
   it('runInteraction: already → toast «Вы уже проголосовали», no vote request', () => {
-    const hs = { sit: vi.fn(), openCard: vi.fn(), openBoard: vi.fn(), takePins: vi.fn(), vote: vi.fn(), toast: vi.fn(), take: vi.fn(), sip: vi.fn(), feedFire: vi.fn() };
+    const hs = { sit: vi.fn(), openCard: vi.fn(), openBoard: vi.fn(), takePins: vi.fn(), vote: vi.fn(), toast: vi.fn(), take: vi.fn(), sip: vi.fn(), feedFire: vi.fn(), roast: vi.fn() };
     expect(runInteraction({ kind: 'vote', cardId: 'x', full: false, already: true }, false, hs)).toBe(true);
     expect(hs.toast).toHaveBeenCalledWith('Вы уже проголосовали');
     expect(hs.vote).not.toHaveBeenCalled();
@@ -181,7 +181,7 @@ describe('card (vote)', () => {
     expect(pickInteraction(hit('card:x', 3), ctx(true, true))).toBeNull();
   });
   it('runInteraction votes, but not on a full unit', () => {
-    const hs = { sit: vi.fn(), openCard: vi.fn(), openBoard: vi.fn(), takePins: vi.fn(), vote: vi.fn(), toast: vi.fn(), take: vi.fn(), sip: vi.fn(), feedFire: vi.fn() };
+    const hs = { sit: vi.fn(), openCard: vi.fn(), openBoard: vi.fn(), takePins: vi.fn(), vote: vi.fn(), toast: vi.fn(), take: vi.fn(), sip: vi.fn(), feedFire: vi.fn(), roast: vi.fn() };
     expect(runInteraction({ kind: 'vote', cardId: 'x', full: false, already: false }, false, hs)).toBe(true);
     expect(hs.vote).toHaveBeenCalledWith('x');
     hs.vote.mockClear();
@@ -198,16 +198,16 @@ describe('aimTargets', () => {
   const tags = (l: { userData: { interact: string } }[]) => l.map((o) => o.userData.interact);
 
   it('drops card hitboxes unless voting with a pin in hand', () => {
-    expect(tags(aimTargets(list, { voteMode: false, holdingLog: false }))).toEqual(['board', 'table:bad', 'seat:L0S0']);
+    expect(tags(aimTargets(list, { voteMode: false, fireTarget: false }))).toEqual(['board', 'table:bad', 'seat:L0S0']);
   });
   it('keeps card hitboxes in vote mode', () => {
-    expect(tags(aimTargets(list, { voteMode: true, holdingLog: false }))).toEqual(['board', 'card:a', 'table:bad', 'seat:L0S0']);
+    expect(tags(aimTargets(list, { voteMode: true, fireTarget: false }))).toEqual(['board', 'card:a', 'table:bad', 'seat:L0S0']);
   });
 });
 
 describe('items and fire', () => {
   const base = { seats: {}, seated: false, pins: null, voting: false, held: null as Held, inventory: NO_ITEMS, unitVotes: {}, maxVotes: 10, myUnitVotes: {}, oneVotePerCard: false, pos: [0, 0] as [number, number] };
-  const hs = () => ({ sit: vi.fn(), openCard: vi.fn(), openBoard: vi.fn(), takePins: vi.fn(), vote: vi.fn(), toast: vi.fn(), take: vi.fn(), sip: vi.fn(), feedFire: vi.fn() });
+  const hs = () => ({ sit: vi.fn(), openCard: vi.fn(), openBoard: vi.fn(), takePins: vi.fn(), vote: vi.fn(), toast: vi.fn(), take: vi.fn(), sip: vi.fn(), feedFire: vi.fn(), roast: vi.fn() });
 
   it('woodpile and crate carry has from the inventory', () => {
     expect(pickInteraction(hit('woodpile', 2), base)).toEqual({ kind: 'woodpile', has: false });
@@ -247,10 +247,26 @@ describe('items and fire', () => {
   it('beer in hand while voting: a card opens the board', () => {
     expect(pickInteraction(hit('card:x', 2), { ...base, held: 'beer', voting: true })).toEqual({ kind: 'board' });
   });
+  it('roast at the fire with the stick in hand, within FIRE.reach', () => {
+    const stick = { ...base, held: 'stick' as Held, pos: [2.84, 0] as [number, number] };
+    expect(pickInteraction(hit('fire', 1.2), stick)).toEqual({ kind: 'roast' });
+    expect(pickInteraction(hit('fire', 1.2), { ...stick, pos: [3.3, 0] })).toBeNull();
+    expect(pickInteraction(null, stick)).toBeNull();
+    expect(interactionLabel({ kind: 'roast' })).toBe('F — погреть маршмеллоу');
+  });
+  it('no roast while the previous one is animated or the marshmallows burn', () => {
+    const stick = { ...base, held: 'stick' as Held, pos: [2.84, 0] as [number, number], roastBusy: true };
+    expect(pickInteraction(hit('fire', 1.2), stick)).toBeNull();
+  });
+  it('runInteraction roasts', () => {
+    const h = hs();
+    expect(runInteraction({ kind: 'roast' }, false, h)).toBe(true);
+    expect(h.roast).toHaveBeenCalledOnce();
+  });
   it('aimTargets keeps fire only with a log', () => {
     const l = [{ userData: { interact: 'fire' } }, { userData: { interact: 'board' } }];
-    expect(aimTargets(l, { voteMode: false, holdingLog: false }).map((o) => o.userData.interact)).toEqual(['board']);
-    expect(aimTargets(l, { voteMode: false, holdingLog: true })).toHaveLength(2);
+    expect(aimTargets(l, { voteMode: false, fireTarget: false }).map((o) => o.userData.interact)).toEqual(['board']);
+    expect(aimTargets(l, { voteMode: false, fireTarget: true })).toHaveLength(2);
   });
   it('runInteraction dispatches take / sip / feedFire and ignores has', () => {
     const h = hs();

@@ -15,6 +15,8 @@ export type Interaction =
   | { kind: 'woodpile'; has: boolean }
   | { kind: 'crate'; has: boolean }
   | { kind: 'fire' }
+  /** The marshmallow stick in hand, aimed at the fire. */
+  | { kind: 'roast' }
   /** Beer in hand and nothing else aimed at: take a sip. */
   | { kind: 'sip' };
 
@@ -42,6 +44,8 @@ export type InteractionContext = {
   oneVotePerCard: boolean;
   /** My horizontal position (x, z): the fire takes a log only within FIRE.reach of its centre, as on the server. */
   pos: [number, number];
+  /** The previous roast is still animated or our marshmallows burn: no roasting now. */
+  roastBusy?: boolean;
 };
 
 const ALREADY_VOTED = 'Вы уже проголосовали';
@@ -51,6 +55,7 @@ const LABELS: Record<Exclude<Interaction['kind'], 'pinbox' | 'vote' | 'woodpile'
   table: 'F — взять карточку',
   board: 'F — открыть доску',
   fire: 'F — подбросить в костёр',
+  roast: 'F — погреть маршмеллоу',
   sip: 'F — глоток',
 };
 
@@ -69,16 +74,16 @@ function tagOf(object: HitObject | null): string | null {
   return null;
 }
 
-/** Raycast candidates: card hitboxes are aim targets only in vote mode, the fire only with a log in hand. */
+/** Raycast candidates: card hitboxes are aim targets only in vote mode, the fire only with a log or the stick in hand. */
 export function aimTargets<T extends { userData: { interact?: unknown } }>(
   list: T[],
-  opts: { voteMode: boolean; holdingLog: boolean },
+  opts: { voteMode: boolean; fireTarget: boolean },
 ): T[] {
   return list.filter((o) => {
     const t = o.userData.interact;
     if (typeof t !== 'string') return true;
     if (t.startsWith('card:')) return opts.voteMode;
-    if (t === 'fire') return opts.holdingLog;
+    if (t === 'fire') return opts.fireTarget;
     return true;
   });
 }
@@ -98,7 +103,12 @@ function pickAimed(object: HitObject, ctx: InteractionContext): Interaction | nu
   if (!tag) return null;
   if (tag === 'woodpile') return { kind: 'woodpile', has: ctx.inventory.log };
   if (tag === 'crate') return { kind: 'crate', has: ctx.inventory.beerSips !== null };
-  if (tag === 'fire') return ctx.held === 'log' && Math.hypot(ctx.pos[0], ctx.pos[1]) <= FIRE.reach ? { kind: 'fire' } : null;
+  if (tag === 'fire') {
+    if (Math.hypot(ctx.pos[0], ctx.pos[1]) > FIRE.reach) return null;
+    if (ctx.held === 'log') return { kind: 'fire' };
+    if (ctx.held === 'stick' && !ctx.roastBusy) return { kind: 'roast' };
+    return null;
+  }
   if (tag === 'board') return { kind: 'board' };
   if (tag === 'pinbox') return { kind: 'pinbox', taken: ctx.pins !== null };
   const [kind, arg = ''] = tag.split(':');
@@ -131,6 +141,7 @@ export type InteractionHandlers = {
   take(item: 'beer' | 'log'): void;
   sip(): void;
   feedFire(): void;
+  roast(): void;
   toast(text: string): void;
 };
 
@@ -156,6 +167,7 @@ export function runInteraction(target: Interaction | null, cursorShown: boolean,
   else if (target.kind === 'crate') h.take('beer');
   else if (target.kind === 'sip') h.sip();
   else if (target.kind === 'fire') h.feedFire();
+  else if (target.kind === 'roast') h.roast();
   else h.openBoard();
   return true;
 }

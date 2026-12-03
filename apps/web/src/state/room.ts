@@ -1,8 +1,18 @@
 import { create } from 'zustand';
 import { useUi } from './ui';
 import { useDrunk } from './drunk';
-import { heldItemOf, slotContents } from './slots';
-import { DEFAULT_ROOM_SETTINGS, EMPTY_INVENTORY, SEATS, SIP_ANIM_MS, freshFire, fromFireDto, heldFromCode, type FireState, type Inventory, type BanDto, type CardDto, type CardStack, type MyVotes, type ParticipantDto, type RoomDto, type RoomSettings, type ServerMessage } from '@campfire/shared';
+import { heldItemOf, slotContents, STICK_SLOT } from './slots';
+import { DEFAULT_ROOM_SETTINGS, EMPTY_INVENTORY, ROAST_ANIM_MS, ROAST_MAX, SEATS, SIP_ANIM_MS, freshFire, fromFireDto, heldFromCode, type FireState, type Inventory, type BanDto, type CardDto, type CardStack, type MyVotes, type ParticipantDto, type RoastDto, type RoastLevel, type RoomDto, type RoomSettings, type ServerMessage } from '@campfire/shared';
+
+/** Someone's marshmallows as the client animates them; times are `performance.now()` clock. */
+export type RoastView = { level: RoastLevel; animAt: number | null; burnUntil: number | null };
+export const FRESH_ROAST: RoastView = { level: 0, animAt: null, burnUntil: null };
+
+const roastView = (r: RoastDto, now: number, animAt: number | null = null): RoastView => ({
+  level: r.level,
+  animAt,
+  burnUntil: r.burnLeftMs === null ? null : now + r.burnLeftMs,
+});
 
 export type Connection = 'idle' | 'connecting' | 'open' | 'closed' | 'replaced' | 'not_found' | 'banned';
 
@@ -34,6 +44,8 @@ type RoomState = {
   fireFlareAt: number;
   /** userId → `performance.now()` of their last sip (ours included). */
   sipAt: Record<string, number>;
+  /** userId → their marshmallow stick (ours included; missing = fresh). */
+  roast: Record<string, RoastView>;
   /**
    * The bottle ran out on a sip still being animated: it stays in hand (an empty bottle in `currentSlots`, so the
    * held slot keeps rendering and reporting 'beer') until the sip animation ends, then the held slot is dropped.
@@ -75,6 +87,7 @@ const initial = {
   inventory: EMPTY_INVENTORY as Inventory,
   fireFlareAt: -Infinity,
   sipAt: {} as Record<string, number>,
+  roast: {} as Record<string, RoastView>,
   finishingBeer: false,
   pendingTake: null as 'beer' | 'log' | null,
 };
@@ -83,8 +96,21 @@ const initial = {
 const TAKE_SLOT = { beer: 1, log: 2 } as const;
 
 /** Slots as the hand sees them (an emptied bottle lingers while its last sip is animated, see `finishingBeer`). */
-export const currentSlots = (s: Pick<RoomState, 'pins' | 'inventory'> & { finishingBeer?: boolean }) =>
-  slotContents(s.pins, s.finishingBeer && s.inventory.beerSips === null ? { ...s.inventory, beerSips: 0 } : s.inventory);
+export const currentSlots = (
+  s: Pick<RoomState, 'pins' | 'inventory'> & Partial<Pick<RoomState, 'finishingBeer' | 'roast' | 'selfId'>>,
+) =>
+  slotContents(
+    s.pins,
+    s.finishingBeer && s.inventory.beerSips === null ? { ...s.inventory, beerSips: 0 } : s.inventory,
+    s.roast?.[s.selfId ?? '']?.level ?? 0,
+  );
+
+/** No roasting now: the previous roast is still animated, or the marshmallows burn (until the server puts them out). */
+export const roastBusy = (r: RoastView, now: number): boolean =>
+  r.level >= ROAST_MAX || (r.animAt !== null && now - r.animAt < ROAST_ANIM_MS);
+
+/** Our own marshmallow stick. */
+export const selectOwnRoast = (s: Pick<RoomState, 'roast' | 'selfId'>): RoastView => s.roast[s.selfId ?? ''] ?? FRESH_ROAST;
 
 let finishTimer: ReturnType<typeof setTimeout> | null = null;
 const stopFinishing = () => {
@@ -161,18 +187,26 @@ export const useRoom = create<RoomState>((set, get) => ({
         const participants: Record<string, ParticipantDto> = {};
         for (const p of m.participants) participants[p.user.id] = p;
         participants[m.self.user.id] = m.self;
-        set({ selfId: m.self.user.id, participants, seats: { ...m.seats }, adminIds: m.adminIds, bans: m.bans, bannedUntil: null, voting: m.voting, sortByVotes: m.sortByVotes, pins: m.pins, settings: m.settings, myVotes: m.myVotes, inventory: m.inventory, fire: fromFireDto(m.fire, performance.now()), finishingBeer: false, pendingTake: null });
+        const now = performance.now();
+        const roast: Record<string, RoastView> = {};
+        for (const p of Object.values(participants)) roast[p.user.id] = roastView(p.roast, now);
+        set({ roast, selfId: m.self.user.id, participants, seats: { ...m.seats }, adminIds: m.adminIds, bans: m.bans, bannedUntil: null, voting: m.voting, sortByVotes: m.sortByVotes, pins: m.pins, settings: m.settings, myVotes: m.myVotes, inventory: m.inventory, fire: fromFireDto(m.fire, performance.now()), finishingBeer: false, pendingTake: null });
         stopFinishing();
         dropEmptyHeld();
         return;
       }
-      case 'participant_joined':
-        set({ participants: { ...s.participants, [m.participant.user.id]: m.participant } });
+      case 'participant_joined': {
+        const id = m.participant.user.id;
+        set({
+          participants: { ...s.participants, [id]: m.participant },
+          roast: { ...s.roast, [id]: roastView(m.participant.roast, performance.now(), s.roast[id]?.animAt ?? null) },
+        });
         return;
+      }
       case 'participant_left': {
         const seats = { ...s.seats };
         for (const [seatId, userId] of Object.entries(seats)) if (userId === m.userId) seats[seatId] = null;
-        set({ participants: without(s.participants, m.userId), seats });
+        set({ participants: without(s.participants, m.userId), seats, roast: without(s.roast, m.userId) });
         return;
       }
       case 'transforms': {
@@ -253,6 +287,13 @@ export const useRoom = create<RoomState>((set, get) => ({
       case 'sip':
         set({ sipAt: { ...s.sipAt, [m.userId]: performance.now() } });
         return;
+      case 'roast': {
+        const now = performance.now();
+        set({ roast: { ...s.roast, [m.userId]: roastView(m.roast, now, m.anim ? now : null) } });
+        // Burnt out: the stick leaves our hand (only if it is the stick we hold).
+        if (!m.anim && m.userId === s.selfId && useUi.getState().heldSlot === STICK_SLOT) useUi.getState().setHeldSlot(null);
+        return;
+      }
       case 'fire': {
         const now = performance.now();
         set(m.flare ? { fire: fromFireDto(m.fire, now), fireFlareAt: now } : { fire: fromFireDto(m.fire, now) });

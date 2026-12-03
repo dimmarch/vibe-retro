@@ -16,7 +16,7 @@ import {
 import { groupStacks, KITCHEN_CHAIR, SCENE, SEATS, SIP_ANIM_MS, type Seat, type CardDto, type Held, type MyVotes, type ParticipantDto } from '@campfire/shared';
 import { api, ApiError } from '../api/client';
 import { useKeys } from '../input/keys';
-import { currentSlots, selectMyUnitVotes, useRoom } from '../state/room';
+import { currentSlots, roastBusy, selectMyUnitVotes, selectOwnRoast, useRoom } from '../state/room';
 import { drunkAt, useDrunk, wobble } from '../state/drunk';
 import { heldItemOf } from '../state/slots';
 import { cursorVisible, useUi } from '../state/ui';
@@ -49,6 +49,7 @@ type Props = {
   onTake(item: 'beer' | 'log'): void;
   onSip(): void;
   onFeedFire(): void;
+  onRoast(): void;
 };
 
 const DIGIT_SLOTS = ['Digit1', 'Digit2', 'Digit3', 'Digit4'];
@@ -129,15 +130,15 @@ function unitVotesOf(
 
 const MOVE_CODES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 
-export function LocalPlayer({ self, seats, onSit, onStand, onTransform, onTake, onSip, onFeedFire }: Props) {
+export function LocalPlayer({ self, seats, onSit, onStand, onTransform, onTake, onSip, onFeedFire, onRoast }: Props) {
   const camera = useThree((s) => s.camera);
   const scene = useThree((s) => s.scene);
   const canvas = useThree((s) => s.gl.domElement);
 
   const st = useRef({ pos: [...self.pos] as [number, number], yaw: self.yaw, pitch: self.pitch });
   const seatRef = useRef<string | null>(null);
-  const props = useRef({ seats, onSit, onStand, onTransform, onTake, onSip, onFeedFire });
-  props.current = { seats, onSit, onStand, onTransform, onTake, onSip, onFeedFire };
+  const props = useRef({ seats, onSit, onStand, onTransform, onTake, onSip, onFeedFire, onRoast });
+  props.current = { seats, onSit, onStand, onTransform, onTake, onSip, onFeedFire, onRoast };
   const target = useRef<{ interaction: Interaction; object: Object3D | null } | null>(null);
   const sent = useRef({ pos: [NaN, NaN] as [number, number], yaw: NaN, pitch: NaN, at: -Infinity, held: null as Held });
   const interactables = useRef<{ list: Object3D[]; at: number }>({ list: [], at: -Infinity });
@@ -203,6 +204,7 @@ export function LocalPlayer({ self, seats, onSit, onStand, onTransform, onTake, 
         props.current.onSip();
       },
       feedFire: () => props.current.onFeedFire(),
+      roast: () => props.current.onRoast(),
     });
   });
 
@@ -280,7 +282,7 @@ export function LocalPlayer({ self, seats, onSit, onStand, onTransform, onTake, 
     raycaster.far = SCENE.interactDistance;
     const room = useRoom.getState();
     const heldItem = heldItemOf(ui.heldSlot, currentSlots(room));
-    const targets = aimTargets(interactables.current.list, { voteMode: room.voting && heldItem === 'pin', holdingLog: heldItem === 'log' });
+    const targets = aimTargets(interactables.current.list, { voteMode: room.voting && heldItem === 'pin', fireTarget: heldItem === 'log' || heldItem === 'stick' });
     const hit = ui.modal === null ? raycaster.intersectObjects(targets, false)[0] : undefined;
     if (room.cards !== unitVotes.current.cards || room.myVotes !== unitVotes.current.myVotes) {
       unitVotes.current = { cards: room.cards, myVotes: room.myVotes, ...unitVotesOf(room.cards, room.myVotes) };
@@ -297,6 +299,7 @@ export function LocalPlayer({ self, seats, onSit, onStand, onTransform, onTake, 
       myUnitVotes: unitVotes.current.mine,
       oneVotePerCard: room.settings.oneVotePerCard,
       pos: s.pos,
+      roastBusy: roastBusy(selectOwnRoast(room), performance.now()),
     });
     target.current = interaction ? { interaction, object: interaction.kind === 'sip' ? null : (hit?.object ?? null) } : null;
     ui.setAim(interaction);

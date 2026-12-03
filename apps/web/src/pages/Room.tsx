@@ -63,6 +63,7 @@ function useRealtime(room: RoomDto, userId: string | null, onRoomGone: () => voi
   const onTake = useCallback((item: 'beer' | 'log') => session.current?.take(item), []);
   const onSip = useCallback(() => session.current?.sip(), []);
   const onFeedFire = useCallback(() => session.current?.feedFire(), []);
+  const onRoast = useCallback(() => session.current?.roast(), []);
   const onSitAuto = useCallback(() => session.current?.sitAuto(), []);
   const onStand = useCallback(() => session.current?.stand(), []);
   const onReconnect = useCallback(() => session.current?.reconnect(), []);
@@ -91,7 +92,7 @@ function useRealtime(room: RoomDto, userId: string | null, onRoomGone: () => voi
     [self?.user.id, self?.seatId],
   );
 
-  return { localSelf, seats, onTransform, onSit, onTake, onSip, onFeedFire, onSitAuto, onStand, onReconnect };
+  return { localSelf, seats, onTransform, onSit, onTake, onSip, onFeedFire, onRoast, onSitAuto, onStand, onReconnect };
 }
 
 /**
@@ -159,6 +160,7 @@ function RoomScene({ room, onRoomGone }: { room: RoomDto; onRoomGone(): void }) 
             onTake={rt.onTake}
             onSip={rt.onSip}
             onFeedFire={rt.onFeedFire}
+            onRoast={rt.onRoast}
           />
         )}
         {ready && <HeldItem />}

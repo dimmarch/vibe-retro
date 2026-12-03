@@ -14,8 +14,8 @@ beforeEach(() => {
 });
 
 describe('slotContents', () => {
-  it('is four empty slots without pins', () => {
-    expect(slotContents(null, EMPTY_INVENTORY)).toEqual([null, null, null, null]);
+  it('is three empty slots and the stick without pins', () => {
+    expect(slotContents(null, EMPTY_INVENTORY)).toEqual([null, null, null, { item: 'stick', level: 0 }]);
     expect(slotContents(0, EMPTY_INVENTORY)[0]).toBeNull();
   });
   it('puts pins, beer and a log into slots 0-2', () => {
@@ -23,15 +23,18 @@ describe('slotContents', () => {
       { item: 'pin', count: 2 },
       { item: 'beer', count: 3 },
       { item: 'log' },
-      null,
+      { item: 'stick', level: 0 },
     ]);
+  });
+  it('the stick in slot 3 carries the roast level', () => {
+    expect(slotContents(null, EMPTY_INVENTORY, 2)[3]).toEqual({ item: 'stick', level: 2 });
   });
   it('heldItemOf names the held item', () => {
     const slots = slotContents(2, { beerSips: 3, log: true });
     expect(heldItemOf(null, slots)).toBeNull();
     expect(heldItemOf(1, slots)).toBe('beer');
     expect(heldItemOf(2, slots)).toBe('log');
-    expect(heldItemOf(3, slots)).toBeNull();
+    expect(heldItemOf(3, slots)).toBe('stick');
   });
 });
 
@@ -89,6 +92,19 @@ describe('Hotbar', () => {
     act(() => useRoom.getState().applyPins(3));
     render(<Hotbar />);
     expect(screen.getAllByRole('button')[0]!.querySelector('svg')).toHaveAttribute('data-item', 'pin');
+  });
+  it('always has the marshmallow stick in slot 4, coloured by our roast level', async () => {
+    render(<Hotbar />);
+    const stick = screen.getAllByRole('button')[3]!;
+    expect(stick.querySelector('svg')).toHaveAttribute('data-item', 'stick');
+    expect(stick.querySelector('svg')).toHaveAttribute('data-level', '0');
+    await userEvent.click(stick);
+    expect(useUi.getState().heldSlot).toBe(3);
+    act(() => {
+      useRoom.setState({ selfId: 'me' });
+      useRoom.getState().apply({ t: 'roast', userId: 'me', roast: { level: 2, burnLeftMs: null }, anim: true });
+    });
+    expect(stick.querySelector('svg')).toHaveAttribute('data-level', '2');
   });
   it('always renders four empty slots and ignores clicks on an empty one', async () => {
     render(<Hotbar />);

@@ -84,6 +84,11 @@ export class RoomSession {
     this.socket.send({ t: 'feed_fire' });
   }
 
+  /** The stick goes into the fire once the server's `roast` echo arrives (for everyone alike). */
+  roast(): void {
+    this.socket.send({ t: 'roast' });
+  }
+
   private onMessage(m: ServerMessage): void {
     useRoom.getState().apply(m);
     if (m.t === 'sit_rejected') {
