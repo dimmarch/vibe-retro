@@ -53,6 +53,8 @@ beforeEach(() => {
   useRoom.getState().reset();
   useRoom.getState().setRoom({ id: 'r1', name: 'Ретро', createdAt: '2026-12-01T09:00:00.000Z', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false } });
   useRoom.getState().setCards(cards);
+  // The cards are authored by u1: act as their author unless a test says otherwise.
+  useRoom.setState({ selfId: 'u1' });
   useUi.setState({ toast: null });
   act(() => useUi.getState().openModal('board'));
 });
@@ -67,6 +69,18 @@ const editOf = (text: string) =>
   within(screen.getByText(text).closest('.board-viewable') as HTMLElement).getByRole('button', { name: 'Править' });
 
 describe('BoardOverlay', () => {
+  it('hides ✎ on someone else\'s card from a non-admin', () => {
+    useRoom.setState({ selfId: 'u2' });
+    render(<BoardOverlay />);
+    expect(screen.queryAllByRole('button', { name: 'Править' })).toHaveLength(0);
+  });
+
+  it('shows ✎ on someone else\'s card to an admin', () => {
+    useRoom.setState({ selfId: 'u2', adminIds: ['u2'] });
+    render(<BoardOverlay />);
+    expect(screen.queryAllByRole('button', { name: 'Править' })).toHaveLength(3);
+  });
+
   it('shows three titled columns with their cards and counters', () => {
     render(<BoardOverlay />);
     for (const [title, text] of [
@@ -307,6 +321,7 @@ describe('BoardOverlay', () => {
       useRoom.getState().reset();
       useRoom.getState().setRoom({ id: 'r1', name: 'Ретро', createdAt: '2026-12-01T09:00:00.000Z', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false } });
       useRoom.getState().setCards(stacked);
+      // Not the author of the fixture cards (u1): ✎ comes only with asAdmin or as u1.
       useRoom.setState({ selfId: 'me' });
     });
 
@@ -329,6 +344,7 @@ describe('BoardOverlay', () => {
     });
 
     it('✎ on a stack edits its top card', async () => {
+      useRoom.setState({ selfId: 'u1' });
       const user = userEvent.setup();
       render(<BoardOverlay />);
       await user.click(within(stackEl()).getByRole('button', { name: 'Править' }));
@@ -363,6 +379,7 @@ describe('BoardOverlay', () => {
         act(() => useRoom.getState().apply({ t: 'card_deleted', cardId: id }));
         dissolve(stacked[1]!);
       });
+      useRoom.setState({ selfId: 'u1' });
       const user = userEvent.setup();
       render(<BoardOverlay />);
       await user.click(screen.getByText('Релиз'));

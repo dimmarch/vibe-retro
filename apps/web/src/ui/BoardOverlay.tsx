@@ -88,6 +88,7 @@ function BoardOverlayView() {
   const selfDeleted = useRef<string | null>(null);
   const [adding, setAdding] = useState(false);
   const isAdmin = useRoom(selectIsAdmin);
+  const selfId = useRoom((s) => s.selfId);
   const roomId = useRoom((s) => s.room?.id);
   const voting = useRoom((s) => s.voting);
   const sortByVotes = useRoom((s) => s.sortByVotes);
@@ -272,7 +273,7 @@ function BoardOverlayView() {
                 const { top } = stack;
                 const dropClass = dropTargetId === stack.id ? ' drop-target' : '';
                 const mine = mineClass(selectMyUnitVotes(myVotes, stack));
-                const edit = !voting && <EditButton onEdit={() => setEditingId(top.id)} />;
+                const edit = !voting && (isAdmin || top.author.id === selfId) && <EditButton onEdit={() => setEditingId(top.id)} />;
                 if (stack.cards.length === 1)
                   return (
                     <div

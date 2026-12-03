@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_ROOM_SETTINGS, fireVisualAt, SEATS, SIP_ANIM_MS, groupStacks, type CardDto, type ParticipantDto, type ServerMessage } from '@campfire/shared';
 import { useUi } from '../src/state/ui';
-import { currentSlots, selectIsAdmin, selectMyUnitVotes, useRoom } from '../src/state/room';
+import { canEditCard, currentSlots, selectIsAdmin, selectMyUnitVotes, useRoom } from '../src/state/room';
 import { heldItemOf } from '../src/state/slots';
 
 const outfit = { top: 'tshirt', topColor: 'red', bottom: 'pants', bottomColor: 'blue' } as const;
@@ -523,5 +523,14 @@ describe('card fetch merge', () => {
       expect(useRoom.getState().sipAt).toEqual({});
       expect(useRoom.getState().inventory).toEqual({ beerSips: null, log: false });
     });
+  });
+});
+
+describe('canEditCard', () => {
+  it('the author and room admins may change a card, others may not', () => {
+    expect(canEditCard({ selfId: 'a', adminIds: [] }, 'a')).toBe(true);
+    expect(canEditCard({ selfId: 'b', adminIds: [] }, 'a')).toBe(false);
+    expect(canEditCard({ selfId: 'b', adminIds: ['b'] }, 'a')).toBe(true);
+    expect(canEditCard({ selfId: null, adminIds: [] }, 'a')).toBe(false);
   });
 });

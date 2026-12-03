@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import type { CardStack } from '@campfire/shared';
+import type { CardDto, CardStack } from '@campfire/shared';
 import { api } from '../api/client';
 import { selectIsAdmin, useRoom } from '../state/room';
 import { Button } from './Button';
@@ -42,6 +42,8 @@ export function CardView({
 }) {
   const voting = useRoom((s) => s.voting);
   const isAdmin = useRoom(selectIsAdmin);
+  const selfId = useRoom((s) => s.selfId);
+  const mayEdit = (card: CardDto) => !voting && (isAdmin || card.author.id === selfId);
   const myVotes = useRoom((s) => s.myVotes);
   const [mainPick, setMainPick] = useState(initialId);
   const mainId = stack.cards.some((c) => c.id === mainPick) ? mainPick : stack.top.id;
@@ -98,7 +100,7 @@ export function CardView({
             ×{stack.cards.length}
           </span>
         )}
-        {!voting && <EditButton onEdit={() => onEdit(main.id)} />}
+        {mayEdit(main) && <EditButton onEdit={() => onEdit(main.id)} />}
       </div>
       {satellites.map((card) => {
         const slot = slots.current!.get(card.id)!;
@@ -129,7 +131,7 @@ export function CardView({
             }}
           >
             <CardFace card={card} votes={card.votes} />
-            {!voting && <EditButton onEdit={() => onEdit(card.id)} />}
+            {mayEdit(card) && <EditButton onEdit={() => onEdit(card.id)} />}
             {isAdmin && (
               // Buttons act on the card; their clicks must not bring it to the centre.
               <div className="board-stack-actions" onClick={(e) => e.stopPropagation()}>

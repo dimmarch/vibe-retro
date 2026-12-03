@@ -105,6 +105,10 @@ export const selectMyUnitVotes = (myVotes: MyVotes, stack: CardStack): number =>
 export const selectIsAdmin = (s: Pick<RoomState, 'selfId' | 'adminIds'>): boolean =>
   s.selfId !== null && s.adminIds.includes(s.selfId);
 
+/** Only a card's author or a room admin may change it (the server enforces the same rule). */
+export const canEditCard = (s: Pick<RoomState, 'selfId' | 'adminIds'>, authorId: string): boolean =>
+  (s.selfId !== null && s.selfId === authorId) || selectIsAdmin(s);
+
 const seatPos = (seatId: string): [number, number] | null => {
   const seat = SEATS.find((s) => s.id === seatId);
   return seat ? [seat.pos[0], seat.pos[1]] : null;

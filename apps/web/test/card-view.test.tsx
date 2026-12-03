@@ -50,7 +50,8 @@ beforeEach(() => {
   useRoom.getState().reset();
   useRoom.getState().setRoom({ id: 'r1', name: 'Ретро', createdAt: '2026-12-01T09:00:00.000Z', voting: false, sortByVotes: false, settings: { pinsPerUser: 3, maxVotesPerCard: 10, oneVotePerCard: false } });
   useRoom.getState().setCards(stacked);
-  useRoom.setState({ selfId: 'me' });
+  // The cards are authored by u1: act as their author unless a test says otherwise.
+  useRoom.setState({ selfId: 'u1' });
   useUi.setState({ toast: null });
 });
 
@@ -91,6 +92,18 @@ describe('CardView', () => {
     expect(main()).toHaveTextContent('Релиз'); // ✎ does not swap
   });
 
+  it('no ✎ on someone else\'s cards for a non-admin', () => {
+    useRoom.setState({ selfId: 'me' });
+    render(<Harness stackId="s1" initialId="c1" />);
+    expect(screen.queryAllByRole('button', { name: 'Править' })).toHaveLength(0);
+  });
+
+  it('an admin gets ✎ on someone else\'s cards', () => {
+    useRoom.setState({ selfId: 'me', adminIds: ['me'] });
+    render(<Harness stackId="s1" initialId="c1" />);
+    expect(screen.queryAllByRole('button', { name: 'Править' })).toHaveLength(3);
+  });
+
   it('no ✎ while voting', () => {
     useRoom.setState({ voting: true, pins: 2 });
     render(<Harness stackId="s1" initialId="c1" />);
@@ -104,7 +117,7 @@ describe('CardView', () => {
   });
 
   it('admin sees Вынуть/Наверх on satellites, not Наверх on the top card', async () => {
-    useRoom.setState({ adminIds: ['me'] });
+    useRoom.setState({ adminIds: ['u1'] });
     const user = userEvent.setup();
     render(<Harness stackId="s1" initialId="c2" />);
     const release = sats().find((e) => e.textContent?.includes('Релиз'))!;
@@ -118,7 +131,7 @@ describe('CardView', () => {
   });
 
   it('Вынуть calls unstackCard and applies the result', async () => {
-    useRoom.setState({ adminIds: ['me'] });
+    useRoom.setState({ adminIds: ['u1'] });
     vi.mocked(api.unstackCard).mockResolvedValue([{ ...stacked[2]!, stackId: null, stackPos: null, updatedAt: '2026-12-01T11:00:00.000Z' }]);
     const user = userEvent.setup();
     render(<Harness stackId="s1" initialId="c1" />);
@@ -129,7 +142,7 @@ describe('CardView', () => {
   });
 
   it('a failed stack action shows a toast', async () => {
-    useRoom.setState({ adminIds: ['me'] });
+    useRoom.setState({ adminIds: ['u1'] });
     vi.mocked(api.unstackCard).mockRejectedValue(new Error('x'));
     const user = userEvent.setup();
     render(<Harness stackId="s1" initialId="c1" />);
