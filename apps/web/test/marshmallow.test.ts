@@ -12,7 +12,7 @@ describe('roastPhase', () => {
 });
 
 describe('marshmallowColor', () => {
-  it('white, light beige, almost black, black', () => {
-    expect([0, 1, 2, 3].map((l) => marshmallowColor(l as 0 | 1 | 2 | 3))).toEqual(['#f4efe6', '#d9b98a', '#3a2a1e', '#1a1410']);
+  it('white, golden brown, almost black, black', () => {
+    expect([0, 1, 2, 3].map((l) => marshmallowColor(l as 0 | 1 | 2 | 3))).toEqual(['#f4efe6', '#b98552', '#3a2a1e', '#1a1410']);
   });
 });

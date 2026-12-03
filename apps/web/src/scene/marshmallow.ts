@@ -1,7 +1,7 @@
 import { ROAST_ANIM_MS, type RoastLevel } from '@campfire/shared';
 
-/** Marshmallow colours by roast level: white, light beige, almost black, black (burning). */
-export const MARSHMALLOW_COLORS = ['#f4efe6', '#d9b98a', '#3a2a1e', '#1a1410'] as const;
+/** Marshmallow colours by roast level: white, golden brown, almost black, black (burning). */
+export const MARSHMALLOW_COLORS = ['#f4efe6', '#b98552', '#3a2a1e', '#1a1410'] as const;
 
 export const marshmallowColor = (level: RoastLevel): string => MARSHMALLOW_COLORS[level];
 
