@@ -44,6 +44,7 @@ const self = (over: Partial<ParticipantDto> = {}): ParticipantDto => ({
   pitch: 0,
   connected: true,
   held: null,
+  roast: { level: 0, burnLeftMs: null },
   ...over,
 });
 const welcome = (p: ParticipantDto): ServerMessage => ({

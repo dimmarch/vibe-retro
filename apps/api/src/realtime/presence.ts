@@ -5,6 +5,9 @@ import {
   SCENE,
   SEATS,
   SIP_MIN_GAP_MS,
+  ROAST_ANIM_MS,
+  ROAST_BURN_MS,
+  ROAST_MAX,
   feedFire,
   freshFire,
   heldCode,
@@ -15,6 +18,8 @@ import {
   type HeldCode,
   type Inventory,
   type ParticipantDto,
+  type RoastDto,
+  type RoastLevel,
   type UserDto,
 } from '@campfire/shared';
 import { allocateSeat, standingSpawn } from './seating';
@@ -28,6 +33,9 @@ type Entry = {
   held: Held;
   inventory: Inventory;
   lastSipAt: number;
+  roastLevel: RoastLevel;
+  lastRoastAt: number;
+  burnUntil: number | null;
   connId: string;
   connected: boolean;
   disconnectedAt: number | null;
@@ -76,6 +84,9 @@ export class RoomPresence {
       held: null,
       inventory: { ...EMPTY_INVENTORY },
       lastSipAt: -Infinity,
+      roastLevel: 0,
+      lastRoastAt: -Infinity,
+      burnUntil: null,
       connId,
       connected: true,
       disconnectedAt: null,
@@ -220,6 +231,36 @@ export class RoomPresence {
     return { inventory: { ...e.inventory }, fire: this.fire() };
   }
 
+  /**
+   * One roast of the marshmallows on the stick; null unless the stick is in hand, the fire within FIRE.reach, the
+   * previous roast over (ROAST_ANIM_MS) and the marshmallows not burning yet. The last level sets them on fire.
+   */
+  roast(userId: string): RoastDto | null {
+    const e = this.entries.get(userId);
+    if (!e || e.held !== 'stick' || e.roastLevel >= ROAST_MAX) return null;
+    if (Math.hypot(e.pos[0], e.pos[1]) > FIRE.reach) return null;
+    const now = this.now();
+    if (now - e.lastRoastAt < ROAST_ANIM_MS) return null;
+    e.lastRoastAt = now;
+    e.roastLevel = (e.roastLevel + 1) as RoastLevel;
+    if (e.roastLevel === ROAST_MAX) e.burnUntil = now + ROAST_BURN_MS;
+    return this.roastDto(e);
+  }
+
+  /** Puts out burnt marshmallows whose time is up (a fresh stick again); returns those users' ids. */
+  settleRoasts(): string[] {
+    const now = this.now();
+    const out: string[] = [];
+    for (const [id, e] of this.entries) {
+      if (e.burnUntil !== null && now >= e.burnUntil) {
+        e.roastLevel = 0;
+        e.burnUntil = null;
+        out.push(id);
+      }
+    }
+    return out;
+  }
+
   fire(): FireDto {
     return toFireDto(this.fireState, this.now());
   }
@@ -271,6 +312,11 @@ export class RoomPresence {
       pitch: e.pitch,
       connected: e.connected,
       held: e.held,
+      roast: this.roastDto(e),
     };
+  }
+
+  private roastDto(e: Entry): RoastDto {
+    return { level: e.roastLevel, burnLeftMs: e.burnUntil === null ? null : Math.max(0, e.burnUntil - this.now()) };
   }
 }

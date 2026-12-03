@@ -13,6 +13,7 @@ const participant = (id: string, over: Partial<ParticipantDto> = {}): Participan
   pitch: 0,
   connected: true,
   held: null,
+  roast: { level: 0, burnLeftMs: null },
   ...over,
 });
 const card = (id: string, text: string, updatedAt = '2026-12-01T10:00:00.000Z'): CardDto => ({

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { CHAIR_SEAT_ID, SEATS } from '@campfire/shared';
+import { CHAIR_SEAT_ID, NO_ROAST, SEATS } from '@campfire/shared';
 import { Hud } from '../src/ui/Hud';
 import { useRoom } from '../src/state/room';
 import { useUi } from '../src/state/ui';
@@ -19,6 +19,7 @@ const me = (seatId: string | null) => ({
   pitch: 0,
   connected: true,
   held: null,
+  roast: NO_ROAST,
 });
 
 function setup(seats: Record<string, string | null>, seatId: string | null = null) {

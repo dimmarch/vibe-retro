@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHAIR_SEAT_ID, SCENE, SEATS, type UserDto } from '@campfire/shared';
+import { CHAIR_SEAT_ID, ROAST_ANIM_MS, ROAST_BURN_MS, SCENE, SEATS, type UserDto } from '@campfire/shared';
 import { allocateSeat, standingSpawn } from '../src/realtime/seating';
 import { RoomPresence } from '../src/realtime/presence';
 
@@ -311,6 +311,64 @@ describe('RoomPresence inventory', () => {
     expect(res.fire.level).toBeCloseTo(1.2, 6);
     expect(res.inventory.log).toBe(false);
     expect(room.feedFire('A')).toBeNull();
+  });
+
+  describe('roasting marshmallows', () => {
+    /** A, seated by the fire (within reach), with the stick in hand. */
+    const roaster = () => {
+      const r = mk();
+      const p = r.room.get('A')!;
+      r.room.setTransform('A', p.pos, 0, 0, 'stick');
+      return r;
+    };
+
+    it('needs the stick in hand', () => {
+      const { room } = mk();
+      expect(room.roast('A')).toBeNull();
+      room.setTransform('A', room.get('A')!.pos, 0, 0, 'beer');
+      expect(room.roast('A')).toBeNull();
+      expect(room.get('A')!.roast).toEqual({ level: 0, burnLeftMs: null });
+    });
+
+    it('needs to be within reach of the fire', () => {
+      const { room } = mk();
+      room.stand('A');
+      room.setTransform('A', [5, 0], 0, 0, 'stick');
+      expect(room.roast('A')).toBeNull();
+    });
+
+    it('goes up one level per roast, once the previous roast is over, and burns at the third', () => {
+      const { room, clock } = roaster();
+      expect(room.roast('A')).toEqual({ level: 1, burnLeftMs: null });
+      clock.t = 1000;
+      expect(room.roast('A')).toBeNull();
+      clock.t = ROAST_ANIM_MS;
+      expect(room.roast('A')).toEqual({ level: 2, burnLeftMs: null });
+      clock.t = 2 * ROAST_ANIM_MS;
+      expect(room.roast('A')).toEqual({ level: 3, burnLeftMs: ROAST_BURN_MS });
+      clock.t = 3 * ROAST_ANIM_MS;
+      expect(room.roast('A')).toBeNull();
+      expect(room.get('A')!.roast.level).toBe(3);
+    });
+
+    it('burning marshmallows go out after ROAST_BURN_MS and the stick is fresh again', () => {
+      const { room, clock } = roaster();
+      room.roast('A');
+      clock.t = ROAST_ANIM_MS;
+      room.roast('A');
+      clock.t = 2 * ROAST_ANIM_MS;
+      room.roast('A');
+      const lit = clock.t;
+      clock.t = lit + 10_000;
+      expect(room.snapshot().participants.find((p) => p.user.id === 'A')!.roast).toEqual({ level: 3, burnLeftMs: ROAST_BURN_MS - 10_000 });
+      clock.t = lit + ROAST_BURN_MS - 1;
+      expect(room.settleRoasts()).toEqual([]);
+      clock.t = lit + ROAST_BURN_MS;
+      expect(room.settleRoasts()).toEqual(['A']);
+      expect(room.settleRoasts()).toEqual([]);
+      expect(room.get('A')!.roast).toEqual({ level: 0, burnLeftMs: null });
+      expect(room.roast('A')).toEqual({ level: 1, burnLeftMs: null });
+    });
   });
 
   it('starts with a full fire that decays over time', () => {

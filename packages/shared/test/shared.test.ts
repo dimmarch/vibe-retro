@@ -241,7 +241,8 @@ describe('PALETTE', () => {
 
 describe('items protocol', () => {
   test('heldCode and heldFromCode round trip', () => {
-    for (const h of ['pin', 'beer', 'log', null] as const) expect(heldFromCode(heldCode(h))).toBe(h);
+    for (const h of ['pin', 'beer', 'log', 'stick', null] as const) expect(heldFromCode(heldCode(h))).toBe(h);
+    expect(heldCode('stick')).toBe(4);
     expect(heldFromCode(9)).toBeNull();
   });
   test('client messages for items', () => {
@@ -250,5 +251,7 @@ describe('items protocol', () => {
     expect(ClientMessageSchema.safeParse({ t: 'feed_fire' }).success).toBe(true);
     expect(ClientMessageSchema.safeParse({ t: 'transform', pos: [0, 0], yaw: 0, pitch: 0, held: 'log' }).success).toBe(true);
     expect(ClientMessageSchema.safeParse({ t: 'take', item: 'pin' }).success).toBe(false);
+    expect(ClientMessageSchema.safeParse({ t: 'roast' }).success).toBe(true);
+    expect(ClientMessageSchema.safeParse({ t: 'transform', pos: [0, 0], yaw: 0, pitch: 0, held: 'stick' }).success).toBe(true);
   });
 });
