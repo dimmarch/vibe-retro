@@ -1,4 +1,11 @@
-import { CylinderGeometry, MeshLambertMaterial } from 'three';
+import { useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { ConeGeometry, CylinderGeometry, MeshBasicMaterial, MeshLambertMaterial, type Group } from 'three';
+import type { RoastLevel } from '@campfire/shared';
+import { MARSHMALLOW_COLORS } from './marshmallow';
+
+/** Length of the marshmallow stick (scale 1). */
+export const STICK_LEN = 0.6;
 
 // Shapes follow the beer crate's Bottle and the woodpile's rolled-off log in Decor.tsx.
 const cyl = (r: number, h: number, seg = 10) => new CylinderGeometry(r, r, h, seg);
@@ -10,7 +17,12 @@ const geo = {
   cap: cyl(0.026, 0.014),
   log: cyl(0.13, 0.8, 8),
   ring: cyl(0.12, 0.004, 8),
+  stick: cyl(0.007, STICK_LEN, 6),
+  marshmallow: cyl(0.028, 0.04, 10),
+  flame: new ConeGeometry(0.03, 0.09, 6),
 };
+const mallowMat = MARSHMALLOW_COLORS.map((color) => new MeshLambertMaterial({ color }));
+const flameMat = [new MeshBasicMaterial({ color: '#ff8a1e' }), new MeshBasicMaterial({ color: '#ffd36b' })];
 const mat = {
   glass: new MeshLambertMaterial({ color: '#5a3412' }),
   label: new MeshLambertMaterial({ color: '#e8d9a8' }),
@@ -39,6 +51,36 @@ export function LogMesh({ scale = 1 }: { scale?: number }) {
       <mesh geometry={geo.log} material={mat.bark} />
       {[-1, 1].map((s) => (
         <mesh key={s} geometry={geo.ring} material={mat.ring} position-y={s * 0.401} />
+      ))}
+    </group>
+  );
+}
+
+/** Two flickering tongues of flame over a burning marshmallow. */
+function Flames({ seed }: { seed: number }) {
+  const g = useRef<Group>(null);
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime * 9 + seed;
+    if (g.current) g.current.scale.set(1, 0.75 + 0.35 * Math.sin(t) * Math.sin(t * 0.37 + 1), 1);
+  });
+  return (
+    <group ref={g} position-y={0.03}>
+      <mesh name="marshmallow-flame" geometry={geo.flame} material={flameMat[0]} position-y={0.045} />
+      <mesh name="marshmallow-flame" geometry={geo.flame} material={flameMat[1]} position={[0.008, 0.03, 0]} scale={0.6} />
+    </group>
+  );
+}
+
+/** A thin stick from the grip (origin) along +Z, two marshmallows near its tip; flames over them when `burning`. */
+export function MarshmallowStickMesh({ level, burning, scale = 1 }: { level: RoastLevel; burning: boolean; scale?: number }) {
+  return (
+    <group scale={scale}>
+      <mesh geometry={geo.stick} material={mat.bark} rotation-x={Math.PI / 2} position-z={STICK_LEN / 2} />
+      {[STICK_LEN - 0.1, STICK_LEN - 0.04].map((z, i) => (
+        <group key={z} position-z={z}>
+          <mesh name="marshmallow" geometry={geo.marshmallow} material={mallowMat[level]} rotation-x={Math.PI / 2} />
+          {burning && <Flames seed={i * 2.1} />}
+        </group>
       ))}
     </group>
   );

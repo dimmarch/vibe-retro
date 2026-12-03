@@ -38,6 +38,7 @@ function RemotePlayer({ userId }: { userId: string }) {
   const seatId = useRoom((s) => s.participants[userId]?.seatId ?? null);
   const held = useRoom((s) => s.participants[userId]?.held ?? null);
   const sipAt = useRoom((s) => s.sipAt[userId]);
+  const roast = useRoom((s) => s.roast[userId]);
   const seat = useMemo(() => (seatId ? SEATS.find((s) => s.id === seatId) : undefined), [seatId]);
 
   const root = useRef<Group>(null);
@@ -105,6 +106,7 @@ function RemotePlayer({ userId }: { userId: string }) {
         seatLift={seat?.lift ?? 0}
         held={held}
         sipAt={sipAt}
+        roast={roast}
         pose={pose}
       />
     </group>

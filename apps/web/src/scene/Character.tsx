@@ -18,7 +18,9 @@ import { markerSkin } from './faceSkin';
 import { ARM, HAIR_HEX, HEAD, LEG, NECK_Y, SKIN_HEX, TORSO } from './body';
 import { BodyGear, HeadGear } from './Gear';
 import { PinMesh } from './Pin';
-import { BeerBottleMesh, LogMesh } from './HeldModels';
+import { BeerBottleMesh, LogMesh, MarshmallowStickMesh } from './HeldModels';
+import { roastPhase } from './marshmallow';
+import type { RoastView } from '../state/room';
 import { gearFor, HAT_HEIGHT, NO_GEAR, type Gear } from './gearMix';
 
 const SHIRT_HEX = '#ece6d6';
@@ -57,10 +59,26 @@ export const beerArmPose = (sip: number): ArmPose => {
   return { shoulderPitch: at('shoulderPitch'), shoulderRoll: at('shoulderRoll'), elbowBend: at('elbowBend'), wristPitch: at('wristPitch'), wristRoll: at('wristRoll') };
 };
 
-/** Right arm pitch: pin raised (~60 deg), beer/log held out front (beer rises to the face on a sip), else rest/swing. */
-export const rightArmPitch = (held: Held, seated: boolean, swing: number, sip = 0): number => {
+/** Marshmallow stick: shoulder pitch and the stick's pitch in the fist (its +Z axis), at roast progress 0..1. */
+export type StickPose = { shoulderPitch: number; wristPitch: number };
+/** At rest the stick points forward and a little up... */
+const STICK_REST: StickPose = { shoulderPitch: -0.5, wristPitch: 0.2 };
+/** ...mid-roast the arm reaches forward and the stick dips down into the fire. */
+const STICK_ROAST: StickPose = { shoulderPitch: -1.2, wristPitch: 1.65 };
+
+export const stickArmPose = (roast: number): StickPose => ({
+  shoulderPitch: STICK_REST.shoulderPitch + (STICK_ROAST.shoulderPitch - STICK_REST.shoulderPitch) * roast,
+  wristPitch: STICK_REST.wristPitch + (STICK_ROAST.wristPitch - STICK_REST.wristPitch) * roast,
+});
+
+/**
+ * Right arm pitch: pin raised (~60 deg), beer/log/stick held out front (beer rises to the face on a sip, the stick
+ * reaches for the fire on a roast), else rest/swing.
+ */
+export const rightArmPitch = (held: Held, seated: boolean, swing: number, sip = 0, roast = 0): number => {
   if (held === 'pin') return -1.05;
   if (held === 'beer') return beerArmPose(sip).shoulderPitch;
+  if (held === 'stick') return stickArmPose(roast).shoulderPitch;
   if (held === 'log') return -0.4;
   return seated ? -0.35 : swing;
 };
@@ -197,6 +215,8 @@ export type CharacterProps = Omit<ThreeElements['group'], 'children'> & {
   held?: Held;
   /** performance.now() of the last sip (drives the drinking animation). */
   sipAt?: number;
+  /** Their marshmallow stick (drives its colour, flames and the roasting move). */
+  roast?: RoastView;
   showName?: boolean;
   /** When given, overrides headYaw / headPitch / walking every frame. */
   pose?: MutableRefObject<CharacterPose>;
@@ -217,6 +237,7 @@ export function Character({
   seatLift = 0,
   held = null,
   sipAt,
+  roast,
   showName = true,
   pose,
   gearSeed = null,
@@ -228,6 +249,7 @@ export function Character({
   const armR = useRef<Group>(null);
   const elbowR = useRef<Group>(null);
   const beerRef = useRef<Group>(null);
+  const stickRef = useRef<Group>(null);
   const legL = useRef<Group>(null);
   const legR = useRef<Group>(null);
   const kneeL = useRef<Group>(null);
@@ -303,7 +325,9 @@ export function Character({
     const sip = held === 'beer' ? sipPhase(sipAt, performance.now()) : 0;
     if (armL.current && armR.current) {
       armL.current.rotation.x = seated ? -0.35 : -swing;
-      armR.current.rotation.x = rightArmPitch(held, seated, swing, sip);
+      const roasting = held === 'stick' ? roastPhase(roast?.animAt ?? null, performance.now()) : 0;
+      armR.current.rotation.x = rightArmPitch(held, seated, swing, sip, roasting);
+      if (stickRef.current) stickRef.current.rotation.x = stickArmPose(roasting).wristPitch;
       // Only the beer bends the elbow; every other pose keeps the straight arm (roll and bend reset to 0).
       const beer = held === 'beer' ? beerArmPose(sip) : null;
       armR.current.rotation.z = beer?.shoulderRoll ?? 0;
@@ -365,6 +389,16 @@ export function Character({
                   <group name="held-beer-bottle" position-y={-BEER_GRIP}>
                     <BeerBottleMesh scale={BEER_SCALE} />
                   </group>
+                </group>
+              )}
+              {held === 'stick' && side > 0 && (
+                <group
+                  ref={stickRef}
+                  name="held-stick"
+                  position={[0, -ARM.fore - ARM.hand / 2, ARM.w / 2]}
+                  rotation-x={stickArmPose(0).wristPitch}
+                >
+                  <MarshmallowStickMesh level={roast?.level ?? 0} burning={roast?.level === 3} />
                 </group>
               )}
               {held === 'log' && side > 0 && (

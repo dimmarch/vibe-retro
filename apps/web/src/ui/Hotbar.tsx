@@ -1,6 +1,7 @@
 import type { MouseEvent } from 'react';
 import type { RoastLevel } from '@campfire/shared';
 import { currentSlots, selectOwnRoast, useRoom } from '../state/room';
+import { marshmallowColor } from '../scene/marshmallow';
 import { slotContents, type SlotContent } from '../state/slots';
 import { useUi } from '../state/ui';
 
@@ -39,12 +40,9 @@ function LogIcon() {
   );
 }
 
-/** Marshmallow colours by roast level: white, light beige, almost black, black (burning). */
-export const MARSHMALLOW_COLORS = ['#f4efe6', '#d9b98a', '#3a2a1e', '#1a1410'] as const;
-
 /** A stick going up to the right with two marshmallows near its tip. */
 function StickIcon({ level }: { level: RoastLevel }) {
-  const m = MARSHMALLOW_COLORS[level];
+  const m = marshmallowColor(level);
   return (
     <svg className="slot-icon" data-item="stick" data-level={level} viewBox="0 0 8 8" width="28" height="28" shapeRendering="crispEdges" aria-hidden="true">
       <rect x="0" y="7" width="1" height="1" fill="#8a5a3a" />

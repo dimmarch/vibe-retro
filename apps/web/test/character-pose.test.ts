@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { createElement } from 'react';
-import { randomOutfit, SIP_ANIM_MS } from '@campfire/shared';
+import { randomOutfit, ROAST_ANIM_MS, SIP_ANIM_MS } from '@campfire/shared';
 import { Euler, Vector3, type Object3D } from 'three';
-import { BEER_BOTTLE_LEN, Character, LOG_WRIST_PITCH, beerArmPose, rightArmPitch, sipPhase } from '../src/scene/Character';
+import { BEER_BOTTLE_LEN, Character, LOG_WRIST_PITCH, beerArmPose, rightArmPitch, sipPhase, stickArmPose } from '../src/scene/Character';
+import { STICK_LEN } from '../src/scene/HeldModels';
 
 describe('rightArmPitch', () => {
   it('raises the arm forward while holding a pin', () => {
@@ -112,5 +113,50 @@ describe('beer in the hand (rendered skeleton)', () => {
       await r.advanceFrames(1, 0.016);
       expect(named(r.scene.instance as Object3D, 'elbowR').rotation.x).toBe(0);
     }
+  });
+});
+
+describe('marshmallow stick in the hand (rendered skeleton)', () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ['performance'] }));
+  afterEach(() => vi.useRealTimers());
+
+  const props = { outfit: randomOutfit(), avatarUrl: null, showName: false };
+  /** Grip→tip direction of the stick in character space; mid-roast when `peak`. */
+  async function stickDir(peak: boolean, seated: boolean) {
+    const roast = { level: 1 as const, animAt: peak ? performance.now() - ROAST_ANIM_MS / 2 : null, burnUntil: null };
+    const r = await ReactThreeTestRenderer.create(createElement(Character, { ...props, held: 'stick', seated, roast }));
+    await r.advanceFrames(1, 0.016);
+    const root = r.scene.instance as Object3D;
+    root.updateMatrixWorld(true);
+    const stick = root.getObjectByName('held-stick')!;
+    const grip = new Vector3().applyMatrix4(stick.matrixWorld);
+    const tip = new Vector3(0, 0, STICK_LEN).applyMatrix4(stick.matrixWorld);
+    return tip.sub(grip).normalize();
+  }
+
+  for (const seated of [false, true]) {
+    const where = seated ? 'seated' : 'standing';
+    it(`holds the stick forward and a little up at rest (${where})`, async () => {
+      const d = await stickDir(false, seated);
+      expect(d.z).toBeGreaterThan(0.7);
+      expect(d.y).toBeGreaterThan(0);
+    });
+    it(`points it forward and down into the fire mid-roast (${where})`, async () => {
+      const d = await stickDir(true, seated);
+      expect(d.z).toBeGreaterThan(0.6);
+      expect(d.y).toBeLessThan(-0.2);
+    });
+  }
+
+  it('raises the arm forward while roasting', () => {
+    expect(stickArmPose(1).shoulderPitch).toBeLessThan(stickArmPose(0).shoulderPitch);
+  });
+
+  it('shows flames only on burning marshmallows', async () => {
+    const at = (level: 0 | 1 | 2 | 3, burnUntil: number | null) =>
+      ReactThreeTestRenderer.create(createElement(Character, { ...props, held: 'stick', roast: { level, animAt: null, burnUntil } }));
+    const flames = (r: Awaited<ReturnType<typeof at>>) => r.scene.findAll((o) => o.instance.name === 'marshmallow-flame').length;
+    expect(flames(await at(2, null))).toBe(0);
+    expect(flames(await at(3, performance.now() + 10_000))).toBeGreaterThan(0);
   });
 });

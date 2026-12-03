@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Euler, Vector3 } from 'three';
-import { FP_BOTTLE_LEN, firstPersonBottlePose } from '../src/scene/HeldItem';
+import { FP_BOTTLE_LEN, FP_STICK_LEN, firstPersonBottlePose, firstPersonStickPose } from '../src/scene/HeldItem';
 
 // Camera space: the camera looks down -Z, vertical fov 70 deg, near plane 0.05.
 const TAN = Math.tan((35 * Math.PI) / 180);
@@ -38,5 +38,32 @@ describe('first-person bottle', () => {
     expect(base.y).toBeGreaterThan(cap.y);
     expect(cap.z).toBeGreaterThan(base.z);
     expect(ndcY(cap)).toBeLessThan(-1); // the cap goes in under the view, at the mouth
+  });
+});
+
+describe('first-person marshmallow stick', () => {
+  /** A point `f` of the way from the grip (0) to the tip (1), at roast progress `k`. */
+  const onStick = (k: number, f: number) => {
+    const { pos, rot } = firstPersonStickPose(k);
+    return new Vector3(0, 0, -FP_STICK_LEN * f).applyEuler(new Euler(...rot)).add(new Vector3(...pos));
+  };
+  it('rests in the lower right, tip up and forward, in view', () => {
+    const grip = onStick(0, 0);
+    const tip = onStick(0, 1);
+    expect(grip.x).toBeGreaterThan(0.1);
+    expect(tip.y).toBeGreaterThan(grip.y);
+    expect(tip.z).toBeLessThan(grip.z);
+    expect(ndcY(tip)).toBeGreaterThan(-0.9);
+    expect(ndcY(tip)).toBeLessThan(0);
+  });
+  it('goes forward and down into the fire at the peak of a roast', () => {
+    const tip0 = onStick(0, 1);
+    const tip1 = onStick(1, 1);
+    expect(tip1.z).toBeLessThan(tip0.z);
+    expect(tip1.y).toBeLessThan(tip0.y);
+    expect(tip1.y).toBeLessThan(onStick(1, 0).y); // pointing down
+  });
+  it('never comes closer than the near plane', () => {
+    for (let k = 0; k <= 1.0001; k += 0.1) for (let f = 0; f <= 1.0001; f += 0.2) expect(-onStick(k, f).z).toBeGreaterThan(0.12);
   });
 });
