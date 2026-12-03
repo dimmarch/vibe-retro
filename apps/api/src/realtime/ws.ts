@@ -182,6 +182,11 @@ export function attachWs(app: FastifyInstance, hub: PresenceHub, db: Db): void {
           if (res) hub.broadcast(roomId, { t: 'fire', fire: res.fire, flare: true });
           break;
         }
+        case 'roast': {
+          const roast = presence.roast(userId);
+          if (roast) hub.broadcast(roomId, { t: 'roast', userId, roast, anim: true });
+          break;
+        }
         case 'sit': {
           const prev = presence.snapshot().participants.find((p) => p.user.id === userId)?.seatId ?? null;
           const res = presence.sit(userId, msg.seatId);

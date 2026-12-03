@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
 import WebSocket from 'ws';
 import { roomAdmins, roomPins, roomVisits } from '../src/db/schema';
-import { EMPTY_INVENTORY, SEATS, type RoomDto, type ServerMessage, type UserDto } from '@campfire/shared';
+import { EMPTY_INVENTORY, ROAST_ANIM_MS, ROAST_BURN_MS, ROAST_MAX, SEATS, type RoomDto, type ServerMessage, type UserDto } from '@campfire/shared';
 import { PresenceHub } from '../src/realtime/hub';
 import { attachWs } from '../src/realtime/ws';
 import { buildTestApp } from './helpers';
@@ -58,6 +58,9 @@ class Client {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** Shifts the hub's clock forward in tests that wait out a timer (reset before each test). */
+const clock = { offset: 0 };
+
 describe('websocket hub', () => {
   let app: FastifyInstance;
   let hub: PresenceHub;
@@ -65,7 +68,8 @@ describe('websocket hub', () => {
   let clients: Client[];
 
   beforeEach(async () => {
-    hub = new PresenceHub({ tickHz: 50, graceMs: 200 });
+    clock.offset = 0;
+    hub = new PresenceHub({ tickHz: 50, graceMs: 200, now: () => Date.now() + clock.offset });
     ({ app } = await buildTestApp({}, { broadcaster: hub, moderator: hub, onUserUpdated: (u) => hub.onUserUpdated(u) }));
     attachWs(app, hub, app.deps.db);
     await app.listen({ port: 0, host: '127.0.0.1' });
@@ -201,6 +205,48 @@ describe('websocket hub', () => {
     await first.c.closed;
     const { welcome } = await join(room.id, a.id);
     expect(welcome.inventory.beerSips).toBe(2);
+  });
+
+  /** Takes the stick into hand at the own seat (by the fire) and roasts once; resolves with A's echo. */
+  const roastOnce = async (c: Client, pos: [number, number]) => {
+    c.send({ t: 'transform', pos, yaw: 0, pitch: 0, held: 'stick' });
+    c.send({ t: 'roast' });
+    return c.next('roast');
+  };
+
+  it('roast round trip: everyone sees the new level', async () => {
+    const { a, b, room } = await setup();
+    const { c: ca, welcome } = await join(room.id, a.id);
+    const { c: cb } = await join(room.id, b.id);
+    expect(welcome.self.roast).toEqual({ level: 0, burnLeftMs: null });
+    const mine = await roastOnce(ca, welcome.self.pos);
+    expect(mine).toEqual({ t: 'roast', userId: a.id, roast: { level: 1, burnLeftMs: null }, anim: true });
+    expect(await cb.next('roast')).toEqual(mine);
+  });
+
+  it('a roast without the stick in hand is ignored', async () => {
+    const { a, b, room } = await setup();
+    const { c: ca, welcome } = await join(room.id, a.id);
+    const { c: cb } = await join(room.id, b.id);
+    ca.send({ t: 'transform', pos: welcome.self.pos, yaw: 0, pitch: 0, held: 'beer' });
+    ca.send({ t: 'roast' });
+    await sleep(150);
+    expect(cb.all('roast')).toHaveLength(0);
+  });
+
+  it('burnt marshmallows go out after ROAST_BURN_MS', async () => {
+    const { a, b, room } = await setup();
+    const { c: ca, welcome } = await join(room.id, a.id);
+    const { c: cb } = await join(room.id, b.id);
+    for (let level = 1; level <= ROAST_MAX; level++) {
+      expect((await roastOnce(ca, welcome.self.pos)).roast.level).toBe(level);
+      clock.offset += ROAST_ANIM_MS;
+    }
+    const { welcome: late } = await join(room.id, (await mkUser('Вера')).id);
+    expect(late.participants.find((p) => p.user.id === a.id)!.roast.level).toBe(3);
+    clock.offset += ROAST_BURN_MS;
+    const out = await cb.next('roast', (m) => !m.anim);
+    expect(out).toEqual({ t: 'roast', userId: a.id, roast: { level: 0, burnLeftMs: null }, anim: false });
   });
 
   it('a second feed_fire without a log changes nothing', async () => {

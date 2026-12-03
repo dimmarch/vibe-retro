@@ -1,4 +1,4 @@
-import { BAN_MS, CLOSE_BANNED, type BanDto, type ServerMessage, type UserDto } from '@campfire/shared';
+import { BAN_MS, CLOSE_BANNED, NO_ROAST, type BanDto, type ServerMessage, type UserDto } from '@campfire/shared';
 import type { Broadcaster, Moderator } from '../app';
 import { RoomPresence } from './presence';
 
@@ -206,6 +206,7 @@ export class PresenceHub implements Broadcaster, Moderator {
 
       const settled = room.settleFire();
       if (settled) this.broadcast(roomId, { t: 'fire', fire: settled, flare: false });
+      for (const userId of room.settleRoasts()) this.broadcast(roomId, { t: 'roast', userId, roast: NO_ROAST, anim: false });
 
       const seatOf = new Map<string, string>();
       for (const [seatId, userId] of Object.entries(room.snapshot().seats)) {
