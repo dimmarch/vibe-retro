@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { BanBody, ROOM_ID_RE, SetAdminBody } from '@campfire/shared';
 import { requireUserId, type Moderator } from '../app';
 import { roomAdmins, rooms } from '../db/schema';
+import type { Db } from '../db/client';
 import { HttpError } from '../errors';
 
 const NO_ROOM = 'Комната не найдена';
@@ -14,13 +15,17 @@ export async function requireRoomAdmin(req: FastifyRequest, roomId: string): Pro
   const { db } = req.server.deps;
   const [row] = await db.select({ id: rooms.id }).from(rooms).where(eq(rooms.id, roomId)).limit(1);
   if (!row) throw new HttpError(404, NO_ROOM);
+  if (!(await isRoomAdmin(db, roomId, userId))) throw new HttpError(403, 'Только админ комнаты');
+  return userId;
+}
+
+export async function isRoomAdmin(db: Db, roomId: string, userId: string): Promise<boolean> {
   const [admin] = await db
     .select({ userId: roomAdmins.userId })
     .from(roomAdmins)
     .where(and(eq(roomAdmins.roomId, roomId), eq(roomAdmins.userId, userId)))
     .limit(1);
-  if (!admin) throw new HttpError(403, 'Только админ комнаты');
-  return userId;
+  return !!admin;
 }
 
 export function assertNotBanned(moderator: Moderator, roomId: string, userId: string): void {

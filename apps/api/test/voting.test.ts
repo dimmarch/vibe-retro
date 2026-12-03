@@ -475,8 +475,8 @@ describe('voting', () => {
 
   it('nobody can delete a card while voting, admin included', async () => {
     const { a, b, room } = await votingRoom();
-    const plain = await addCard(room.id, a.id, 'plain');
-    const voted = await addCard(room.id, a.id, 'voted');
+    const plain = await addCard(room.id, b.id, 'plain');
+    const voted = await addCard(room.id, b.id, 'voted');
     await setVotes(voted.id, 1);
     for (const [cardId, userId] of [[plain.id, b.id], [plain.id, a.id], [voted.id, b.id], [voted.id, a.id]] as const) {
       const denied = await del(cardId, userId);
@@ -487,7 +487,7 @@ describe('voting', () => {
 
   it('nobody can edit text or type while voting', async () => {
     const { a, b, room } = await votingRoom();
-    const card = await addCard(room.id, a.id);
+    const card = await addCard(room.id, b.id);
     for (const res of [await patch(card.id, b.id, { text: 'new' }), await patch(card.id, a.id, { type: 'bad' }), await patch(card.id, a.id, { text: 'x' })]) {
       expect(res.statusCode).toBe(409);
       expect(res.json()).toEqual({ error: LOCKED });
@@ -496,7 +496,7 @@ describe('voting', () => {
 
   it('edits and deletes work again after voting is off', async () => {
     const { a, b, room } = await votingRoom();
-    const card = await addCard(room.id, a.id);
+    const card = await addCard(room.id, b.id);
     await setVotes(card.id, 2);
     expect((await setVoting(room.id, a.id, { voting: false })).statusCode).toBe(200);
     expect((await patch(card.id, b.id, { text: 'new', type: 'bad' })).statusCode).toBe(200);

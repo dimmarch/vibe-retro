@@ -8,7 +8,7 @@ import { HttpError } from '../errors';
 import { getPinsState, voterIds } from '../services/pins';
 import { getCardWithAuthor, getCardsWithAuthor, listRoomCards } from '../services/cards';
 import { detachCard, lockStacks, mergeStacks, moveToTop, unstackCard } from '../services/stacks';
-import { assertNotBanned, requireRoomAdmin } from './admin';
+import { assertNotBanned, isRoomAdmin, requireRoomAdmin } from './admin';
 import { assertCardsEditable } from './voting';
 
 export { toCardDto, listRoomCards } from '../services/cards';
@@ -16,6 +16,7 @@ export { toCardDto, listRoomCards } from '../services/cards';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NO_ROOM = 'Комната не найдена';
 const NO_CARD = 'Карточка не найдена';
+const NOT_YOURS = 'Можно менять только свои карточки';
 
 export async function cardRoutes(api: FastifyInstance): Promise<void> {
   const { db, broadcaster, moderator } = api.deps;
@@ -24,6 +25,11 @@ export async function cardRoutes(api: FastifyInstance): Promise<void> {
     if (!ROOM_ID_RE.test(id)) throw new HttpError(404, NO_ROOM);
     const [row] = await db.select({ id: rooms.id }).from(rooms).where(eq(rooms.id, id)).limit(1);
     if (!row) throw new HttpError(404, NO_ROOM);
+  };
+
+  /** Only the author or a room admin may edit or delete a card. */
+  const assertCanChange = async (card: { roomId: string; authorId: string }, userId: string) => {
+    if (card.authorId !== userId && !(await isRoomAdmin(db, card.roomId, userId))) throw new HttpError(403, NOT_YOURS);
   };
 
   api.get<{ Params: { id: string } }>('/rooms/:id/cards', async (req) => {
@@ -55,9 +61,14 @@ export async function cardRoutes(api: FastifyInstance): Promise<void> {
     const { id } = req.params;
     if (!UUID_RE.test(id)) throw new HttpError(404, NO_CARD);
     const body = UpdateCardBody.parse(req.body);
-    const [existing] = await db.select({ roomId: cards.roomId }).from(cards).where(eq(cards.id, id)).limit(1);
+    const [existing] = await db
+      .select({ roomId: cards.roomId, authorId: cards.authorId })
+      .from(cards)
+      .where(eq(cards.id, id))
+      .limit(1);
     if (!existing) throw new HttpError(404, NO_CARD);
     assertNotBanned(moderator, existing.roomId, userId);
+    await assertCanChange(existing, userId);
     const detached = await db.transaction(async (tx) => {
       let ids: string[] = [];
       // Decided under the stack lock so a concurrent merge cannot mix types in a stack:
@@ -93,9 +104,14 @@ export async function cardRoutes(api: FastifyInstance): Promise<void> {
     const userId = await requireUserId(req);
     const { id } = req.params;
     if (!UUID_RE.test(id)) throw new HttpError(404, NO_CARD);
-    const [existing] = await db.select({ roomId: cards.roomId }).from(cards).where(eq(cards.id, id)).limit(1);
+    const [existing] = await db
+      .select({ roomId: cards.roomId, authorId: cards.authorId })
+      .from(cards)
+      .where(eq(cards.id, id))
+      .limit(1);
     if (!existing) throw new HttpError(404, NO_CARD);
     assertNotBanned(moderator, existing.roomId, userId);
+    await assertCanChange(existing, userId);
     const { roomId, collapsed, voters } = await db.transaction(async (tx) => {
       const card = (await lockStacks(tx, [id])).find((r) => r.id === id);
       if (!card) throw new HttpError(404, NO_CARD);

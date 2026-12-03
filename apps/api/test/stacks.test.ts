@@ -202,7 +202,7 @@ describe('stacks', () => {
     const c1 = await addCard(room.id, a.id, '1');
     const c2 = await addCard(room.id, a.id, '2');
     await merge(room.id, a.id, c2.id, c1.id);
-    const res = await app.inject({ method: 'DELETE', url: `/api/cards/${c1.id}`, headers: { 'x-user-id': b.id } });
+    const res = await app.inject({ method: 'DELETE', url: `/api/cards/${c1.id}`, headers: { 'x-user-id': a.id } });
     expect(res.statusCode).toBe(204);
     const [deleted, updated] = lastBroadcasts(2);
     expect(deleted).toEqual({ t: 'card_deleted', cardId: c1.id });
@@ -218,7 +218,7 @@ describe('stacks', () => {
     const res = await app.inject({
       method: 'PATCH',
       url: `/api/cards/${c2.id}`,
-      headers: { 'x-user-id': b.id },
+      headers: { 'x-user-id': a.id },
       payload: { type: 'idea' },
     });
     expect(res.statusCode).toBe(200);

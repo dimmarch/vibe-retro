@@ -68,19 +68,19 @@ describe('cards', () => {
     expect(res.statusCode).toBe(401);
   });
 
-  it('lets another user edit; author stays the same', async () => {
+  it('lets the room admin edit someone else\'s card; author stays the same', async () => {
     const { a, b, room } = await setup();
-    const card = (await addCard(room.id, a.id)).json<CardDto>();
+    const card = (await addCard(room.id, b.id)).json<CardDto>();
     const res = await app.inject({
       method: 'PATCH',
       url: `/api/cards/${card.id}`,
-      headers: { 'x-user-id': b.id },
+      headers: { 'x-user-id': a.id },
       payload: { text: 'edited', type: 'idea' },
     });
     expect(res.statusCode).toBe(200);
     const updated = res.json<CardDto>();
     expect(updated).toMatchObject({ id: card.id, text: 'edited', type: 'idea' });
-    expect(updated.author.id).toBe(a.id);
+    expect(updated.author.id).toBe(b.id);
     expect(broadcasts).toContainEqual({ roomId: room.id, msg: { t: 'card_updated', card: updated } });
     expect((await list(room.id))[0]).toEqual(updated);
   });
@@ -97,10 +97,50 @@ describe('cards', () => {
     expect(res.statusCode).toBe(400);
   });
 
-  it('deletes a card and broadcasts', async () => {
+  it('lets the author edit their own card', async () => {
+    const { b, room } = await setup();
+    const card = (await addCard(room.id, b.id)).json<CardDto>();
+    const res = await app.inject({ method: 'PATCH', url: `/api/cards/${card.id}`, headers: { 'x-user-id': b.id }, payload: { text: 'mine' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json<CardDto>().text).toBe('mine');
+  });
+
+  it('rejects editing someone else\'s card with 403', async () => {
+    const { a, b, room } = await setup();
+    const card = (await addCard(room.id, a.id)).json<CardDto>();
+    const res = await app.inject({ method: 'PATCH', url: `/api/cards/${card.id}`, headers: { 'x-user-id': b.id }, payload: { text: 'hacked' } });
+    expect(res.statusCode).toBe(403);
+    expect(res.body).toContain('Можно менять только свои карточки');
+    expect((await list(room.id))[0]!.text).toBe('hello');
+  });
+
+  it('rejects changing the type of someone else\'s card', async () => {
+    const { a, b, room } = await setup();
+    const card = (await addCard(room.id, a.id)).json<CardDto>();
+    const res = await app.inject({ method: 'PATCH', url: `/api/cards/${card.id}`, headers: { 'x-user-id': b.id }, payload: { type: 'bad' } });
+    expect(res.statusCode).toBe(403);
+    expect((await list(room.id))[0]!.type).toBe('good');
+  });
+
+  it('rejects deleting someone else\'s card', async () => {
     const { a, b, room } = await setup();
     const card = (await addCard(room.id, a.id)).json<CardDto>();
     const res = await app.inject({ method: 'DELETE', url: `/api/cards/${card.id}`, headers: { 'x-user-id': b.id } });
+    expect(res.statusCode).toBe(403);
+    expect(await list(room.id)).toHaveLength(1);
+  });
+
+  it('lets the author delete their own card', async () => {
+    const { b, room } = await setup();
+    const card = (await addCard(room.id, b.id)).json<CardDto>();
+    const res = await app.inject({ method: 'DELETE', url: `/api/cards/${card.id}`, headers: { 'x-user-id': b.id } });
+    expect(res.statusCode).toBe(204);
+  });
+
+  it('lets the room admin delete any card and broadcasts', async () => {
+    const { a, b, room } = await setup();
+    const card = (await addCard(room.id, b.id)).json<CardDto>();
+    const res = await app.inject({ method: 'DELETE', url: `/api/cards/${card.id}`, headers: { 'x-user-id': a.id } });
     expect(res.statusCode).toBe(204);
     expect(await list(room.id)).toEqual([]);
     expect(broadcasts).toContainEqual({ roomId: room.id, msg: { t: 'card_deleted', cardId: card.id } });
