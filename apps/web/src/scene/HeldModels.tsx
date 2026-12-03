@@ -18,10 +18,13 @@ const geo = {
   log: cyl(0.13, 0.8, 8),
   ring: cyl(0.12, 0.004, 8),
   stick: cyl(0.007, STICK_LEN, 6),
-  marshmallow: cyl(0.028, 0.04, 10),
-  flame: new ConeGeometry(0.03, 0.09, 6),
+  marshmallow: cyl(0.034, 0.05, 10),
+  flame: new ConeGeometry(0.045, 0.14, 6),
 };
-const mallowMat = MARSHMALLOW_COLORS.map((color) => new MeshLambertMaterial({ color }));
+// A little self-illumination keeps light marshmallows readable in the dark scene (as with faces).
+const mallowMat = MARSHMALLOW_COLORS.map(
+  (color, level) => new MeshLambertMaterial({ color, emissive: color, emissiveIntensity: level < 2 ? 0.45 : 0.1 }),
+);
 const flameMat = [new MeshBasicMaterial({ color: '#ff8a1e' }), new MeshBasicMaterial({ color: '#ffd36b' })];
 const mat = {
   glass: new MeshLambertMaterial({ color: '#5a3412' }),
@@ -65,8 +68,8 @@ function Flames({ seed }: { seed: number }) {
   });
   return (
     <group ref={g} position-y={0.03}>
-      <mesh name="marshmallow-flame" geometry={geo.flame} material={flameMat[0]} position-y={0.045} />
-      <mesh name="marshmallow-flame" geometry={geo.flame} material={flameMat[1]} position={[0.008, 0.03, 0]} scale={0.6} />
+      <mesh name="marshmallow-flame" geometry={geo.flame} material={flameMat[0]} position-y={0.07} />
+      <mesh name="marshmallow-flame" geometry={geo.flame} material={flameMat[1]} position={[0.01, 0.05, 0]} scale={0.6} />
     </group>
   );
 }
